@@ -1,0 +1,97 @@
+<app-page-heading
+  title="Ceremonies"
+  description="Every key operation of the CA, with the approvals it needs and its record."
+/>
+
+<section class="panel" aria-labelledby="ceremonies-title">
+  <header class="panel-header">
+    <div>
+      <h2 id="ceremonies-title">Key ceremonies</h2>
+      <p>
+        The operations asked for in {{ scopeText() }}: a new issuer key, a signed CA certificate, an
+        activation, an import, the destruction of a key and a change of the approval policy. Each
+        waits for the approvals of its policy, then an Admin executes it.
+      </p>
+    </div>
+  </header>
+  <div class="filter-row">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Status</mat-label>
+      <mat-select [value]="status()" (valueChange)="status.set($event)" class="status-filter">
+        @for (o of statusFilters; track o.value) {
+          <mat-option [value]="o.value">{{ o.label }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Type</mat-label>
+      <mat-select [value]="type()" (valueChange)="type.set($event)" class="type-filter">
+        @for (o of typeFilters; track o.value) {
+          <mat-option [value]="o.value">{{ o.label }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    @if (filtered()) {
+      <button mat-button type="button" class="clear-filters" (click)="clearFilters()">
+        Clear filters
+      </button>
+    }
+  </div>
+  @if (unavailable()) {
+    <app-ca-unavailable [error]="ceremonies.error()" (retry)="ceremonies.reload()" />
+  } @else {
+    <app-data-table
+      label="Ceremonies"
+      [paged]="ceremonies"
+      [(pageSize)]="pageSize"
+      [rowId]="rowId"
+      [clickable]="true"
+      emptyIcon="shield"
+      [emptyTitle]="filtered() ? 'No ceremony matches the filters' : 'No ceremonies yet'"
+      [emptyDescription]="
+        filtered()
+          ? 'Clear the filters to see every ceremony of the scope.'
+          : 'A ceremony starts when an Admin registers, signs, activates, imports or destroys an issuer, or an Owner changes the approval policy.'
+      "
+      (rowClick)="show($event)"
+    >
+      <ng-container *appColumn="'Label' of ceremonies; header: 'Ceremony'; primary: true; let c"
+        >{{ c.Label }}<small class="row-sub">{{ operation(c.Type) }}</small>
+      </ng-container>
+      <ng-container *appColumn="'Type' of ceremonies; header: 'Type'; width: '170px'; let c">{{
+        c.Type | enumName: 'CeremonyType'
+      }}</ng-container>
+      <ng-container *appColumn="'Status' of ceremonies; header: 'Status'; width: '120px'; let c">
+        <app-status-chip
+          [label]="c.Status | enumName: 'CeremonyStatus'"
+          [tone]="statusTone(c.Status)"
+        />
+      </ng-container>
+      <ng-container
+        *appColumn="
+          'Approvals' of ceremonies;
+          header: 'Approvals';
+          align: 'end';
+          width: '100px';
+          let c
+        "
+        ><span class="row-mono">{{ approvals(c) }}</span></ng-container
+      >
+      <ng-container *appColumn="'Scope' of ceremonies; header: 'Scope'; width: '150px'; let c"
+        ><span class="row-muted">{{ c.ProjectID | scopeName }}</span></ng-container
+      >
+      <ng-container
+        *appColumn="'Requester' of ceremonies; header: 'Requested by'; width: '210px'; let c"
+        >{{ c.Requester || '—'
+        }}<small class="row-sub">{{ c.CreatedAt | rfc3339Date: 'date' }}</small></ng-container
+      >
+      <ng-container *appColumn="'Expires' of ceremonies; header: 'Waits'; width: '130px'; let c">
+        @if (open(c)) {
+          <span class="row-muted">{{ c.ExpiresAt | expiresIn }}</span>
+        } @else {
+          <span class="row-muted">—</span>
+        }
+      </ng-container>
+    </app-data-table>
+  }
+</section>

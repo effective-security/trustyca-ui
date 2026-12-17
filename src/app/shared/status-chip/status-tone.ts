@@ -1,5 +1,9 @@
 import { ItemStatus_Enum } from 'src/services/trustyca/protogen/types';
-import { CertificateStatus_Enum, IssuerStatus_Enum } from 'src/services/trustyca/protogen/pkix';
+import {
+  CeremonyStatus_Enum,
+  CertificateStatus_Enum,
+  IssuerStatus_Enum,
+} from 'src/services/trustyca/protogen/pkix';
 
 /**
  * The color families of the console (DESIGN.md section 11): the same tone
@@ -18,6 +22,32 @@ export function issuerStatusTone(status: IssuerStatus_Enum): StatusTone {
       return 'archived';
     case IssuerStatus_Enum.Destroyed:
       return 'destroyed';
+    // an upstream CA has no lifecycle here: it signs nothing and is not retired
+    case IssuerStatus_Enum.External:
+      return 'neutral';
+    default:
+      return 'neutral';
+  }
+}
+
+/**
+ * A ceremony that waits is pending, one that may run or has run is active;
+ * a refusal, a withdrawal and a lapse each keep their own tone
+ */
+export function ceremonyStatusTone(status: CeremonyStatus_Enum): StatusTone {
+  switch (status) {
+    case CeremonyStatus_Enum.Pending:
+      return 'pending';
+    case CeremonyStatus_Enum.Approved:
+    case CeremonyStatus_Enum.Executed:
+      return 'active';
+    case CeremonyStatus_Enum.Rejected:
+    case CeremonyStatus_Enum.Failed:
+      return 'revoked';
+    case CeremonyStatus_Enum.Canceled:
+      return 'archived';
+    case CeremonyStatus_Enum.Expired:
+      return 'expired';
     default:
       return 'neutral';
   }

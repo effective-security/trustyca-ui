@@ -234,7 +234,209 @@ export enum IssuerStatus_Enum {
      *
      * @generated from protobuf enum value: Destroyed = 4;
      */
-    Destroyed = 4
+    Destroyed = 4,
+    /**
+     * External indicates an upstream CA of the org: a CA above one of
+     * its issuers whose key is not in this deployment, as an offline
+     * root. The row is the certificate only. It signs nothing; the
+     * deployment serves its certificate and the CRL that ImportCrl takes
+     * from the tier that has the key
+     *
+     * @generated from protobuf enum value: External = 5;
+     */
+    External = 5
+}
+/**
+ * @generated from protobuf message pb.CeremonyType
+ */
+export interface CeremonyType {
+}
+/**
+ * CeremonyType defines the operation a ceremony wraps: one step in the
+ * life of an authority, or a change of the policy itself
+ *
+ * @generated from protobuf enum pb.CeremonyType.Enum
+ */
+export enum CeremonyType_Enum {
+    /**
+     * Unknown indicates that the type is unknown
+     *
+     * @generated from protobuf enum value: Unknown = 0;
+     */
+    Unknown = 0,
+    /**
+     * IssuerKey makes the key of an issuer (RegisterIssuer): a root, the
+     * request of a Pending issuer, or an issuer signed by a parent of
+     * the same scope
+     *
+     * @generated from protobuf enum value: IssuerKey = 1;
+     */
+    IssuerKey = 1,
+    /**
+     * IssuerCertificate signs the request of a subordinate CA of another
+     * scope (SignIssuerCertificate)
+     *
+     * @generated from protobuf enum value: IssuerCertificate = 2;
+     */
+    IssuerCertificate = 2,
+    /**
+     * IssuerActivation gives a Pending issuer its certificate
+     * (ActivateIssuer)
+     *
+     * @generated from protobuf enum value: IssuerActivation = 3;
+     */
+    IssuerActivation = 3,
+    /**
+     * IssuerImport registers an issuer from a certificate and the URI
+     * of its key in a key provider (ImportIssuer)
+     *
+     * @generated from protobuf enum value: IssuerImport = 4;
+     */
+    IssuerImport = 4,
+    /**
+     * IssuerDestruction destroys the key of an Archived issuer
+     * (UpdateIssuer to Destroyed)
+     *
+     * @generated from protobuf enum value: IssuerDestruction = 5;
+     */
+    IssuerDestruction = 5,
+    /**
+     * PolicyChange changes the approval policy (SetPolicy)
+     *
+     * @generated from protobuf enum value: PolicyChange = 6;
+     */
+    PolicyChange = 6
+}
+/**
+ * @generated from protobuf message pb.CeremonyStatus
+ */
+export interface CeremonyStatus {
+}
+/**
+ * CeremonyStatus defines where a ceremony is between its request and
+ * its execution
+ *
+ * @generated from protobuf enum pb.CeremonyStatus.Enum
+ */
+export enum CeremonyStatus_Enum {
+    /**
+     * Unknown indicates that the status is unknown
+     *
+     * @generated from protobuf enum value: Unknown = 0;
+     */
+    Unknown = 0,
+    /**
+     * Pending indicates that the ceremony waits for approvals
+     *
+     * @generated from protobuf enum value: Pending = 1;
+     */
+    Pending = 1,
+    /**
+     * Approved indicates that the ceremony has the approvals its policy
+     * requires and can be executed
+     *
+     * @generated from protobuf enum value: Approved = 2;
+     */
+    Approved = 2,
+    /**
+     * Rejected indicates that an approver refused the ceremony
+     *
+     * @generated from protobuf enum value: Rejected = 3;
+     */
+    Rejected = 3,
+    /**
+     * Canceled indicates that an Admin withdrew the ceremony
+     *
+     * @generated from protobuf enum value: Canceled = 4;
+     */
+    Canceled = 4,
+    /**
+     * Expired indicates that the ceremony was not executed in the time
+     * its policy gives; it refuses every move
+     *
+     * @generated from protobuf enum value: Expired = 5;
+     */
+    Expired = 5,
+    /**
+     * Executed indicates that the operation ran
+     *
+     * @generated from protobuf enum value: Executed = 6;
+     */
+    Executed = 6,
+    /**
+     * Failed indicates that the operation failed; the ceremony keeps its
+     * approvals and can be executed again
+     *
+     * @generated from protobuf enum value: Failed = 7;
+     */
+    Failed = 7
+}
+/**
+ * @generated from protobuf message pb.ApprovalDecision
+ */
+export interface ApprovalDecision {
+}
+/**
+ * ApprovalDecision defines what a person decided about a ceremony
+ *
+ * @generated from protobuf enum pb.ApprovalDecision.Enum
+ */
+export enum ApprovalDecision_Enum {
+    /**
+     * Unknown indicates that the decision is unknown
+     *
+     * @generated from protobuf enum value: Unknown = 0;
+     */
+    Unknown = 0,
+    /**
+     * Approved indicates that the person approved the frozen request
+     *
+     * @generated from protobuf enum value: Approved = 1;
+     */
+    Approved = 1,
+    /**
+     * Rejected indicates that the person refused it
+     *
+     * @generated from protobuf enum value: Rejected = 2;
+     */
+    Rejected = 2
+}
+/**
+ * @generated from protobuf message pb.KeyProviderKind
+ */
+export interface KeyProviderKind {
+}
+/**
+ * KeyProviderKind defines the kind of a key provider of the authorities
+ *
+ * @generated from protobuf enum pb.KeyProviderKind.Enum
+ */
+export enum KeyProviderKind_Enum {
+    /**
+     * Unknown indicates that the kind is unknown
+     *
+     * @generated from protobuf enum value: Unknown = 0;
+     */
+    Unknown = 0,
+    /**
+     * KMS indicates a cloud key management service
+     *
+     * @generated from protobuf enum value: KMS = 1;
+     */
+    KMS = 1,
+    /**
+     * PKCS11 indicates a PKCS#11 token: an HSM
+     *
+     * @generated from protobuf enum value: PKCS11 = 2;
+     */
+    PKCS11 = 2,
+    /**
+     * Software indicates keys that no provider holds: they are stored
+     * wrapped in the database, for development only
+     *
+     * @generated from protobuf enum value: Software = 3;
+     */
+    Software = 3
 }
 /**
  * @generated from protobuf message pb.AuthorityType
@@ -298,7 +500,7 @@ export interface RootCertificate {
      */
     ID: string;
     /**
-     * OrgID of the owning org; empty for platform roots
+     * OrgID of the owning org
      *
      * @generated from protobuf field: string OrgID = 2
      */
@@ -733,13 +935,15 @@ export interface X509Extension {
  */
 export interface CertProfile {
     /**
-     * ID of the profile; empty for profiles loaded from files
+     * ID of the profile; empty for profiles loaded from files and for the
+     * templates of the profile catalog
      *
      * @generated from protobuf field: string ID = 1
      */
     ID: string;
     /**
-     * OrgID of the owning org; empty for platform profiles
+     * OrgID of the owning org; empty for the templates of the profile
+     * catalog
      *
      * @generated from protobuf field: string OrgID = 2
      */
@@ -878,6 +1082,24 @@ export interface CertProfile {
      */
     DeniedRoles: string[];
     /**
+     * AllowedKeyAlgorithms restricts the public key algorithms of the
+     * requests the profile signs: rsa, ecdsa, ed25519, ml-dsa (case-insensitive).
+     * Empty allows every algorithm the CA can sign for. It lets a profile
+     * issue only post-quantum, or only classical, certificates.
+     *
+     * @generated from protobuf field: repeated string AllowedKeyAlgorithms = 26
+     */
+    AllowedKeyAlgorithms: string[];
+    /**
+     * Template is the name of the template of the profile catalog the
+     * profile was copied from; empty for a profile registered whole. The
+     * server sets it: a later change of the catalog does not change the
+     * profile.
+     *
+     * @generated from protobuf field: string Template = 27
+     */
+    Template: string;
+    /**
      * Status of the profile
      *
      * @generated from protobuf field: pb.ItemStatus.Enum Status = 23
@@ -916,19 +1138,23 @@ export interface IssuerSerial {
     SerialNumber: string;
 }
 /**
- * KeySpec specifies the key to generate for an issuer
+ * KeySpec specifies the key to generate for an issuer.
+ * The default is ECDSA P-256.
  *
  * @generated from protobuf message pb.KeySpec
  */
 export interface KeySpec {
     /**
-     * Algo specifies the key algorithm: RSA|ECDSA
+     * Algo specifies the key algorithm: RSA|ECDSA|ML-DSA (case-insensitive;
+     * MLDSA is accepted). ML-DSA is the post-quantum signature scheme of
+     * FIPS 204.
      *
      * @generated from protobuf field: string Algo = 1
      */
     Algo: string;
     /**
-     * Size specifies RSA key size in bits or ECDSA curve size: 256|384|521
+     * Size specifies the RSA key size in bits: 2048|3072|4096, the ECDSA
+     * curve size: 256|384, or the ML-DSA parameter set: 44|65|87
      *
      * @generated from protobuf field: int32 Size = 2
      */
@@ -938,9 +1164,7 @@ export interface KeySpec {
  * IssuerConfig provides runtime settings of an issuer.
  * The shape matches the `issuers[].aia` section of ca-config files.
  * The URL templates name the issuer with `:ISSUER_ID`, which is replaced
- * with the issuer's SKID. The API also accepts `${ISSUER_ID}`; a ca-config
- * file cannot use it, since its loader expands `${...}` as an environment
- * variable, and the bootstrap refuses such a file.
+ * with the issuer's SKID. The API also accepts `${ISSUER_ID}`.
  *
  * @generated from protobuf message pb.IssuerConfig
  */
@@ -982,8 +1206,10 @@ export interface IssuerConfig {
      */
     OcspExpiry: string;
     /**
-     * DelegatedOcspProfile specifies the profile to issue a delegated OCSP
-     * responder certificate; empty to sign OCSP with the issuer key
+     * DelegatedOcspProfile specifies the profile to issue the delegated OCSP
+     * responder certificate that signs the OCSP responses of the issuer. It is
+     * required with an OcspURL: the key of an issuer signs no OCSP response,
+     * and an issuer without a responder answers no OCSP request.
      *
      * @generated from protobuf field: string DelegatedOcspProfile = 7
      */
@@ -1004,6 +1230,40 @@ export interface IssuerConfig {
     OmitDisabledExtensions: boolean;
 }
 /**
+ * KeyProvider describes a key provider of the authorities that an org can
+ * keep the keys of its issuers in. Nothing of its configuration is returned.
+ *
+ * @generated from protobuf message pb.KeyProvider
+ */
+export interface KeyProvider {
+    /**
+     * Name of the provider: the KeyProvider of a RegisterIssuerRequest and
+     * of an Issuer
+     *
+     * @generated from protobuf field: string Name = 1
+     */
+    Name: string;
+    /**
+     * Description of the provider, as the operator wrote it
+     *
+     * @generated from protobuf field: string Description = 2
+     */
+    Description: string;
+    /**
+     * Kind of the provider
+     *
+     * @generated from protobuf field: pb.KeyProviderKind.Enum Kind = 3
+     */
+    Kind: KeyProviderKind_Enum;
+    /**
+     * Types lists the authority types whose keys the provider takes; empty
+     * when it takes every type
+     *
+     * @generated from protobuf field: repeated pb.AuthorityType.Enum Types = 4
+     */
+    Types: AuthorityType_Enum[];
+}
+/**
  * Issuer provides issuing authority information.
  * Private key material is never returned.
  *
@@ -1017,7 +1277,7 @@ export interface Issuer {
      */
     ID: string;
     /**
-     * OrgID of the owning org; empty for platform issuers
+     * OrgID of the owning org
      *
      * @generated from protobuf field: string OrgID = 2
      */
@@ -1126,6 +1386,15 @@ export interface Issuer {
      */
     Csr: string;
     /**
+     * CsrSha256 is the SHA-256 of the DER of the CSR in hex, while the
+     * issuer is Pending: the digest the people of the tier read out to the
+     * tier that signs the request, which gives it to SignIssuerCertificate
+     * as RequestSha256
+     *
+     * @generated from protobuf field: string CsrSha256 = 27
+     */
+    CsrSha256: string;
+    /**
      * KeyProvider is the crypto provider holding the private key
      *
      * @generated from protobuf field: string KeyProvider = 20
@@ -1149,6 +1418,16 @@ export interface Issuer {
      * @generated from protobuf field: string CrlNumber = 23
      */
     CrlNumber: string;
+    /**
+     * CrlSign says that the issuer signs its CRLs: its certificate has the
+     * cRLSign key usage. An issuer without it publishes no CRL, because
+     * another party does: the policy administrator of a STIR/SHAKEN
+     * authority publishes the one CRL its certificates name. False for a
+     * Pending issuer, which has no certificate yet.
+     *
+     * @generated from protobuf field: bool CrlSign = 26
+     */
+    CrlSign: boolean;
     /**
      * CreatedAt in RFC3339 format
      *
@@ -1352,6 +1631,158 @@ class IssuerStatus$Type extends MessageType<IssuerStatus> {
  * @generated MessageType for protobuf message pb.IssuerStatus
  */
 export const IssuerStatus = new IssuerStatus$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class CeremonyType$Type extends MessageType<CeremonyType> {
+    constructor() {
+        super("pb.CeremonyType", []);
+    }
+    create(value?: PartialMessage<CeremonyType>): CeremonyType {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<CeremonyType>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: CeremonyType): CeremonyType {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: CeremonyType, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message pb.CeremonyType
+ */
+export const CeremonyType = new CeremonyType$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class CeremonyStatus$Type extends MessageType<CeremonyStatus> {
+    constructor() {
+        super("pb.CeremonyStatus", []);
+    }
+    create(value?: PartialMessage<CeremonyStatus>): CeremonyStatus {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<CeremonyStatus>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: CeremonyStatus): CeremonyStatus {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: CeremonyStatus, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message pb.CeremonyStatus
+ */
+export const CeremonyStatus = new CeremonyStatus$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class ApprovalDecision$Type extends MessageType<ApprovalDecision> {
+    constructor() {
+        super("pb.ApprovalDecision", []);
+    }
+    create(value?: PartialMessage<ApprovalDecision>): ApprovalDecision {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<ApprovalDecision>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ApprovalDecision): ApprovalDecision {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: ApprovalDecision, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message pb.ApprovalDecision
+ */
+export const ApprovalDecision = new ApprovalDecision$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class KeyProviderKind$Type extends MessageType<KeyProviderKind> {
+    constructor() {
+        super("pb.KeyProviderKind", []);
+    }
+    create(value?: PartialMessage<KeyProviderKind>): KeyProviderKind {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<KeyProviderKind>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: KeyProviderKind): KeyProviderKind {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: KeyProviderKind, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message pb.KeyProviderKind
+ */
+export const KeyProviderKind = new KeyProviderKind$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class AuthorityType$Type extends MessageType<AuthorityType> {
     constructor() {
@@ -2388,6 +2819,8 @@ class CertProfile$Type extends MessageType<CertProfile> {
             { no: 20, name: "PoliciesCritical", kind: "scalar", localName: "PoliciesCritical", jsonName: "PoliciesCritical", T: 8 /*ScalarType.BOOL*/ },
             { no: 21, name: "AllowedRoles", kind: "scalar", localName: "AllowedRoles", jsonName: "AllowedRoles", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
             { no: 22, name: "DeniedRoles", kind: "scalar", localName: "DeniedRoles", jsonName: "DeniedRoles", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 26, name: "AllowedKeyAlgorithms", kind: "scalar", localName: "AllowedKeyAlgorithms", jsonName: "AllowedKeyAlgorithms", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 27, name: "Template", kind: "scalar", localName: "Template", jsonName: "Template", T: 9 /*ScalarType.STRING*/ },
             { no: 23, name: "Status", kind: "enum", localName: "Status", jsonName: "Status", T: () => ["pb.ItemStatus.Enum", ItemStatus_Enum] },
             { no: 24, name: "CreatedAt", kind: "scalar", localName: "CreatedAt", jsonName: "CreatedAt", T: 9 /*ScalarType.STRING*/ },
             { no: 25, name: "UpdatedAt", kind: "scalar", localName: "UpdatedAt", jsonName: "UpdatedAt", T: 9 /*ScalarType.STRING*/ }
@@ -2415,6 +2848,8 @@ class CertProfile$Type extends MessageType<CertProfile> {
         message.PoliciesCritical = false;
         message.AllowedRoles = [];
         message.DeniedRoles = [];
+        message.AllowedKeyAlgorithms = [];
+        message.Template = "";
         message.Status = 0;
         message.CreatedAt = "";
         message.UpdatedAt = "";
@@ -2492,6 +2927,12 @@ class CertProfile$Type extends MessageType<CertProfile> {
                     break;
                 case /* repeated string DeniedRoles */ 22:
                     message.DeniedRoles.push(reader.string());
+                    break;
+                case /* repeated string AllowedKeyAlgorithms */ 26:
+                    message.AllowedKeyAlgorithms.push(reader.string());
+                    break;
+                case /* string Template */ 27:
+                    message.Template = reader.string();
                     break;
                 case /* pb.ItemStatus.Enum Status */ 23:
                     message.Status = reader.int32();
@@ -2589,6 +3030,12 @@ class CertProfile$Type extends MessageType<CertProfile> {
         /* string UpdatedAt = 25; */
         if (message.UpdatedAt !== "")
             writer.tag(25, WireType.LengthDelimited).string(message.UpdatedAt);
+        /* repeated string AllowedKeyAlgorithms = 26; */
+        for (let i = 0; i < message.AllowedKeyAlgorithms.length; i++)
+            writer.tag(26, WireType.LengthDelimited).string(message.AllowedKeyAlgorithms[i]);
+        /* string Template = 27; */
+        if (message.Template !== "")
+            writer.tag(27, WireType.LengthDelimited).string(message.Template);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -2821,6 +3268,85 @@ class IssuerConfig$Type extends MessageType<IssuerConfig> {
  */
 export const IssuerConfig = new IssuerConfig$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class KeyProvider$Type extends MessageType<KeyProvider> {
+    constructor() {
+        super("pb.KeyProvider", [
+            { no: 1, name: "Name", kind: "scalar", localName: "Name", jsonName: "Name", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "Description", kind: "scalar", localName: "Description", jsonName: "Description", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "Kind", kind: "enum", localName: "Kind", jsonName: "Kind", T: () => ["pb.KeyProviderKind.Enum", KeyProviderKind_Enum] },
+            { no: 4, name: "Types", kind: "enum", localName: "Types", jsonName: "Types", repeat: 1 /*RepeatType.PACKED*/, T: () => ["pb.AuthorityType.Enum", AuthorityType_Enum] }
+        ]);
+    }
+    create(value?: PartialMessage<KeyProvider>): KeyProvider {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.Name = "";
+        message.Description = "";
+        message.Kind = 0;
+        message.Types = [];
+        if (value !== undefined)
+            reflectionMergePartial<KeyProvider>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: KeyProvider): KeyProvider {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string Name */ 1:
+                    message.Name = reader.string();
+                    break;
+                case /* string Description */ 2:
+                    message.Description = reader.string();
+                    break;
+                case /* pb.KeyProviderKind.Enum Kind */ 3:
+                    message.Kind = reader.int32();
+                    break;
+                case /* repeated pb.AuthorityType.Enum Types */ 4:
+                    if (wireType === WireType.LengthDelimited)
+                        for (let e = reader.int32() + reader.pos; reader.pos < e;)
+                            message.Types.push(reader.int32());
+                    else
+                        message.Types.push(reader.int32());
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: KeyProvider, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string Name = 1; */
+        if (message.Name !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.Name);
+        /* string Description = 2; */
+        if (message.Description !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.Description);
+        /* pb.KeyProviderKind.Enum Kind = 3; */
+        if (message.Kind !== 0)
+            writer.tag(3, WireType.Varint).int32(message.Kind);
+        /* repeated pb.AuthorityType.Enum Types = 4; */
+        if (message.Types.length) {
+            writer.tag(4, WireType.LengthDelimited).fork();
+            for (let i = 0; i < message.Types.length; i++)
+                writer.int32(message.Types[i]);
+            writer.join();
+        }
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message pb.KeyProvider
+ */
+export const KeyProvider = new KeyProvider$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class Issuer$Type extends MessageType<Issuer> {
     constructor() {
         super("pb.Issuer", [
@@ -2843,10 +3369,12 @@ class Issuer$Type extends MessageType<Issuer> {
             { no: 17, name: "Intermediates", kind: "scalar", localName: "Intermediates", jsonName: "Intermediates", T: 9 /*ScalarType.STRING*/ },
             { no: 18, name: "Root", kind: "scalar", localName: "Root", jsonName: "Root", T: 9 /*ScalarType.STRING*/ },
             { no: 19, name: "Csr", kind: "scalar", localName: "Csr", jsonName: "Csr", T: 9 /*ScalarType.STRING*/ },
+            { no: 27, name: "CsrSha256", kind: "scalar", localName: "CsrSha256", jsonName: "CsrSha256", T: 9 /*ScalarType.STRING*/ },
             { no: 20, name: "KeyProvider", kind: "scalar", localName: "KeyProvider", jsonName: "KeyProvider", T: 9 /*ScalarType.STRING*/ },
             { no: 21, name: "Config", kind: "message", localName: "Config", jsonName: "Config", T: () => IssuerConfig },
             { no: 22, name: "Profiles", kind: "scalar", localName: "Profiles", jsonName: "Profiles", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
             { no: 23, name: "CrlNumber", kind: "scalar", localName: "CrlNumber", jsonName: "CrlNumber", T: 9 /*ScalarType.STRING*/ },
+            { no: 26, name: "CrlSign", kind: "scalar", localName: "CrlSign", jsonName: "CrlSign", T: 8 /*ScalarType.BOOL*/ },
             { no: 24, name: "CreatedAt", kind: "scalar", localName: "CreatedAt", jsonName: "CreatedAt", T: 9 /*ScalarType.STRING*/ },
             { no: 25, name: "UpdatedAt", kind: "scalar", localName: "UpdatedAt", jsonName: "UpdatedAt", T: 9 /*ScalarType.STRING*/ }
         ]);
@@ -2872,9 +3400,11 @@ class Issuer$Type extends MessageType<Issuer> {
         message.Intermediates = "";
         message.Root = "";
         message.Csr = "";
+        message.CsrSha256 = "";
         message.KeyProvider = "";
         message.Profiles = [];
         message.CrlNumber = "";
+        message.CrlSign = false;
         message.CreatedAt = "";
         message.UpdatedAt = "";
         if (value !== undefined)
@@ -2943,6 +3473,9 @@ class Issuer$Type extends MessageType<Issuer> {
                 case /* string Csr */ 19:
                     message.Csr = reader.string();
                     break;
+                case /* string CsrSha256 */ 27:
+                    message.CsrSha256 = reader.string();
+                    break;
                 case /* string KeyProvider */ 20:
                     message.KeyProvider = reader.string();
                     break;
@@ -2954,6 +3487,9 @@ class Issuer$Type extends MessageType<Issuer> {
                     break;
                 case /* string CrlNumber */ 23:
                     message.CrlNumber = reader.string();
+                    break;
+                case /* bool CrlSign */ 26:
+                    message.CrlSign = reader.bool();
                     break;
                 case /* string CreatedAt */ 24:
                     message.CreatedAt = reader.string();
@@ -3048,6 +3584,12 @@ class Issuer$Type extends MessageType<Issuer> {
         /* string UpdatedAt = 25; */
         if (message.UpdatedAt !== "")
             writer.tag(25, WireType.LengthDelimited).string(message.UpdatedAt);
+        /* bool CrlSign = 26; */
+        if (message.CrlSign !== false)
+            writer.tag(26, WireType.Varint).bool(message.CrlSign);
+        /* string CsrSha256 = 27; */
+        if (message.CsrSha256 !== "")
+            writer.tag(27, WireType.LengthDelimited).string(message.CsrSha256);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

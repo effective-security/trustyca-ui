@@ -48,7 +48,13 @@ describe('Organization page', () => {
     const el = page(h);
     expect(el.querySelector('h1')?.textContent).toBe('Acme');
     expect(el.querySelector('.page-description')?.textContent).toContain('You are an Owner');
-    expect(texts(el, 'a[mat-tab-link]')).toEqual(['General', 'Projects', 'Members', 'API keys']);
+    expect(texts(el, 'a[mat-tab-link]')).toEqual([
+      'General',
+      'Projects',
+      'Members',
+      'API keys',
+      'Approvals',
+    ]);
     const values = texts(el, '.kv-list dd');
     expect(values).toContain('Acme');
     expect(values).toContain('acme');

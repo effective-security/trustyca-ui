@@ -29,7 +29,7 @@ describe('rpc services', () => {
     await orgs.deleteProject({});
     await orgs.listEvents({ Limit: 20 });
     await orgs.createAPIKey({});
-    await orgs.listAPIKeys({});
+    await orgs.listAPIKeys({ Limit: 25, Cursor: 'k2' });
     await orgs.deleteAPIKey({});
     expect(new Set(t.calls.map((c) => c.service))).toEqual(new Set(['pb.Orgs']));
     expect(t.calls.map((c) => c.method)).toEqual([
@@ -56,18 +56,22 @@ describe('rpc services', () => {
     ]);
     expect(t.last('RegisterOrg')?.input).toMatchObject({ Name: 'Acme' });
     expect(t.last('ListEvents')?.input).toMatchObject({ Limit: 20, Cursor: '' });
+    expect(t.last('ListAPIKeys')?.input).toMatchObject({ Limit: 25, Cursor: 'k2' });
   });
 
-  it('CisService reaches every method of pb.CIS and asks for the platform roots by default', async () => {
+  it('CisService reaches every method of pb.CIS and asks for the caller organization roots by default', async () => {
     const t = new FakeTransport();
     const cis = new CisService(t);
     await cis.getRoots();
     expect(t.last('GetRoots')?.input).toMatchObject({ OrgID: '' });
+    await cis.getRoots({ Limit: 50, Cursor: 'r2' });
+    expect(t.last('GetRoots')?.input).toMatchObject({ OrgID: '', Limit: 50, Cursor: 'r2' });
     await cis.getIssuer({ IKID: 'k1' });
     await cis.getCertificate({});
     await cis.getCertificateStatus({});
     await cis.getCRL({});
     expect(t.calls.map((c) => `${c.service}/${c.method}`)).toEqual([
+      'pb.CIS/GetRoots',
       'pb.CIS/GetRoots',
       'pb.CIS/GetIssuer',
       'pb.CIS/GetCertificate',

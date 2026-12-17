@@ -1,0 +1,221 @@
+import { ApplicationRef } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { RpcError } from '@protobuf-ts/runtime-rpc';
+import { CeremoniesResponse, SummaryResponse } from 'src/services/trustyca/protogen/ca';
+import { Role_Enum } from 'src/services/trustyca/protogen/orgs';
+import { CeremonyStatus_Enum, CertificateStatus_Enum } from 'src/services/trustyca/protogen/pkix';
+import { CaUnavailableError } from 'src/services/trustyca/rpc/errors';
+import { routes } from '../../app.routes';
+import { TenantStore } from '../../core/tenant/tenant.store';
+import {
+  callerScope,
+  clearStorage,
+  createTestApi,
+  signIn,
+  TestApi,
+  VIEWER_METHODS,
+} from '../../testing/test-api';
+
+describe('Setup guide', () => {
+  let api: TestApi;
+
+  beforeEach(() => {
+    clearStorage();
+    api = createTestApi();
+    TestBed.configureTestingModule({ providers: [provideRouter(routes), ...api.providers] });
+    signIn(api.user);
+  });
+
+  afterEach(() => clearStorage());
+
+  const flush = async (harness: RouterTestingHarness) => {
+    await harness.fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
+    harness.detectChanges();
+    TestBed.inject(ApplicationRef).tick();
+  };
+  const open = async (path: string) => {
+    const harness = await RouterTestingHarness.create(path);
+    await flush(harness);
+    return harness;
+  };
+  const url = () => TestBed.inject(Router).url;
+  const page = (harness: RouterTestingHarness) => harness.fixture.nativeElement as HTMLElement;
+  const texts = (root: ParentNode | null | undefined, selector: string) =>
+    Array.from(root?.querySelectorAll(selector) ?? []).map((e) =>
+      e.textContent?.replace(/\s+/g, ' ').trim(),
+    );
+  const click = (root: ParentNode | null | undefined, selector: string) =>
+    root?.querySelector<HTMLElement>(selector)?.click();
+  const chips = (el: HTMLElement) => texts(el, '.setup-step app-status-chip');
+  const links = (el: HTMLElement, step: string) =>
+    Array.from(el.querySelectorAll<HTMLAnchorElement>(`.step-${step} .step-actions a`)).map((a) => [
+      a.textContent?.trim(),
+      a.getAttribute('href'),
+    ]);
+
+  it('leads a new organization from the empty Issuers page to its first authority', async () => {
+    api.ca.issuers = [];
+    api.ca.profiles = [];
+    const h = await open('/issuers');
+    const el = page(h);
+    expect(el.querySelector('app-empty-state')?.textContent).toContain('The setup guide leads');
+    click(el, '.start-setup');
+    await flush(h);
+    expect(url()).toBe('/issuers/setup');
+    expect(el.querySelector('h1')?.textContent).toBe('Setup guide');
+    expect(texts(el, '.setup-step h3')).toEqual([
+      'Organization',
+      'People and approvals',
+      'Projects',
+      'Certification authority',
+      'Profiles',
+      'First certificate',
+    ]);
+    expect(chips(el)).toEqual(['Done', 'Done', 'Done', 'Next', 'To do', 'To do']);
+    expect(texts(el, '.step-summary')).toEqual([
+      'Acme exists, and you are a member.',
+      'One approval: who asks for a key operation also runs it.',
+      '2 projects.',
+      'No certification authority yet.',
+      'No profile to issue certificates with.',
+      'No certificate issued yet.',
+    ]);
+    expect(texts(el, '.step-optional').length).toBe(2);
+    expect(links(el, 'authority')).toEqual([
+      ['Request an issuing CA', '/issuers/register?type=Issuing&signing=external'],
+      ['Create a root', '/issuers/register?type=Root'],
+      ['Import a CA', '/issuers/import'],
+    ]);
+    expect(links(el, 'policy')).toEqual([
+      ['Approvals', '/org/approvals'],
+      ['Members', '/org/members'],
+    ]);
+    expect(el.querySelector('.step-certificate .step-command')?.textContent).toBe(
+      'trustyca cert sign --profile <profile> --csr server.csr --out server.pem',
+    );
+    expect(el.querySelector('.setup-done')).toBeNull();
+    // the ceremonies that wait, by status: found however many have ended since
+    expect(api.ca.listCeremonies.mock.calls.map(([req]) => req)).toEqual([
+      { ProjectID: '', Status: CeremonyStatus_Enum.Pending, Limit: 100, Cursor: 'initial' },
+      { ProjectID: '', Status: CeremonyStatus_Enum.Approved, Limit: 100, Cursor: 'initial' },
+      { ProjectID: '', Status: CeremonyStatus_Enum.Failed, Limit: 100, Cursor: 'initial' },
+    ]);
+
+    // the usual production case: the key here, the certificate from the parent tier
+    click(el, '.step-authority .step-actions a');
+    await flush(h);
+    expect(url()).toBe('/issuers/register?type=Issuing&signing=external');
+  });
+
+  it('follows the ceremony and the request of the first issuer', async () => {
+    api.ca.issuers = [];
+    api.ca.profiles = [];
+    api.ca.policy = { ...api.ca.policy, Approvals: 2 };
+    await api.ca.createCeremony({
+      IssuerKey: { Label: 'issuing', Subject: { CommonName: 'Acme Issuing CA' } },
+    });
+    api.ca.listCeremonies.mockResolvedValueOnce(
+      CeremoniesResponse.create({ NextPage: { Cursor: 'pending-2' } }),
+    );
+    const h = await open('/issuers/setup');
+    const el = page(h);
+    expect(chips(el)[3]).toBe('Waiting');
+    expect(texts(el, '.step-authority .step-summary')).toEqual([
+      'The ceremony issuing waits for approvals (1 of 2).',
+    ]);
+    expect(texts(el, '.step-policy .step-summary')).toEqual([
+      '2 approvals: a key operation waits for 2 people, the requester among them.',
+    ]);
+    expect(links(el, 'authority')).toEqual([
+      ['Open the ceremony', '/ceremonies/cm10'],
+      ['Ceremonies', '/ceremonies'],
+    ]);
+
+    // approved by a second person and executed elsewhere: the issuer waits for its certificate
+    api.ca.caller = { id: '43', email: 'user2@trustyca.io' };
+    await api.ca.approveCeremony({ ID: 'cm10', Digest: api.ca.ceremonies[0].Digest });
+    await api.ca.executeCeremony({ ID: 'cm10' });
+    click(el, '.refresh-button');
+    await flush(h);
+    const made = api.ca.issuers[0];
+    expect(texts(el, '.step-authority .step-summary')).toEqual([
+      'issuing has its key and waits for its certificate.',
+    ]);
+    expect(links(el, 'authority')).toEqual([['Open the request', `/issuers/${made.ID}/chain`]]);
+    click(el, '.step-authority .step-actions a');
+    await flush(h);
+    expect(url()).toBe(`/issuers/${made.ID}/chain`);
+    expect(el.querySelector('.csr-digest')).not.toBeNull();
+  });
+
+  it('shows an organization that issues certificates as set up', async () => {
+    api.ca.getSummary.mockResolvedValue(
+      SummaryResponse.create({
+        Certificates: [
+          { Status: CertificateStatus_Enum.Active, Count: 4 },
+          { Status: CertificateStatus_Enum.Revoked, Count: 1 },
+        ],
+      }),
+    );
+    const h = await open('/issuers/setup');
+    const el = page(h);
+    expect(chips(el)).toEqual(['Done', 'Done', 'Done', 'Done', 'Done', 'Done']);
+    expect(el.querySelector('.setup-done')?.textContent).toContain('The organization is set up');
+    expect(texts(el, '.step-authority .step-summary')).toEqual([
+      '2 issuers sign: issuing, payments-root.',
+    ]);
+    // the Pending issuer of the organization still waits
+    expect(texts(el, '.step-authority .step-notes li')).toEqual([
+      'external has its key and waits for its certificate.',
+    ]);
+    expect(texts(el, '.step-profiles .step-summary')).toEqual([
+      '3 profiles to issue certificates with: server, client, payments-ca.',
+    ]);
+    expect(texts(el, '.step-certificate .step-summary')).toEqual(['5 certificates issued.']);
+    expect(el.querySelector('.step-command')).toBeNull();
+  });
+
+  it('reads the organization, whatever project is selected', async () => {
+    TestBed.inject(TenantStore).selectProject('p1');
+    const h = await open('/issuers/setup');
+    await flush(h);
+    // the counts and the policy of the organization, not those of the project
+    expect(api.ca.getSummary).toHaveBeenCalledWith({ ProjectID: '' });
+    expect(api.ca.getPolicy).toHaveBeenCalledWith({ ProjectID: '' });
+    expect(api.ca.listCeremonies).toHaveBeenCalledWith(expect.objectContaining({ ProjectID: '' }));
+  });
+
+  it('shows a Viewer the steps without the links it may not follow', async () => {
+    api.ca.issuers = [];
+    api.auth.scope = callerScope(
+      Role_Enum.Viewer,
+      VIEWER_METHODS.filter((m) => m !== '/pb.CA/GetPolicy'),
+    );
+    const h = await open('/issuers/setup');
+    const el = page(h);
+    expect(chips(el)[3]).toBe('Next');
+    expect(links(el, 'authority')).toEqual([]);
+    expect(api.ca.getPolicy).not.toHaveBeenCalled();
+    expect(texts(el, '.step-policy .step-summary')).toEqual([
+      'Your role in the organization does not read the approval policy: an Owner knows how many approvals a key operation needs.',
+    ]);
+    // the page of the policy is not offered to who cannot read it
+    expect(links(el, 'policy')).toEqual([]);
+  });
+
+  it('shows the unavailable state when the CA does not answer and tries again', async () => {
+    api.ca.listIssuers.mockRejectedValueOnce(
+      new CaUnavailableError(new RpcError('CA is not available', 'UNAVAILABLE')),
+    );
+    const h = await open('/issuers/setup');
+    const el = page(h);
+    expect(el.querySelector('app-ca-unavailable')).not.toBeNull();
+    expect(el.querySelector('.setup-steps')).toBeNull();
+    click(el, 'app-ca-unavailable button');
+    await flush(h);
+    expect(texts(el, '.setup-step h3').length).toBe(6);
+  });
+});

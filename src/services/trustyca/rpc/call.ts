@@ -2,10 +2,18 @@ import type { RpcOptions, UnaryCall } from '@protobuf-ts/runtime-rpc';
 import { log } from 'src/libts/logging';
 
 /**
- * Fields that never reach a log: imported keys, API key secrets, CSRs,
- * tokens and the one-time code and its verifier
+ * Fields that never reach a log: imported keys and the URIs of provider
+ * keys, API key secrets, CSRs, tokens and the one-time code and its verifier
  */
-const REDACTED_FIELDS = new Set(['KeyPem', 'Secret', 'Request', 'AccessToken', 'Code', 'Verifier']);
+const REDACTED_FIELDS = new Set([
+  'KeyPem',
+  'KeyURI',
+  'Secret',
+  'Request',
+  'AccessToken',
+  'Code',
+  'Verifier',
+]);
 
 export const REDACTED = '[redacted]';
 

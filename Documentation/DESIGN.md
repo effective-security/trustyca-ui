@@ -11,15 +11,19 @@ this one, as the `Makefile` assumes (`TRUSTYCA_PROJ`).
 The console is the browser front end of Trusty CA for the people of a
 tenant organization: it signs them in through the identity providers of the
 server, lets them pick an organization and a project, and gives them the
-management views of the CA: issuers and their chains, trust anchors,
-certificate profiles, issued and revoked certificates, CRLs, and the
-organization itself (projects, members, API keys). A dashboard summarizes
-the state of the tenant's PKI.
+management views of the CA: issuers and their chains, the ceremonies of
+their key operations, trust anchors, certificate profiles and the catalog
+they are copied from, issued and revoked certificates, CRLs, and the
+organization itself (projects, members, API keys, the approval policy). A
+person without an organization creates one, and a guide leads from there to
+the first certificate. A dashboard summarizes the state of the tenant's PKI.
 
 Non-goals for v1: the platform operator views (`privpb.Admin`, served to
 `trustyca-admin` only), the signing plane API (`privpb.Backend`, service
 identities over mTLS only), the Registration Authority product policy, OCSP
-and AIA (binary routes for verifiers), key ceremonies, and mobile packaging. The
+and AIA (binary routes for verifiers), the ceremonies of an offline tier (the
+keys of a root and of a Level 1 CA that are kept off the service, and what
+they sign: that is `xpkitui`, section 8.9), and mobile packaging. The
 code is structured so a mobile wrapper (Capacitor or Cordova) can be added
 later without touching the pages, which is what `IAppPlatform` is for.
 
@@ -42,8 +46,8 @@ token.
 | ----------- | ------------------------------------------- | ----------------------------------------------------------------- |
 | `pb.Auth`   | gRPC-Web; the two calls of a cookie session above over REST | providers, code exchange, user token, org selection, caller scope, revoke |
 | `pb.Orgs`   | gRPC-Web                                    | org, projects, members and invites, API keys                      |
-| `pb.CA`     | gRPC-Web                                    | issuers, roots, profiles, certificates, revocation, CRLs; every call is forwarded by the `wfe` to the signing plane with the org of the token |
-| `pb.CIS`    | gRPC-Web                                    | public lookups by IKID, serial, SKID or SHA-256; platform roots   |
+| `pb.CA`     | gRPC-Web                                    | issuers, ceremonies and the approval policy, key providers, roots, profiles and their catalog, certificates, revocation, CRLs; every call is forwarded by the `wfe` to the signing plane with the org of the token |
+| `pb.CIS`    | gRPC-Web                                    | public lookups by IKID, serial, SKID or SHA-256 and organization roots   |
 | `pb.Status` | gRPC-Web (`Status.Version`, open to guests) | server version in the footer and the About dialog                 |
 
 Not for the console: `privpb.Backend` (the same CA methods with an explicit
@@ -75,16 +79,17 @@ Facts of the server that shape the design:
 - No tenant request carries `OrgID`: `pb.Orgs` and `pb.CA` take the org
   from the token. The two exceptions name an org on purpose: `Auth.SelectOrg`
   switches to it, and `CIS.GetRoots` looks up the public anchors of an org
-  (empty for the platform anchors). `ProjectID` is optional everywhere and
+  (empty selects the caller's organization). `ProjectID` is optional everywhere and
   selects project scope.
 - Authorization is role-based with a hierarchy (Owner > Admin > Security,
   Support, Billing > User > Viewer; `APIKey` is a machine role). The server
   resolves roles from the grants in the database; the console never decides
   access itself, it only hides or disables what `Auth.GetCallerScope` reports
   as not allowed.
-- Lists page with `Limit`, `Offset` (max 10000) or `Cursor` ("initial", then
-  the returned cursor) and answer `NextPage{Offset, Cursor}`. There is no
-  total count.
+- Lists page with `Limit`, 500 by default and at most, and `Cursor` (empty or
+  "initial", then the returned cursor) and answer `NextPage{Cursor}`, absent on
+  the last page. A cursor is a transient token. There is no total count and no
+  offset.
 - Timestamps are RFC 3339 strings; IDs are strings; enums are `*_Enum`
   numbers with display names generated into `rpc/enums.ts`.
 
@@ -93,7 +98,7 @@ Facts of the server that shape the design:
 | Behaviour of the server                                                                                   | Console response                                                                                              |
 | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | Every `pb.CA` method fails with `UNAVAILABLE` ("CA is not available", "CA is not configured") when the `wfe` cannot reach a backend; the next call tries again | the CA pages (issuers, roots, profiles, certificates, revocation, the dashboard tiles) show a "CA service unavailable" state with Retry instead of a generic error; sign-in, the organization pages and the CIS lookup keep working |
-| Every CA call crosses to the backend; the key operations (`RegisterIssuer`, `ImportIssuer`, `ActivateIssuer`, `UpdateIssuer`, `SignCertificate`, `PublishCrls`) add the crypto provider, and a KMS key generation can take seconds | the key operations carry a longer `grpc-timeout` and a progress state on the button; the reads keep the default deadline |
+| Every CA call crosses to the backend; the key operations (`RegisterIssuer`, `ImportIssuer`, `ActivateIssuer`, `UpdateIssuer`, `DeleteIssuer`, `SignIssuerCertificate`, `CreateCeremony`, which rehearses its operation, `ExecuteCeremony`, `SignCertificate`, `PublishCrls`) add the crypto provider, and a KMS key generation can take seconds | the key operations carry a longer `grpc-timeout` and a progress state on the button; the reads keep the default deadline |
 | A `FailedPrecondition` from the backend comes back as HTTP 409 `conflict` (a label in use, an inactive org or issuer, a parent that signs no CA) | shown as a conflict notice with the server text next to the form, not as a failure of the console |
 | The issuer registry of a remote backend sees a profile replaced through the `wfe` after `ca.issuer_cache_ttl` (ROADMAP RM-007) | the profile editor says that signing with a changed profile may take up to the TTL to apply on a multi-pod deployment |
 | `pb.CA` requests carry no `OrgID` (field 1 is reserved; commit `0c02438`): the `wfe` sets the org of the token on the forwarded copy | the console never sends tenancy to the CA; `CaService` fills `ProjectID` from the project selection when a page passes none |
@@ -301,24 +306,27 @@ organization:
 
 ```
 Dashboard
-Issuers                 /issuers
+Issuers                 /issuers               (also /issuers/setup, the setup guide)
+Ceremonies              /ceremonies            (key operations that wait for approvals or execution)
 Certificates            /certificates
-Profiles                /profiles
+Profiles                /profiles              (also /profiles/catalog, the templates of the deployment)
 Trust anchors           /roots
 Revocation              /revocation            (CRLs per issuer, revoked certificates)
 Lookup                  /lookup                (CIS: status of any certificate by serial, SKID, SHA-256)
-Organization            /org                   (General, Projects, Members, API keys)
+Organization            /org                   (General, Projects, Members, API keys, Approvals)
 ---
 profile menu            Account, Settings, Switch organization, Sign out
 ```
 
 The sidebar shows the entries in two groups, "Workspace" (the CA pages) and
 "Administration" (Organization); an entry names the method it needs and is
-hidden once the caller scope denies it (the Organization tabs Members and
-API keys do the same with `GetMembers` and `ListAPIKeys`). The org switcher
+hidden once the caller scope denies it (Ceremonies needs `ListCeremonies`;
+the Organization tabs Members, API keys and Approvals do the same with
+`GetMembers`, `ListAPIKeys` and `CA.GetPolicy`). The org switcher
 is the organization block at the top of the sidebar: a menu of
 `GetUserOrgs` (read when it first opens) that calls `SelectOrg` and lands
-on the home of the new org; "All organizations" opens the selection page.
+on the home of the new org; "All organizations" opens the selection page,
+which also makes a new organization (section 8.9).
 The toolbar shows the breadcrumb (org and section), the project selector,
 the role and the profile menu. The footer shows the server build from
 `Status.Version` and the console version.
@@ -331,66 +339,153 @@ and a page size), row click to the details page, status chips, and empty,
 loading and error states. Every details page has a header with identity
 and status, action buttons gated by `can()`, and tabs. Every CA page shares the
 unavailable state of section 2.1 through one component, and the key
-operations (register, import, activate and update an issuer; issue a
-certificate; publish CRLs) get the longer deadline `CaService` sets.
+operations (register, import, activate, update and delete an issuer; sign
+the certificate of a CA; create and execute a ceremony; issue a certificate;
+publish CRLs) get the longer deadline `CaService` sets. The operations on a
+key are asked for as ceremonies (section 8.10).
 
 ### 8.1 Issuers
 
+Every issuer belongs to the organization: there is no platform issuer
+(`trustyca` `Documentation/design/authorities.md`). The key operations below
+are asked for as ceremonies (section 8.10) and the page opens the ceremony.
+
 - **List** `CA.ListIssuers{ProjectID, Status, Type, Limit, Cursor}`:
   label, type, status, subject, scope, not after, CRL number; filters by
-  status and type; actions: Register, Import.
-- **Details** `CA.GetIssuer{ID}` with tabs:
+  status and type; actions: Setup guide (section 8.9), Register, Import. An
+  upstream CA (below) is listed with the status `External`. The empty list
+  leads to the setup guide.
+- **Details** `CA.GetIssuer{ID}` with tabs. The state of the page lives as
+  long as the route configuration, so an issuer that is opened again is read
+  again: a ceremony executed on another page may have changed it.
   - Overview: subject, issuer, type, status, SKID, IKID, serial, SHA-256,
     validity, key provider, parent (link), scope, timestamps.
   - Chain: PEM viewer for `Certificate`, `Intermediates`, `Root` with copy
-    and download (`.pem`, `.crt`), and for `Csr` while Pending.
-  - Profiles: the `Profiles` labels and `Config.AllowedProfiles`, linking to
-    the profile pages.
+    and download (`.pem`, `.crt`). While Pending: the request packet for the
+    tier that signs, which is `Csr` and `CsrSha256`, the SHA-256 of the DER of
+    the request in groups of four, and the three ways it is signed (an
+    organization here, another instance with `trustycactl ca issuer sign`,
+    an offline CA with `xpkitui`).
+  - Profiles: the profiles bound by their issuer label
+    (`ListProfiles{IssuerLabel}`; the server does not fill `Issuer.Profiles`,
+    BE-11) and `Config.AllowedProfiles` resolved with `ListProfiles{Labels}`,
+    linking to the profile pages; an allowed label that no profile answers is
+    pointed out, since signing with it fails.
   - Revocation: `CrlNumber`, the current CRL (`CA.GetCRL{IKID}`: number,
     this and next update, download), "Publish CRL" (`PublishCrls{IKID,
     Force}`), and the revoked certificates of the issuer.
   - Configuration: `IssuerConfig` form (AIA, OCSP and CRL URL templates with
     `${ISSUER_ID}`, CRL expiry and renewal, OCSP expiry, delegated OCSP
-    profile, allowed profiles, omit disabled extensions), saved with
+    profile, required with an OCSP URL since the issuer key signs no OCSP
+    response, allowed profiles, omit disabled extensions), saved with
     `UpdateIssuer{Config}`.
-  - Actions: Activate (Pending: paste the signed certificate and chain,
-    `ActivateIssuer`), Archive and Destroy (`UpdateIssuer{Status}`, with a
-    confirm dialog that spells out the consequences: Archived keeps CRL and
-    OCSP, Destroyed removes the key).
-- **Register** (`RegisterIssuer`), a stepper: scope and label; type (Root,
-  Intermediate, Issuing, Shaken, Shaken delegated); subject (`X509Subject`
-  fields, SAN); key (`KeySpec` ECDSA P-256 default, RSA 2048 to 4096,
-  P-384; key provider); signing (self-signed for Root; parent issuer from the
-  Active issuers of the scope, plus a platform issuer by the ID an operator
-  hands out, since a tenant cannot list the platform issuers (BE-10), with
-  the CA profile label; or "external: create a CSR" for a Pending issuer);
-  configuration (`IssuerConfig` defaults from the parent); review. The
-  result page shows the CSR for a Pending issuer.
+  - Actions, each for the status that allows it:
+
+    | Action | Status | Call |
+    | ------ | ------ | ---- |
+    | Activate | Pending | A dialog takes the signed certificate, the intermediates and the root, shows the SHA-256 of the certificate and compares it with the one the signing tier showed when the person enters it (a different certificate is not sent); then `CreateCeremony{IssuerActivation}` |
+    | Delete | Pending | `DeleteIssuer`: the key is destroyed in its provider and the label is free again, to start a request again |
+    | Sign CA request | Active | The page `/issuers/:id/sign` (section 8.9); then `CreateCeremony{IssuerCertificate}` |
+    | Archive | Active | `UpdateIssuer{Status: Archived}`, directly: CRL and OCSP keep being served and no key is touched |
+    | Destroy | Archived | `CreateCeremony{IssuerDestruction}` after a confirmation that says nothing is destroyed yet; the label is typed when the ceremony is executed |
+    | Import CRL, Remove | External | `ImportCrl`, `DeleteIssuer` (upstream CAs, below) |
+
+    Activate, Sign CA request and Destroy need `CreateCeremony` and the method
+    of the operation in the caller scope. Archive, Destroy, Delete and Remove
+    run one at a time: while a request of the page is in flight a progress
+    bar shows and their buttons wait.
+- **Register** (`CreateCeremony{IssuerKey}` with the `RegisterIssuer` request), a
+  stepper: scope and label; type (Root, Intermediate, Issuing, Shaken, Shaken
+  delegated); subject (`X509Subject` fields, SAN); key (`KeySpec` ECDSA P-256
+  default and P-384, RSA 2048 to 4096, ML-DSA 44, 65 and 87; the key provider
+  from `GetKeyProviders{ProjectID, Type}`, which names the providers of the
+  deployment the type may use, or the default of the server); signing
+  (self-signed for Root; a parent issuer from the Active issuers of the scope
+  with the CA profile label; or "in another tier": the issuer gets its key and
+  waits, Pending, for the certificate of a request); configuration
+  (`IssuerConfig` defaults from the parent); review, with a note for the
+  approvers. The links `?type=` and `?signing=` of the setup guide choose the
+  type and the signing. The page ends on the ceremony, whose preview is the
+  certificate the server would sign.
 - **Import** (`ImportIssuer`): label, type, certificate, intermediates and
-  root PEM paste or file drop, key as a provider URI or PEM (warned as
-  sensitive, sent once, never stored client-side), configuration.
+  root PEM paste or file drop, configuration, and the key. A key by the URI of
+  a provider (made with `xpkitui` or `hsm-tool`) is imported in a ceremony
+  (`CreateCeremony{IssuerImport}`). The URI is stored as the key of the
+  issuer and read by the approvers, so one with a PIN (`pin-value`,
+  `pin-source`) is not sent, and the server refuses it. A key in PEM is for
+  development: it is
+  never put in a ceremony, so it is sent once with `ImportIssuer`, never stored
+  client-side, and the server takes it only while the policy asks for one
+  approval.
+- **Upstream CAs.** A CA above an issuer of the organization whose key is in
+  another tier has a row of its own with the status `External`, added by the
+  server when an issuer under it is activated or imported (`authorities.md`
+  section 9). Its page has the Overview and Chain tabs only, since it signs
+  nothing here, a note that says what it is, and the CRL its tier signed, as
+  the organization serves it (`GetCRL{IKID: SKID}`; none imported yet is said
+  in words). "Import CRL" (`ImportCrl{Crl}`, `Admin` or `Security`) takes a PEM
+  text or a file in PEM or DER, which the console wraps in a `X509 CRL` block;
+  the server finds the CA by the key identifier and refuses a CRL that is not
+  newer; a CRL of another upstream CA than the one of the page is imported for
+  that CA, and the page says so. "Remove" (`DeleteIssuer`) is refused by the
+  server while an issuer of the organization is under the CA.
 
 ### 8.2 Trust anchors
 
-`CA.ListRoots{}` for the org's anchors and `CIS.GetRoots{OrgID: ''}` for the
-platform roots, in two sections: subject, SKID, SHA-256, trust, validity,
+`CA.ListRoots{Limit, Cursor}` lists the organization's anchors with
+subject, SKID, SHA-256, trust, validity,
 PEM download. `RegisterRoot{Pem, Trust}` for an external anchor.
 
 ### 8.3 Profiles
 
-- **List** `CA.ListProfiles{ProjectID, IssuerLabel}`: label, issuer
-  label (`*` shown as "any allowed issuer"), description, expiry, usages,
-  scope, status.
-- **Details and edit**: `CertProfile` is the YAML profile shape of the CA
-  configuration. The editor is a form for the common fields (label, issuer
-  label, description, expiry and backdate, usages, CA constraint, allowed
-  names, DNS, email and URI patterns, allowed CSR fields, OCSP no-check,
-  allowed and denied roles) and a raw JSON editor for extensions, policies
-  and anything else, with client-side validation of durations and OIDs.
-  Saved with `RegisterProfile` (create or replace by label); the save
-  confirmation notes that a remote signing backend picks the change up
-  within `ca.issuer_cache_ttl` (section 2.1). Delete with a confirm dialog.
-- Profiles the issuer may sign are cross-linked to the issuer pages.
+- **List** `CA.ListProfiles{ProjectID, IssuerLabel, Limit, Cursor}`: label and
+  description, issuer label (`*` shown as "any allowed issuer"), expiry, usages,
+  scope, status. The project selection is the scope filter, as on the other CA
+  lists: the server has no filter for the org-wide rows alone, and a selected
+  project lists its own rows, not the org-wide ones it inherits.
+- **Catalog** (`/profiles/catalog`, `GetProfileTemplates`): the templates of the
+  deployment (`ca.profile_catalog`), each with what it is for (a CA with its
+  path length, or an end entity), its validity, its usages, and the profiles of
+  the organization that were copied from it (`CertProfile.Template`). A template
+  signs nothing. "Copy to the organization" (`RegisterProfile{ProjectID,
+  Template, Profile}`) asks for the scope, the label (the name of the template
+  by default), the issuer label, which a template without one requires, and
+  optionally another description and validity; only what differs from the
+  template is sent, since an empty field keeps the value of the template.
+  `RegisterProfile` replaces the profile that has the label in the scope, so
+  the dialog looks for one first (as the editor does) and asks before the copy
+  replaces it; a failed lookup registers nothing. The copy belongs to the
+  organization: it is edited as any profile, and a later change of the catalog
+  does not reach it. A deployment without a catalog says
+  so and offers the editor.
+- **Details** (`/profiles/:id`, `GetProfile{ID}`): the definition with the
+  template it was copied from, the extensions
+  and policies as JSON, and the issuers that use the profile, linked: bound by
+  its issuer label, allowed by `Config.AllowedProfiles` for a profile of any
+  issuer, or naming it as `Config.DelegatedOcspProfile`, the rules of the signing
+  plane (`internal/ca/registry.go`).
+- **Edit and create** (`/profiles/:id/edit`, `/profiles/register`): `CertProfile`
+  is the YAML profile shape of the CA configuration. The editor is a form for the
+  common fields (scope, label, issuer label with the labels of the scope
+  suggested, description, expiry and backdate, usages, CA constraint, allowed
+  names, DNS, email and URI patterns, allowed key algorithms, allowed CSR
+  extensions and fields, OCSP no-check, allowed and denied roles) and a JSON
+  editor for extensions and policies, with client-side validation of durations,
+  OIDs and the JSON; the patterns are Go regular expressions, which only the
+  server can judge. `RegisterProfile` creates or replaces by the label in the
+  scope, so an edit keeps both fixed, keeps the status of the row, and a new
+  profile whose label exists in the same scope (`GetProfile{ProjectID, Label}`
+  also answers from the org above the project, so the scope of the answer is
+  compared) asks before replacing it. The save confirmation notes that a remote
+  signing backend picks the change up within `ca.issuer_cache_ttl` (section 2.1).
+- **Duplicate** (`/profiles/register?from=<id>`) fills a new profile from an
+  existing one, with an empty label. **Import** fills a new one from a YAML or
+  JSON file of the `etc/dev/profiles` shape, labelled after the file like
+  `trustycactl ca profile register`, with a key the shape does not have refused
+  rather than dropped; the form then shows what the file left out (a shipped
+  template names no issuer) and nothing is sent until the user registers it.
+- **Delete** (`DeleteProfile{ID, ProjectID}`) with a confirm dialog that names the
+  issuers using the profile as their OCSP responder, which cannot load without it.
 
 ### 8.4 Certificates
 
@@ -454,11 +549,20 @@ Tabs under `/org`:
   scope) with the server deciding invite versus grant; change role; remove;
   delete invite. The roles offered follow `CanGrant` rules server-side, so
   errors are surfaced, not pre-empted.
-- **API keys**: `ListAPIKeys{ProjectID?, Status}`, create (label, scopes
+- **API keys**: `ListAPIKeys{ProjectID?, Status, Limit, Cursor}`, create (label, scopes
   from the known list `org:read`, `project:read`, `ca:read`, `ca:write`,
   `certs:read`, `certs:issue`, `certs:revoke`, wildcards; project; expiry,
   90 days default) with the secret shown exactly once in a copy dialog;
   delete.
+- **Approvals**: `CA.GetPolicy{ProjectID}` for the organization or a project:
+  the number of approvals with what it means for who asks, how long a ceremony
+  waits, and whether a project has a policy of its own or inherits the one of
+  the organization (the `ProjectID` of the answer). An Owner changes the number
+  (1 to 20 in the form; the server takes no more than the members who can
+  approve) and the expiry (1 hour to 90 days). The console asks for the change as a
+  ceremony (`CreateCeremony{PolicyChange}`), which is under the policy in
+  force, so one person cannot lower the number and then act alone. The tab
+  loads the CA services (`provideCaApi()` on its route).
 
 ### 8.8 Account and settings
 
@@ -467,6 +571,201 @@ memberships from `Orgs.GetUserMemberships`, the token expiry, "Sign out
 everywhere" (revoke). Settings: console preferences kept in `AppUser`
 preferences (theme, default project, page size, date format), per user and
 per org, as `secdi` scopes them.
+
+### 8.9 Tiers, onboarding and the setup guide
+
+The server side is `trustyca` `Documentation/design/authorities.md`. Every
+issuer belongs to an organization. A hierarchy is made of tiers, and a tier is
+where a key is: an organization of this service, another instance of the
+service that is reachable only locally, or an offline CA run with `xpkitui`
+(`../xpkitui`) or `hsm-tool`. In production the root and the L1 CA are such
+tiers, and the organization of a tenant has the issuing CA. What goes between
+two tiers is a file: the request of the lower tier, then the certificate, the
+chain and the root back. The console has a page for each side of the exchange:
+
+```mermaid
+sequenceDiagram
+  actor A as Admin of the org
+  participant C as Console
+  participant S as trustyca
+  participant P as Parent tier
+  A->>C: subject, key, provider
+  C->>S: CreateCeremony, IssuerKey
+  Note over C,S: approvals, ExecuteCeremony
+  S-->>C: Pending issuer, request, SHA-256
+  A->>P: the request and its SHA-256
+  Note over P: an org here (Sign CA request), another instance (trustycactl), an offline CA (xpkitui)
+  P-->>A: certificate, chain, root, SHA-256
+  A->>C: the files
+  C->>S: CreateCeremony, IssuerActivation
+  Note over C,S: approvals, ExecuteCeremony
+  A->>C: profiles from the catalog
+  C->>S: RegisterProfile with Template
+```
+
+The key is made before the request, not after the signature: the key signs its
+own request, and the certificate is for that key. An organization whose CA key
+exists already uses Import (section 8.1).
+
+**One text to compare.** The people of two tiers compare the SHA-256 of the DER
+of the request and of the certificate, in lower case hex, which the server
+(`Issuer.CsrSha256`, the preview and the result of a ceremony), `trustycactl`
+and `xpkitui` show the same way. `shared/pki/digest.ts` computes it in the
+browser with Web Crypto for a pasted PEM, takes a digest however a person
+writes it (upper case, colons, groups), and shows it in groups of four. Where
+a person enters the digest the other tier showed, a text with another digest
+is not sent. The check in the browser is a convenience: the server compares
+`RequestSha256` again, and verifies the key and the chain of an activation.
+
+**Onboarding.** A deployment starts without an organization. A person who signs
+in without one lands on `/auth/noorg`, which has the form of `Orgs.RegisterOrg`
+(name, description): the caller becomes the Owner, the session switches to the
+new organization, and the setup guide opens. When the organization is created
+and the switch fails, the form says that it exists and its button opens it: it
+is not created a second time. A person with organizations makes
+another one from the selection page ("New organization"), for example one for
+each environment (`mycompany-dev`, `mycompany-prod`). An invitation remains the
+other way in ("Check again").
+
+**Setup guide** `/issuers/setup`, linked from the Issuers page and from its
+empty state. It shows the steps of `authorities.md` section 8, each with where
+it stands (Done, Next, Waiting, To do) and the links that do it, shown to the
+callers that hold the methods they need:
+
+| Step | Stands as | Links |
+| ---- | --------- | ----- |
+| Organization | Done: a person reads the guide as a member | Organization |
+| People and approvals | A choice. The number of approvals of `GetPolicy` of the organization; with one, the note that production wants two; for a caller that does not read the policy, that an Owner knows it | Approvals, Members |
+| Projects | A choice. The number of active projects | Projects |
+| Certification authority | Done with an `Active` issuer. Waiting with a `Pending` issuer (its request goes to the parent tier) or with an open ceremony of a key, an import or an activation. Else Next, with the three ways: an issuing CA under a parent kept elsewhere, a root of the organization, an import; an organization whose issuers are all archived or destroyed is told so, and one that only keeps upstream CAs too | Request an issuing CA (`/issuers/register?type=Issuing&signing=external`), Create a root (`?type=Root`), Import a CA; Open the request; Open the ceremony |
+| Profiles | Done with a profile that is not a CA profile | Profile catalog, Profiles |
+| First certificate | Done when `GetSummary` counts a certificate. Until the certificate pages exist (section 8.4), the step shows the command of the CLI: `trustyca cert sign --profile <label> --csr server.csr --out server.pem`, with `--project` for a profile of a project and `--issuer` for a profile bound to no issuer | Certificates |
+
+The state is a function of what the organization has (`setup.model.ts`:
+the issuers, the ceremonies that wait, the profiles, the policy and the
+counts), so nothing new is stored: a step done with the CLI, by another member
+or days later shows as done, and the guide can be left at any step. The guide
+is of the organization whatever project is selected: the policy and the
+counts are read with an empty `ProjectID`. The ceremonies are read by status
+(`Pending`, `Approved`, `Failed`, which the server answers only while they
+have not expired), so one that waits is found however many have ended since.
+A read the caller scope denies is left out and the step says less.
+
+**Sign a CA request** `/issuers/:id/sign`, from the page of an `Active` issuer:
+the signing step of a tier that is an organization here. It takes the request
+of the tier below (PEM text or file), shows its SHA-256 and compares it with
+the one the requesting tier showed, and offers the CA profiles the issuer signs
+with: bound to it by their issuer label, or of any issuer and allowed by its
+settings. The server resolves the profile in the scope of the signing issuer,
+its project and then the organization, and takes an active one, so a profile
+of another project and an inactive one are not offered (one profile is taken
+at once). Optional: a last day of validity (the end of that day in UTC), a label
+of the certificate, a note for the approvers. It asks for
+`CreateCeremony{IssuerCertificate}` in the scope of the issuer with
+`RequestSha256`, where the server shows the certificate it would sign. Once
+executed, the page of the ceremony has the certificate, the intermediates, the
+root and the SHA-256 of the certificate to read back to the requesting tier,
+each to copy and download; the files are named after the CA that was signed
+(the label of the certificate, else the common name of its subject), not after
+the issuer that signed. They are read again later with `ExecuteCeremony`,
+which signs nothing the second time. On both pages that compare a digest, the
+digest is computed inside the request, so a second submit meanwhile does
+nothing, and the alert of a mismatch goes when either text changes.
+
+What the console takes from `xpkitui`, the terminal program that runs the
+ceremonies of the offline tiers, and what it does not:
+
+| `xpkitui` | Console |
+| --------- | ------- |
+| A plan, which is a file, linted before the day | The form is the plan, with the checks of the stepper; the server has the last word, and rehearses the operation when the ceremony is created |
+| The review of a step, then the typed word `approve` | The page of the ceremony: the preview, the digest of what is approved, the approvals of as many people as the policy says, then Execute, with the label typed for a destruction |
+| The rehearsal, in memory | The preview of the ceremony (`CeremonyPreview`): the certificate the server would sign, built without a signature after every check of the signature |
+| A digest of each request and certificate, compared by the people of both sessions | The same SHA-256 on both sides, as above |
+| Every result is verified after its step | The server verifies the key and the chain; the page shows the result of the ceremony with its digest |
+| Resume after a failure | The setup guide reads the state from the issuers and the ceremonies; a Failed ceremony is executed again |
+| Evidence, sealed, with a transcript | The ceremony is the record: who asked, who approved what digest and when, who executed, the result; it is downloaded as a JSON file. It is not sealed: the sealed evidence is the one of the offline session |
+| `HANDOVER.md` | Two packets: the request with its SHA-256 on the Chain tab of a Pending issuer, and the signed certificate with its chain, root and SHA-256 on the page of the signing ceremony |
+| The wizard of provider configurations, the keys of a token, PINs | None: the providers are the configuration of the server. The console offers the names `GetKeyProviders` gives |
+| Creating a root, signing with a root or an L1 key | Only for a tier that is an organization of this service; the keys of an offline tier never come online |
+
+Decisions of the earlier design, as they were closed:
+
+| ID | Decision | Outcome |
+| -- | -------- | ------- |
+| S1 | Who reads a request and a certificate in the browser | The server: the preview of the ceremony says what is in them. The console has no X.509 decoder; it only digests the DER |
+| S2 | A rehearsal of the setup | The preview of the ceremony |
+| S3 | Two persons: one asks, another approves | The approval policy of the server, enforced there; the requester counts as one |
+| S4 | CRLs of the offline root and L1 | `ImportCrl` for the upstream CAs of the organization (section 8.1) |
+
+Trust anchors stay explicit: the server stores an anchor with a root issuer of
+the organization, and the root above an issuer that was activated is registered
+on the Trust anchors page when relying parties should find it there.
+
+### 8.10 Ceremonies
+
+A key operation is a ceremony (`authorities.md` section 5): it is asked for,
+approved by as many different people as the policy of its scope says, the
+requester among them, then executed.
+
+| Operation | Type | Asked for by |
+| --------- | ---- | ------------ |
+| The key of a new issuer, with its certificate when it is signed here | `IssuerKey` | The Register stepper |
+| The certificate of a CA below, for its request | `IssuerCertificate` | Sign CA request |
+| The activation of a Pending issuer | `IssuerActivation` | The Activate dialog |
+| The import of a CA with a key in a provider | `IssuerImport` | The Import page |
+| The destruction of the key of an Archived issuer | `IssuerDestruction` | Destroy |
+| A change of the approval policy | `PolicyChange` | The Approvals tab |
+
+The console always asks for a ceremony, also where the policy asks for one
+approval and the server would take the direct call: the pages and the record
+are the same under every policy. With one approval the ceremony is Approved at
+once and its page offers Execute. Not under the policy, and so direct: Archive,
+the settings of an issuer, the removal of a Pending issuer or of an upstream
+CA, the profiles, the trust anchors, and the CRLs.
+
+- **List** `/ceremonies`, `ListCeremonies{ProjectID, Status, Type, Limit,
+  Cursor}`: label, type, status, the approvals it has of those it needs, scope,
+  who asked, and how long it still waits; filters by status and type. A row
+  opens the review with its project in the link, since a member of a project
+  must name it.
+- **Review** `/ceremonies/:id` (`?project=`), `GetCeremony`: what the ceremony
+  does, its status in words, the preview (`CeremonyPreview`: subject, issuer,
+  validity, usages, CA and path length, key, provider, profile, the SHA-256 of
+  the request, the signer), the digest of what is approved, the note, the
+  approvals with who decided what and when, and the frozen request as text. A
+  key in PEM is never part of a ceremony.
+- **Decisions.** Approve (`ApproveCeremony{ID, ProjectID, Comment, Digest}`,
+  `Security`) sends the digest the person saw, so that an approval is of that
+  content; Reject (`RejectCeremony`) ends the ceremony. A person counts once,
+  the requester included: the buttons are not offered to who has decided, and
+  the server refuses a second decision, so who asked cancels and does not
+  reject. Cancel (`CancelCeremony`) is for an open ceremony. A dialog that is
+  closed without a decision reads the ceremony again, since a refusal often
+  means that someone else moved it.
+- **Execute** (`ExecuteCeremony`, `Admin`), offered once Approved and again
+  when Failed, after a confirmation; the label of the issuer is typed for a
+  destruction. The operation runs as the person who executes, so a change of
+  the approval policy is executed by an Owner (`SetPolicy`): the button needs
+  both methods, and the page says who executes. A refusal of the roles or of
+  the checks before the operation leaves the ceremony Approved; a failure
+  while it runs leaves it Failed. The confirmation of an activation says that
+  the CRLs of the upstream CAs it registers are brought as files (Import CRL).
+  The result links to the issuer (`RefID`), or, for a signing step, shows the
+  signed certificate with its chain, root and SHA-256.
+- **Time.** The server answers a ceremony that waited past `ExpiresAt` as
+  `Expired`. A page that was open before offers nothing for it: the move is
+  not sent, the page says that it expired and reads it again.
+- **Who is offered the moves.** The caller scope the console has is the one
+  of the organization (section 5). A person whose roles are granted in a
+  project only reads the ceremonies of the project and is offered no move
+  here; the CLI and the API serve them, since the server decides at the scope
+  of the ceremony.
+- **Lengths.** The server bounds a comment, a note (1024) and a label (64) in
+  bytes of UTF-8, so the forms validate bytes, not characters.
+- **Record**: the ceremony as the server gives it, as a JSON file to download
+  (`ceremony-<id>.json`), with the digest, the approvals and the result. It has
+  no key material: the request of an import names its key by a URI, which
+  carries no PIN.
 
 ## 9. Dashboard
 
@@ -545,8 +844,8 @@ and label requests name their project themselves. It owns the longer
 deadline of the key operations (60 s) and turns `UNAVAILABLE` into
 `CaUnavailableError` (section 2.1). `AuthService` owns the authorize URL,
 the REST cookie calls and the `setToken` into `AppUser`, as `secdi`'s
-`AuthService` does. Requests are logged with `KeyPem`, `Secret`, `Request`,
-`AccessToken`, `Code` and `Verifier` redacted.
+`AuthService` does. Requests are logged with `KeyPem`, `KeyURI`, `Secret`,
+`Request`, `AccessToken`, `Code` and `Verifier` redacted.
 
 ### 10.3 Resources and caching
 
@@ -695,10 +994,11 @@ src/
   app/
     core/                api/ (providers, ca-providers, tokens, errors, paged resource), auth/ (guards, AuthStore), tenant/ (TenantStore)
     layout/              console shell: navigation, org switcher, project selector, profile menu
-    features/            login, auth, ca (lazy routes of the CA pages), dashboard, issuers, roots, profiles,
-                         certificates, revocation, lookup, org (lazy routes of the tabs), account, settings
+    features/            login, auth, ca (lazy routes of the CA pages), dashboard, issuers, ceremonies, roots,
+                         profiles, certificates, revocation, lookup, org (lazy routes of the tabs), account,
+                         settings
     testing/             fakes of the services for the specs
-    shared/              components, pipes, forms, theme tokens
+    shared/              components, pipes, forms, pki (the SHA-256 of a request or a certificate), theme tokens
   libts/                 framework-free utilities (from secdi, trimmed)
   models/, types/        Token, UserInfo, I* interfaces
   services/
@@ -760,7 +1060,9 @@ which the copied folders already use.
   needs the shared cookie domain.
 - Imported keys (`ImportIssuer.KeyPem`) and API key secrets are shown or
   sent once and never cached or logged; `log.debug` of requests redacts
-  `KeyPem`, `Secret` and `Request` (CSR bytes).
+  `KeyPem`, `KeyURI`, `Secret` and `Request` (CSR bytes). A key URI is no
+  secret, but it is where a PIN would be if someone put one there, so it is
+  refused with a PIN and kept out of the logs.
 - CSP without inline scripts (Material 3 and the SVG icons need no inline
   styles beyond Angular's emulated encapsulation), no CDN assets (fonts are
   local, as today).
@@ -777,11 +1079,15 @@ which the copied folders already use.
 | BE-3 | Done in `trustyca` (2026-10-31): `Orgs.ListEvents{ProjectID?, Type?, After?, Before?, Limit, Cursor}` returning `EventsResponse`, cursor only, `Viewer,APIKey` with `org:read` | done |
 | BE-4 | Done in `trustyca`: `CA.GetSummary`, the issuers by status, the certificates by status and by expiry bucket (7, 30, 90 days), the CRLs by state (current, due, overdue, missing), for the org or a `ProjectID` | exact dashboard tiles |
 | BE-5 | Done in `trustyca` (2026-10-30, ROADMAP RM-004 closed): optional `ProjectID` on `UpdateIssuerRequest`, `ActivateIssuerRequest` and `DeleteProfileRequest`, so a project Admin acts on the rows of its project; the console sets it from the project selection as it does for `UpdateCertificateLabel` | done |
-| BE-10 | Open: a tenant cannot discover a platform issuer (`ParentID` is an ID; `GetIssuer` and `ListIssuers` answer the org's rows only). A `ParentLabel` resolved in the platform scope, or a `CA.ListPlatformIssuers` with label, subject and allowed profiles, would let the stepper offer the platform parents by label | the parent selector of the Register stepper |
+| BE-10 | Closed without a change: there is no platform issuer any more (`trustyca` `authorities.md`). A parent is an issuer of the organization, or in another tier, which signs a request | nothing |
+| BE-11 | Open: `Issuer.Profiles` (field 22, "the list of profile labels the issuer supports") is filled by no code of the server, so it is always empty. The console does not read it: the Profiles tab asks `ListProfiles`. Wanted: the service fills it, or the field goes | nothing; the field misleads |
 | BE-6 | Done in `trustyca`: `ListIssuers{IDs, IKIDs}` and `ListProfiles{IDs, Labels}`, at most 500 each, resolve the issuers and profiles of a page of certificates in one call each | large tenants |
 | BE-7 | Done (verified 2026-10-30, no change): `timeout.request` is porto's shutdown drain timeout and the listeners set no write deadline; the gRPC server takes the console's `grpc-timeout` as the deadline the `ca` proxy forwards | done |
 | BE-8 | Done in `0c02438` (ROADMAP RM-006): `OrgID` dropped from the public `pb.CA` requests (field 1 reserved); the stubs are regenerated | done |
 | BE-9 | Done in `0c02438`: the `service CA` comment describes the tenant API on the `wfe` | done |
+| BE-12 | Done in `trustyca` (RM-011): `CA.GetKeyProviders{ProjectID, Type}` names the key providers of the deployment an issuer of the type may use, with their kind and description and nothing of their configuration | done |
+| BE-13 | Done in `trustyca` (RM-011): `CA.DeleteIssuer` gives up a `Pending` issuer with its key and frees its label, and removes an upstream CA | done |
+| BE-14 | Done in `trustyca` (`authorities.md`, phases 11 to 18): ceremonies and the approval policy (`CreateCeremony`, `ApproveCeremony`, `RejectCeremony`, `CancelCeremony`, `ExecuteCeremony`, `GetCeremony`, `ListCeremonies`, `GetPolicy`, `SetPolicy`), the signing step of a tier (`SignIssuerCertificate`, `Issuer.CsrSha256`), the profile catalog (`GetProfileTemplates`, `RegisterProfile{Template}`, `CertProfile.Template`), and upstream CAs with their CRLs (the issuer status `External`, `ImportCrl`) | sections 8.1, 8.3, 8.7, 8.9, 8.10 |
 
 The console does not need the JSON route of `pb.CA` on the `wfe` that the
 backend plan lists as a follow-up for the Web UI (section 2.1).

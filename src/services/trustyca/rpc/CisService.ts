@@ -21,8 +21,8 @@ import { unary } from './call';
  * authenticated caller, without tenancy
  */
 export interface ICisService {
-  /** The public anchors of an org; '' for the platform anchors */
-  getRoots(orgId?: string): Promise<RootsResponse>;
+  /** A page of the public anchors of an org; an empty OrgID selects the caller's org */
+  getRoots(req?: PartialMessage<GetRootsRequest>): Promise<RootsResponse>;
   getIssuer(req: PartialMessage<GetIssuerInfoRequest>): Promise<IssuerInfo>;
   getCertificate(req: PartialMessage<GetCertificateInfoRequest>): Promise<CertificateResponse>;
   getCertificateStatus(
@@ -38,8 +38,8 @@ export class CisService implements ICisService {
     this.$rpc = new CISClient(transport);
   }
 
-  getRoots(orgId = ''): Promise<RootsResponse> {
-    return unary('CisService: getRoots', GetRootsRequest.create({ OrgID: orgId }), (i, o) =>
+  getRoots(req: PartialMessage<GetRootsRequest> = {}): Promise<RootsResponse> {
+    return unary('CisService: getRoots', GetRootsRequest.create(req), (i, o) =>
       this.$rpc.getRoots(i, o),
     );
   }

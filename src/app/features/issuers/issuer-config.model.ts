@@ -48,6 +48,20 @@ export function urlTemplate(): ValidatorFn {
   };
 }
 
+/**
+ * An OCSP URL needs a delegated responder, since the key of an issuer signs no
+ * OCSP response. The validator of the profile, which reads the URL of the form.
+ */
+export function ocspResponder(): ValidatorFn {
+  return (control: AbstractControl): ValidationErrors | null => {
+    const url: unknown = control.parent?.get('OcspURL')?.value;
+    const profile: unknown = control.value;
+    const hasURL = typeof url === 'string' && url.trim() !== '';
+    const hasProfile = typeof profile === 'string' && profile.trim() !== '';
+    return hasURL && !hasProfile ? { ocspResponder: true } : null;
+  };
+}
+
 /** The labels of a text separated by commas, spaces or lines, in order, without repeats */
 export function parseLabels(text: string | null | undefined): string[] {
   const labels = (text ?? '')
@@ -105,17 +119,28 @@ export function isEmptyConfig(config: IssuerConfig): boolean {
 /** A form for the runtime settings, filled from a configuration */
 export function issuerConfigForm(config?: IssuerConfig): IssuerConfigForm {
   const v = configToValues(config);
-  return new FormGroup({
+  const form: IssuerConfigForm = new FormGroup({
     AiaURL: textControl(v.AiaURL, [urlTemplate()]),
     OcspURL: textControl(v.OcspURL, [urlTemplate()]),
     CrlURL: textControl(v.CrlURL, [urlTemplate()]),
     CrlExpiry: textControl(v.CrlExpiry, [goDuration()]),
     CrlRenewal: textControl(v.CrlRenewal, [goDuration()]),
     OcspExpiry: textControl(v.OcspExpiry, [goDuration()]),
-    DelegatedOcspProfile: textControl(v.DelegatedOcspProfile),
+    DelegatedOcspProfile: textControl(v.DelegatedOcspProfile, [ocspResponder()]),
     AllowedProfiles: textControl(v.AllowedProfiles),
     OmitDisabledExtensions: new FormControl(v.OmitDisabledExtensions, { nonNullable: true }),
   });
+  // the profile validates against the URL: first now that it has its parent,
+  // and again with each URL, showing what the URL now requires
+  const { OcspURL, DelegatedOcspProfile } = form.controls;
+  DelegatedOcspProfile.updateValueAndValidity();
+  OcspURL.valueChanges.subscribe(() => {
+    DelegatedOcspProfile.updateValueAndValidity();
+    if (DelegatedOcspProfile.invalid) {
+      DelegatedOcspProfile.markAsTouched();
+    }
+  });
+  return form;
 }
 
 /** The configuration as a key-value list, for the overview and the review */
@@ -131,7 +156,7 @@ export function describeConfig(config: IssuerConfig | undefined): KvItem[] {
     {
       key: 'Delegated OCSP profile',
       value: c.DelegatedOcspProfile,
-      empty: 'None: OCSP is signed with the issuer key',
+      empty: 'None: the issuer answers no OCSP request',
     },
     {
       key: 'Allowed profiles',

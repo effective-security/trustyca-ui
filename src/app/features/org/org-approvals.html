@@ -1,0 +1,124 @@
+<section class="panel" aria-labelledby="org-approvals-title">
+  <header class="panel-header">
+    <div>
+      <h2 id="org-approvals-title">Approvals</h2>
+      <p>
+        How many people approve a key operation before it runs: making or importing the key of an
+        issuer, signing a CA, activating or destroying an issuer, and changing this policy.
+      </p>
+    </div>
+    @if (current() && canChange() && !editing()) {
+      <div class="panel-tools">
+        <button mat-stroked-button type="button" class="edit-button" (click)="edit()">
+          <app-icon name="edit" />Change
+        </button>
+      </div>
+    }
+  </header>
+  @if (tenant.selectableProjects().length > 0) {
+    <div class="policy-scope">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Policy of</mat-label>
+        <mat-select [value]="scope()" (valueChange)="scope.set($event)" class="scope-select">
+          @if (tenant.hasOrgWideRole()) {
+            <mat-option value="">The organization</mat-option>
+          }
+          @for (p of tenant.selectableProjects(); track p.ID) {
+            <mat-option [value]="p.ID">{{ p.Name || p.Alias }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    </div>
+  }
+  @if (unavailable()) {
+    <app-ca-unavailable [error]="policy.error()" (retry)="policy.reload()" />
+  } @else if (policy.error()) {
+    <div class="panel-note">
+      <app-request-error
+        [error]="policy.error()"
+        context="Could not read the approval policy"
+        (retry)="policy.reload()"
+      />
+    </div>
+  } @else if (current(); as p) {
+    @if (editing()) {
+      <form class="policy-form" [formGroup]="form" (ngSubmit)="save()">
+        <mat-form-field appearance="outline">
+          <mat-label>Approvals</mat-label>
+          <input
+            matInput
+            type="number"
+            class="approvals-input"
+            formControlName="approvals"
+            min="1"
+            [max]="maxApprovals"
+            step="1"
+          />
+          <mat-hint
+            >The people who must approve, who asks among them. No more than the members who can
+            approve: the Security role.</mat-hint
+          >
+          @if (form.controls.approvals.invalid) {
+            <mat-error>A whole number from 1 to {{ maxApprovals }}.</mat-error>
+          }
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>A ceremony waits, in days</mat-label>
+          <input
+            matInput
+            type="number"
+            class="days-input"
+            formControlName="days"
+            [min]="minDays"
+            [max]="maxDays"
+            step="any"
+          />
+          <mat-hint>After that it expires, with its approvals.</mat-hint>
+          @if (form.controls.days.invalid) {
+            <mat-error>From 1 hour to {{ maxDays }} days.</mat-error>
+          }
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Note for the approvers</mat-label>
+          <textarea
+            matInput
+            class="note-input"
+            rows="2"
+            formControlName="note"
+            [maxlength]="maxNote"
+          ></textarea>
+          <mat-hint>Optional: kept with the ceremony.</mat-hint>
+          @if (form.controls.note.hasError('maxBytes')) {
+            <mat-error>At most {{ maxNote }} bytes: fewer characters outside ASCII.</mat-error>
+          }
+        </mat-form-field>
+        @if (unchanged()) {
+          <p class="form-error policy-unchanged" role="alert">
+            This is the policy in force: nothing to change.
+          </p>
+        }
+        <app-request-error [error]="op.error()" context="Could not ask for the change" />
+        <div class="form-actions">
+          <button mat-button type="button" [disabled]="op.busy()" (click)="cancel()">Cancel</button>
+          <button mat-flat-button type="submit" class="policy-submit" [disabled]="op.busy()">
+            {{ op.busy() ? 'Checking…' : 'Request ceremony' }}
+          </button>
+        </div>
+      </form>
+      <p class="policy-note">
+        The change is itself a ceremony, under the policy in force: with
+        {{ p.Approvals }} {{ p.Approvals === 1 ? 'approval' : 'approvals' }} today, so one person
+        cannot lower the number and then act alone.
+      </p>
+    } @else {
+      <app-kv-list [items]="items()" />
+      <p class="policy-note">
+        With one approval an Admin runs a key operation at once. For production, require two or more
+        before the first key is made.
+        <a routerLink="/ceremonies">Ceremonies</a> lists what waits.
+      </p>
+    }
+  } @else {
+    <p class="panel-note" role="status">Loading the approval policy…</p>
+  }
+</section>

@@ -1,7 +1,12 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { StatusTone } from './status-tone';
 
-export { certificateStatusTone, issuerStatusTone, itemStatusTone } from './status-tone';
+export {
+  ceremonyStatusTone,
+  certificateStatusTone,
+  issuerStatusTone,
+  itemStatusTone,
+} from './status-tone';
 export type { StatusTone } from './status-tone';
 
 /** One chip for every status enum: the display name from enums.ts and a tone */

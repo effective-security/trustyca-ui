@@ -25,7 +25,7 @@ import { Icon } from '../icon/icon';
           <small>Correlation ID {{ err.correlationId }}</small>
         }
       </div>
-      @if (err.retry) {
+      @if (err.retry || this.allowRetry()) {
         <button mat-button type="button" class="retry-button" (click)="retry.emit()">
           Try again
         </button>
@@ -88,6 +88,7 @@ export class RequestError {
   readonly error = input<unknown>(undefined);
   /** What the request was for: "Could not register the issuer" */
   readonly context = input('');
+  readonly allowRetry = input(false);
   readonly retry = output<void>();
 
   protected readonly ui = computed<UiError | undefined>(() => {

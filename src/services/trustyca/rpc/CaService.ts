@@ -7,33 +7,54 @@ import {
 } from '@protobuf-ts/runtime-rpc';
 import {
   ActivateIssuerRequest,
+  ApprovalPolicy,
+  ApproveCeremonyRequest,
+  CancelCeremonyRequest,
+  CeremoniesResponse,
+  Ceremony,
   CertificateResponse,
   CertificatesResponse,
+  CreateCeremonyRequest,
   CrlResponse,
   CrlsResponse,
+  DeleteIssuerRequest,
   DeleteProfileRequest,
+  ExecuteCeremonyRequest,
+  ExecuteCeremonyResponse,
+  GetCeremonyRequest,
   GetCertificateRequest,
   GetCrlRequest,
   GetIssuerRequest,
+  GetKeyProvidersRequest,
+  GetPolicyRequest,
   GetProfileRequest,
+  GetProfileTemplatesRequest,
   GetSummaryRequest,
+  ImportCrlRequest,
   ImportIssuerRequest,
+  IssuerCertificateResponse,
   IssuersResponse,
+  KeyProvidersResponse,
+  ListCeremoniesRequest,
   ListCertificatesRequest,
   ListIssuersRequest,
   ListProfilesRequest,
   ListRevokedCertificatesRequest,
   ListRootsRequest,
+  ProfileTemplatesResponse,
   ProfilesResponse,
   PublishCrlsRequest,
   RegisterIssuerRequest,
   RegisterProfileRequest,
   RegisterRootRequest,
+  RejectCeremonyRequest,
   RevokeCertificateRequest,
   RevokedCertificateResponse,
   RevokedCertificatesResponse,
   RootsResponse,
+  SetPolicyRequest,
   SignCertificateRequest,
+  SignIssuerCertificateRequest,
   SummaryResponse,
   UpdateCertificateLabelRequest,
   UpdateIssuerRequest,
@@ -59,18 +80,31 @@ export const KEY_OPERATION_TIMEOUT = 60_000;
  * The list requests, GetSummary and PublishCrls take the project selection
  * when the page names no ProjectID (an explicit '' asks for every project);
  * the create, update, revoke and label requests name their project
- * themselves (a project Admin sets it from the selection, BE-5).
+ * themselves (a project Admin sets it from the selection, BE-5), and so do
+ * the ceremony and policy requests, whose project is their scope.
  */
 export interface ICaService {
   registerIssuer(req: PartialMessage<RegisterIssuerRequest>): Promise<Issuer>;
   updateIssuer(req: PartialMessage<UpdateIssuerRequest>): Promise<Issuer>;
   importIssuer(req: PartialMessage<ImportIssuerRequest>): Promise<Issuer>;
   activateIssuer(req: PartialMessage<ActivateIssuerRequest>): Promise<Issuer>;
+  /** The signing step of a tier: a CA certificate for a request from outside the scope */
+  signIssuerCertificate(
+    req: PartialMessage<SignIssuerCertificateRequest>,
+  ): Promise<IssuerCertificateResponse>;
+  /** Removes a Pending issuer with its key, or an upstream CA nothing of the org is under */
+  deleteIssuer(req: PartialMessage<DeleteIssuerRequest>): Promise<void>;
+  /** The key providers a new issuer of the type may use, by name */
+  getKeyProviders(req: PartialMessage<GetKeyProvidersRequest>): Promise<KeyProvidersResponse>;
   getIssuer(req: PartialMessage<GetIssuerRequest>): Promise<Issuer>;
   listIssuers(req: PartialMessage<ListIssuersRequest>): Promise<IssuersResponse>;
   registerRoot(req: PartialMessage<RegisterRootRequest>): Promise<RootCertificate>;
   listRoots(req: PartialMessage<ListRootsRequest>): Promise<RootsResponse>;
   registerProfile(req: PartialMessage<RegisterProfileRequest>): Promise<CertProfile>;
+  /** The templates of the profile catalog of the deployment */
+  getProfileTemplates(
+    req?: PartialMessage<GetProfileTemplatesRequest>,
+  ): Promise<ProfileTemplatesResponse>;
   getProfile(req: PartialMessage<GetProfileRequest>): Promise<CertProfile>;
   listProfiles(req: PartialMessage<ListProfilesRequest>): Promise<ProfilesResponse>;
   deleteProfile(req: PartialMessage<DeleteProfileRequest>): Promise<void>;
@@ -88,6 +122,17 @@ export interface ICaService {
   ): Promise<RevokedCertificatesResponse>;
   getCRL(req: PartialMessage<GetCrlRequest>): Promise<CrlResponse>;
   publishCrls(req: PartialMessage<PublishCrlsRequest>): Promise<CrlsResponse>;
+  /** Stores the CRL an upstream CA of the org signed elsewhere */
+  importCrl(req: PartialMessage<ImportCrlRequest>): Promise<CrlResponse>;
+  getPolicy(req: PartialMessage<GetPolicyRequest>): Promise<ApprovalPolicy>;
+  setPolicy(req: PartialMessage<SetPolicyRequest>): Promise<ApprovalPolicy>;
+  createCeremony(req: PartialMessage<CreateCeremonyRequest>): Promise<Ceremony>;
+  approveCeremony(req: PartialMessage<ApproveCeremonyRequest>): Promise<Ceremony>;
+  rejectCeremony(req: PartialMessage<RejectCeremonyRequest>): Promise<Ceremony>;
+  cancelCeremony(req: PartialMessage<CancelCeremonyRequest>): Promise<Ceremony>;
+  executeCeremony(req: PartialMessage<ExecuteCeremonyRequest>): Promise<ExecuteCeremonyResponse>;
+  getCeremony(req: PartialMessage<GetCeremonyRequest>): Promise<Ceremony>;
+  listCeremonies(req: PartialMessage<ListCeremoniesRequest>): Promise<CeremoniesResponse>;
   getSummary(req: PartialMessage<GetSummaryRequest>): Promise<SummaryResponse>;
 }
 
@@ -139,6 +184,32 @@ export class CaService implements ICaService {
     );
   }
 
+  signIssuerCertificate(
+    req: PartialMessage<SignIssuerCertificateRequest>,
+  ): Promise<IssuerCertificateResponse> {
+    return this.call(
+      'signIssuerCertificate',
+      SignIssuerCertificateRequest.create(req),
+      (i, o) => this.$rpc.signIssuerCertificate(i, o),
+      keyOperation,
+    );
+  }
+
+  async deleteIssuer(req: PartialMessage<DeleteIssuerRequest>): Promise<void> {
+    await this.call(
+      'deleteIssuer',
+      DeleteIssuerRequest.create(req),
+      (i, o) => this.$rpc.deleteIssuer(i, o),
+      keyOperation,
+    );
+  }
+
+  getKeyProviders(req: PartialMessage<GetKeyProvidersRequest>): Promise<KeyProvidersResponse> {
+    return this.call('getKeyProviders', GetKeyProvidersRequest.create(req), (i, o) =>
+      this.$rpc.getKeyProviders(i, o),
+    );
+  }
+
   getIssuer(req: PartialMessage<GetIssuerRequest>): Promise<Issuer> {
     return this.call('getIssuer', GetIssuerRequest.create(req), (i, o) =>
       this.$rpc.getIssuer(i, o),
@@ -166,6 +237,14 @@ export class CaService implements ICaService {
   registerProfile(req: PartialMessage<RegisterProfileRequest>): Promise<CertProfile> {
     return this.call('registerProfile', RegisterProfileRequest.create(req), (i, o) =>
       this.$rpc.registerProfile(i, o),
+    );
+  }
+
+  getProfileTemplates(
+    req: PartialMessage<GetProfileTemplatesRequest> = {},
+  ): Promise<ProfileTemplatesResponse> {
+    return this.call('getProfileTemplates', GetProfileTemplatesRequest.create(req), (i, o) =>
+      this.$rpc.getProfileTemplates(i, o),
     );
   }
 
@@ -246,6 +325,76 @@ export class CaService implements ICaService {
       PublishCrlsRequest.create(this.withProject(req)),
       (i, o) => this.$rpc.publishCrls(i, o),
       keyOperation,
+    );
+  }
+
+  importCrl(req: PartialMessage<ImportCrlRequest>): Promise<CrlResponse> {
+    return this.call('importCrl', ImportCrlRequest.create(req), (i, o) =>
+      this.$rpc.importCrl(i, o),
+    );
+  }
+
+  getPolicy(req: PartialMessage<GetPolicyRequest>): Promise<ApprovalPolicy> {
+    return this.call('getPolicy', GetPolicyRequest.create(req), (i, o) =>
+      this.$rpc.getPolicy(i, o),
+    );
+  }
+
+  setPolicy(req: PartialMessage<SetPolicyRequest>): Promise<ApprovalPolicy> {
+    return this.call('setPolicy', SetPolicyRequest.create(req), (i, o) =>
+      this.$rpc.setPolicy(i, o),
+    );
+  }
+
+  /** A key operation: the preview of a new issuer is built with a key that is thrown away */
+  createCeremony(req: PartialMessage<CreateCeremonyRequest>): Promise<Ceremony> {
+    return this.call(
+      'createCeremony',
+      CreateCeremonyRequest.create(req),
+      (i, o) => this.$rpc.createCeremony(i, o),
+      keyOperation,
+    );
+  }
+
+  approveCeremony(req: PartialMessage<ApproveCeremonyRequest>): Promise<Ceremony> {
+    return this.call('approveCeremony', ApproveCeremonyRequest.create(req), (i, o) =>
+      this.$rpc.approveCeremony(i, o),
+    );
+  }
+
+  rejectCeremony(req: PartialMessage<RejectCeremonyRequest>): Promise<Ceremony> {
+    return this.call('rejectCeremony', RejectCeremonyRequest.create(req), (i, o) =>
+      this.$rpc.rejectCeremony(i, o),
+    );
+  }
+
+  cancelCeremony(req: PartialMessage<CancelCeremonyRequest>): Promise<Ceremony> {
+    return this.call('cancelCeremony', CancelCeremonyRequest.create(req), (i, o) =>
+      this.$rpc.cancelCeremony(i, o),
+    );
+  }
+
+  /** A key operation: the ceremony runs the operation it wraps */
+  executeCeremony(req: PartialMessage<ExecuteCeremonyRequest>): Promise<ExecuteCeremonyResponse> {
+    return this.call(
+      'executeCeremony',
+      ExecuteCeremonyRequest.create(req),
+      (i, o) => this.$rpc.executeCeremony(i, o),
+      keyOperation,
+    );
+  }
+
+  getCeremony(req: PartialMessage<GetCeremonyRequest>): Promise<Ceremony> {
+    return this.call('getCeremony', GetCeremonyRequest.create(req), (i, o) =>
+      this.$rpc.getCeremony(i, o),
+    );
+  }
+
+  listCeremonies(req: PartialMessage<ListCeremoniesRequest>): Promise<CeremoniesResponse> {
+    return this.call(
+      'listCeremonies',
+      ListCeremoniesRequest.create(this.withProject(req)),
+      (i, o) => this.$rpc.listCeremonies(i, o),
     );
   }
 

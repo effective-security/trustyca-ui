@@ -2,7 +2,10 @@
 @if (issuer(); as i) {
   <div class="issuer-heading">
     <div class="issuer-identity">
-      <p class="eyebrow">{{ i.Type | enumName: 'AuthorityType' }} authority</p>
+      <p class="eyebrow">
+        {{ i.Status === EXTERNAL ? 'Upstream' : '' }} {{ i.Type | enumName: 'AuthorityType' }}
+        authority
+      </p>
       <h1>{{ i.Label }}</h1>
       <p class="issuer-subject">{{ i.Subject || 'Awaiting its certificate' }}</p>
       <div class="issuer-chips">
@@ -22,30 +25,77 @@
           <app-icon name="bolt" />Activate
         </button>
       }
+      @if (page.canSign()) {
+        <a mat-stroked-button routerLink="sign" class="sign-link">
+          <app-icon name="edit" />Sign CA request
+        </a>
+      }
+      @if (page.canImportCrl()) {
+        <button mat-flat-button type="button" class="import-crl-button" (click)="importCrl()">
+          <app-icon name="upload" />Import CRL
+        </button>
+      }
       @if (page.canArchive()) {
-        <button mat-stroked-button type="button" class="archive-button" (click)="archive()">
+        <button
+          mat-stroked-button
+          type="button"
+          class="archive-button"
+          [disabled]="busy()"
+          (click)="archive()"
+        >
           <app-icon name="archive" />Archive
         </button>
       }
       @if (page.canDestroy()) {
-        <button mat-stroked-button type="button" class="destroy-button" (click)="destroy()">
+        <button
+          mat-stroked-button
+          type="button"
+          class="destroy-button"
+          [disabled]="busy()"
+          (click)="destroy()"
+        >
           <app-icon name="trash" />Destroy
+        </button>
+      }
+      @if (page.canDelete()) {
+        <button
+          mat-stroked-button
+          type="button"
+          class="delete-button"
+          [disabled]="busy()"
+          (click)="remove()"
+        >
+          <app-icon name="trash" />{{ i.Status === EXTERNAL ? 'Remove' : 'Delete' }}
         </button>
       }
     </div>
   </div>
+  @if (busy()) {
+    <mat-progress-bar mode="indeterminate" aria-label="Working" />
+  }
   @if (i.Status === PENDING) {
     <div class="pending-note" role="status">
       <app-icon name="info" />
       <p>
-        This issuer is waiting for its certificate. Download the signing request from the Chain tab,
-        have it signed by the external authority, then activate the issuer with the certificate and
-        its chain.
+        This issuer has its key and waits for its certificate since
+        {{ i.CreatedAt | relativeTime }}. Take the signing request of the Chain tab and its SHA-256
+        to the tier that has the parent key; activate the issuer with the certificate, the chain and
+        the root that come back.
+      </p>
+    </div>
+  }
+  @if (i.Status === EXTERNAL) {
+    <div class="pending-note upstream-note" role="status">
+      <app-icon name="info" />
+      <p>
+        An upstream CA: a CA above an issuer of the organization whose key is in another tier. The
+        organization keeps its certificate for the chain and serves the CRL that tier signs, which
+        is imported here.
       </p>
     </div>
   }
   <nav mat-tab-nav-bar class="issuer-tabs" aria-label="Issuer sections" [tabPanel]="panel">
-    @for (tab of tabs; track tab.path) {
+    @for (tab of tabs(); track tab.path) {
       <a
         mat-tab-link
         [routerLink]="tab.path"

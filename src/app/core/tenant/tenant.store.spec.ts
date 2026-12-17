@@ -49,7 +49,7 @@ describe('TenantStore', () => {
       req.Cursor === 'initial'
         ? ProjectsResponse.create({
             Projects: [project('p2', 'Web')],
-            NextPage: { Offset: 0, Cursor: 'c2' },
+            NextPage: { Cursor: 'c2' },
           })
         : ProjectsResponse.create({ Projects: [project('p1', 'Payments')] }),
     );

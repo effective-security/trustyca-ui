@@ -1,6 +1,6 @@
 import { Injector, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { INITIAL_CURSOR, Page, pagedResource } from './paged-resource';
+import { INITIAL_CURSOR, Page, loadAllPages, pagedResource } from './paged-resource';
 
 interface Deferred<T> {
   promise: Promise<T>;
@@ -19,6 +19,33 @@ function deferred<T>(): Deferred<T> {
 }
 
 const flush = () => new Promise((r) => setTimeout(r));
+
+describe('loadAllPages', () => {
+  it('follows the cursors from the first page to the last', async () => {
+    const cursors: string[] = [];
+    const rows = await loadAllPages(async (cursor) => {
+      cursors.push(cursor);
+      return cursor === INITIAL_CURSOR ? { items: [1, 2], next: 'c2' } : { items: [3], next: '' };
+    });
+    expect(cursors).toEqual([INITIAL_CURSOR, 'c2']);
+    expect(rows).toEqual([1, 2, 3]);
+  });
+
+  it('reads beyond ten pages', async () => {
+    let count = 0;
+    const rows = await loadAllPages(async () => ({
+      items: [++count],
+      next: count < 11 ? String(count) : '',
+    }));
+    expect(rows).toHaveLength(11);
+  });
+
+  it('rejects a cursor cycle instead of returning partial results', async () => {
+    await expect(loadAllPages(async () => ({ items: [], next: 'again' }))).rejects.toThrow(
+      'repeated page cursor',
+    );
+  });
+});
 
 describe('pagedResource', () => {
   let calls: { params: string; cursor: string; d: Deferred<Page<number>> }[];

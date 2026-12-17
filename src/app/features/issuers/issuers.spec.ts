@@ -6,19 +6,36 @@ import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { RpcError } from '@protobuf-ts/runtime-rpc';
 import { Role_Enum } from 'src/services/trustyca/protogen/orgs';
-import { AuthorityType_Enum, IssuerStatus_Enum } from 'src/services/trustyca/protogen/pkix';
+import { IssuersResponse } from 'src/services/trustyca/protogen/ca';
+import {
+  AuthorityType_Enum,
+  Issuer,
+  IssuerConfig,
+  IssuerStatus_Enum,
+} from 'src/services/trustyca/protogen/pkix';
+import { ItemStatus_Enum } from 'src/services/trustyca/protogen/types';
 import { CaUnavailableError } from 'src/services/trustyca/rpc/errors';
 import { routes } from '../../app.routes';
 import { TenantStore } from '../../core/tenant/tenant.store';
+import { groupDigest } from '../../shared/pki/digest';
 import {
   CERT_PEM,
+  CRL_PEM,
+  CSR_PEM,
   callerScope,
   clearStorage,
   createTestApi,
+  issuer,
+  ISSUER_CONFIG,
   KEY_PEM,
+  OWNER_METHODS,
+  profile,
+  REQUEST_SHA256,
   ROOT_PEM,
+  SIGNED_SHA256,
   signIn,
   TestApi,
+  upstreamIssuer,
   VIEWER_METHODS,
 } from '../../testing/test-api';
 
@@ -48,6 +65,16 @@ describe('Issuers', () => {
     const harness = await RouterTestingHarness.create(path);
     await flush(harness);
     return harness;
+  };
+  /**
+   * Flushes until the condition holds. A SHA-256 is computed by the
+   * platform off the event loop, so what follows it is some turns away.
+   */
+  const until = async (harness: RouterTestingHarness, done: () => boolean) => {
+    for (let turn = 0; turn < 100 && !done(); turn++) {
+      await flush(harness);
+    }
+    await flush(harness);
   };
   const url = () => TestBed.inject(Router).url;
   const page = (harness: RouterTestingHarness) => harness.fixture.nativeElement as HTMLElement;
@@ -187,51 +214,171 @@ describe('Issuers', () => {
 
       await h.navigateByUrl('/issuers/i1/profiles');
       await flush(h);
-      expect(texts(el, '.profile-list a')).toEqual(['server', 'client', 'tenant_ca']);
+      expect(api.ca.listProfiles).toHaveBeenCalledWith({
+        ProjectID: '',
+        IssuerLabel: 'issuing',
+        Limit: 200,
+        Cursor: 'initial',
+      });
+      expect(api.ca.listProfiles).toHaveBeenCalledWith({
+        ProjectID: '',
+        Labels: ['tenant_ca'],
+        Limit: 200,
+        Cursor: 'initial',
+      });
+      expect(texts(el, '.bound-profiles a')).toEqual(['server', 'client']);
+      expect(texts(el, '.allowed-profiles a')).toEqual(['tenant_ca']);
+      expect(el.querySelector('.register-link')?.getAttribute('href')).toBe(
+        '/profiles/register?issuer=issuing',
+      );
       expect(api.ca.getIssuer).toHaveBeenCalledTimes(1);
+
+      el.querySelector<HTMLElement>('.bound-profiles a')?.click();
+      await flush(h);
+      expect(url()).toBe('/profiles/pf1');
     });
 
-    it('offers Activate to a Pending issuer and activates it with the signed chain', async () => {
+    it('points out an allowed profile that no profile answers, and a profile of another issuer', async () => {
+      api.ca.issuers = api.ca.issuers.map((i) =>
+        i.ID === 'i1'
+          ? Issuer.create({
+              ...i,
+              Config: IssuerConfig.create({
+                ...ISSUER_CONFIG,
+                AllowedProfiles: ['tenant_ca', 'gone', 'payments-ca'],
+              }),
+            })
+          : i,
+      );
+      const h = await open('/issuers/i1/profiles');
+      const el = page(h);
+      expect(texts(el, '.allowed-profiles a')).toEqual(['tenant_ca']);
+      expect(texts(el, '.allowed-profiles .missing')).toEqual([
+        'gone: no such profile',
+        'payments-ca: no such profile',
+      ]);
+    });
+
+    it('hides Register from a Viewer on the Profiles tab and shows the unavailable state', async () => {
+      api.auth.scope = callerScope(Role_Enum.Viewer, VIEWER_METHODS);
+      signIn(api.user, 'org1', 'Viewer');
+      api.ca.listProfiles.mockRejectedValueOnce(unavailable());
+      const h = await open('/issuers/i1/profiles');
+      const el = page(h);
+      expect(el.querySelector('app-ca-unavailable')).not.toBeNull();
+      click(el, 'app-ca-unavailable .retry-button');
+      await flush(h);
+      expect(el.querySelector('app-ca-unavailable')).toBeNull();
+      expect(texts(el, '.bound-profiles a')).toEqual(['server', 'client']);
+      expect(el.querySelector('.register-link')).toBeNull();
+    });
+
+    it('shows the request packet of a Pending issuer and activates it in a ceremony', async () => {
       const h = await open('/issuers/i3/chain');
       const el = page(h);
-      expect(el.querySelector('.pending-note')).not.toBeNull();
+      expect(el.querySelector('.pending-note')?.textContent).toContain(
+        'has its key and waits for its certificate',
+      );
       expect(texts(el, '.pem-title')).toEqual(['Signing request', 'Issuer certificate', 'Root']);
       expect(el.querySelector('.csr-viewer .pem-text')?.textContent).toContain(
         'CERTIFICATE REQUEST',
       );
+      // the digest the signing tier shows before it approves
+      expect(el.querySelector('.csr-digest code')?.textContent).toBe(groupDigest(REQUEST_SHA256));
+      expect(el.querySelector('.csr-how')?.textContent).toContain('trustycactl ca issuer sign');
       expect(el.querySelector('.archive-button')).toBeNull();
+      expect(el.querySelector('.sign-link')).toBeNull();
       click(el, '.activate-button');
       await flush(h);
       const dialog = document.querySelector('app-activate-issuer-dialog');
       expect(dialog?.textContent).toContain('Activate external');
       submit(dialog?.querySelector('form'));
       await flush(h);
-      expect(api.ca.activateIssuer).not.toHaveBeenCalled();
+      expect(api.ca.createCeremony).not.toHaveBeenCalled();
       expect(texts(dialog, 'mat-error')).toEqual(['Issuer certificate is required.']);
 
       setValue(dialog?.querySelector('.certificate-input textarea'), 'not a pem');
       await flush(h);
       expect(texts(dialog, 'mat-error')[0]).toContain('Paste a PEM block');
+      expect(dialog?.querySelector('.certificate-digest')).toBeNull();
       setValue(dialog?.querySelector('.certificate-input textarea'), CERT_PEM);
       setValue(dialog?.querySelector('.root-input textarea'), ROOT_PEM);
+      await until(h, () => dialog?.querySelector('.certificate-digest') != null);
+      expect(dialog?.querySelector('.certificate-digest code')?.textContent).toBe(
+        groupDigest(SIGNED_SHA256),
+      );
       submit(dialog?.querySelector('form'));
-      await flush(h);
-      expect(api.ca.activateIssuer).toHaveBeenCalledWith({
-        ID: 'i3',
-        Certificate: CERT_PEM,
-        Intermediates: '',
-        Root: ROOT_PEM,
+      await until(h, () => url() === '/ceremonies/cm10');
+      // the console asks for a ceremony: it never activates an issuer directly
+      expect(api.ca.createCeremony).toHaveBeenCalledWith({
         ProjectID: '',
+        IssuerActivation: {
+          ID: 'i3',
+          Certificate: CERT_PEM,
+          Intermediates: '',
+          Root: ROOT_PEM,
+          ProjectID: '',
+        },
       });
+      expect(api.ca.activateIssuer).not.toHaveBeenCalled();
       expect(document.querySelector('app-activate-issuer-dialog')).toBeNull();
+      expect(url()).toBe('/ceremonies/cm10');
+      expect(el.querySelector('h1')?.textContent).toBe('external');
+
+      click(el, '.execute-button');
+      await flush(h);
+      click(document.querySelector('app-confirm-dialog'), '.confirm-button');
+      await flush(h);
+      expect(api.ca.activateIssuer).toHaveBeenCalledTimes(1);
+      click(el, '.result-link');
+      await flush(h);
+      expect(url()).toBe('/issuers/i3/overview');
       expect(texts(el, '.issuer-chips app-status-chip')).toEqual(['Active']);
       expect(el.querySelector('.pending-note')).toBeNull();
       expect(el.querySelector('.archive-button')).not.toBeNull();
-      expect(texts(el, '.pem-title')).toEqual(['Issuer certificate', 'Root']);
     });
 
-    it('keeps the refusal of ActivateIssuer in the dialog', async () => {
-      api.ca.activateIssuer.mockRejectedValueOnce(
+    it('does not send a certificate that is not the one the signing tier showed', async () => {
+      const h = await open('/issuers/i3');
+      click(page(h), '.activate-button');
+      await flush(h);
+      const dialog = document.querySelector('app-activate-issuer-dialog');
+      setValue(dialog?.querySelector('.certificate-input textarea'), CERT_PEM);
+      setValue(dialog?.querySelector('.expected-digest'), 'not a digest');
+      await flush(h);
+      submit(dialog?.querySelector('form'));
+      await flush(h);
+      expect(texts(dialog, 'mat-error')).toEqual(['A SHA-256 has 64 hex characters.']);
+      expect(api.ca.createCeremony).not.toHaveBeenCalled();
+
+      // another digest than the one of the certificate
+      setValue(dialog?.querySelector('.expected-digest'), 'ff'.repeat(32));
+      submit(dialog?.querySelector('form'));
+      await until(h, () => dialog?.querySelector('.digest-mismatch') != null);
+      expect(dialog?.querySelector('.digest-mismatch')?.textContent).toBe(
+        'This is not the certificate the signing tier showed: its SHA-256 is ' +
+          `${groupDigest(SIGNED_SHA256)}. Nothing was sent.`,
+      );
+      expect(api.ca.createCeremony).not.toHaveBeenCalled();
+
+      // the alert is of the digests that were compared: it goes when one of them changes
+      setValue(dialog?.querySelector('.expected-digest'), 'ee'.repeat(32));
+      await flush(h);
+      expect(dialog?.querySelector('.digest-mismatch')).toBeNull();
+
+      // the digest as a person reads it: upper case, in groups, with colons
+      const spoken = SIGNED_SHA256.toUpperCase().match(/.{2}/g)?.join(':') ?? '';
+      setValue(dialog?.querySelector('.expected-digest'), ` ${spoken} `);
+      // a second submit while the digest is computed asks for nothing more
+      submit(dialog?.querySelector('form'));
+      submit(dialog?.querySelector('form'));
+      await until(h, () => url() === '/ceremonies/cm10');
+      expect(api.ca.createCeremony).toHaveBeenCalledTimes(1);
+      expect(url()).toBe('/ceremonies/cm10');
+    });
+
+    it('keeps the refusal of the server in the dialog of the activation', async () => {
+      api.ca.createCeremony.mockRejectedValueOnce(
         new RpcError(
           'failed to activate issuer: certificate is for another key',
           'INVALID_ARGUMENT',
@@ -243,7 +390,7 @@ describe('Issuers', () => {
       const dialog = document.querySelector('app-activate-issuer-dialog');
       setValue(dialog?.querySelector('.certificate-input textarea'), CERT_PEM);
       submit(dialog?.querySelector('form'));
-      await flush(h);
+      await until(h, () => api.ca.createCeremony.mock.calls.length > 0);
       expect(dialog?.querySelector('app-request-error')?.textContent).toContain(
         'certificate is for another key',
       );
@@ -251,9 +398,63 @@ describe('Issuers', () => {
       click(dialog, 'button[mat-dialog-close]');
       await flush(h);
       expect(document.querySelector('app-activate-issuer-dialog')).toBeNull();
+      expect(url()).toBe('/issuers/i3/overview');
     });
 
-    it('archives an Active issuer, then destroys it after a typed confirmation', async () => {
+    it('deletes a Pending issuer and frees its label', async () => {
+      const h = await open('/issuers/i3');
+      const el = page(h);
+      click(el, '.delete-button');
+      await flush(h);
+      const dialog = document.querySelector('app-confirm-dialog');
+      expect(dialog?.textContent).toContain('Delete external?');
+      expect(dialog?.textContent).toContain('its label is free again');
+      click(dialog, '.confirm-button');
+      await flush(h);
+      expect(api.ca.deleteIssuer).toHaveBeenCalledWith({ ID: 'i3', ProjectID: '' });
+      expect(url()).toBe('/issuers');
+      expect(api.ca.issuers.some((i) => i.ID === 'i3')).toBe(false);
+      expect(texts(el, 'td.primary')).toEqual([
+        'issuingCN=Acme Issuing CA, O=Acme',
+        'payments-rootCN=Payments Root CA, O=Acme',
+        'legacyCN=Legacy Issuing CA, O=Acme',
+      ]);
+    });
+
+    it('offers no removal of an issuer that was active', async () => {
+      const h = await open('/issuers/i1');
+      expect(page(h).querySelector('.delete-button')).toBeNull();
+      await h.navigateByUrl('/issuers/i4');
+      await flush(h);
+      expect(page(h).querySelector('h1')?.textContent).toBe('legacy');
+      expect(page(h).querySelector('.delete-button')).toBeNull();
+    });
+
+    it('offers a Viewer no action on a Pending issuer', async () => {
+      api.auth.scope = callerScope(Role_Enum.Viewer, VIEWER_METHODS);
+      const h = await open('/issuers/i3');
+      const el = page(h);
+      expect(el.querySelector('h1')?.textContent).toBe('external');
+      expect(el.querySelector('.delete-button')).toBeNull();
+      expect(el.querySelector('.activate-button')).toBeNull();
+    });
+
+    it('needs the ceremony method for the key operations', async () => {
+      // an Admin of an older server without ceremonies: the operations are not offered
+      api.auth.scope = callerScope(
+        Role_Enum.Owner,
+        OWNER_METHODS.filter((m) => m !== '/pb.CA/CreateCeremony'),
+      );
+      const h = await open('/issuers/i3');
+      expect(page(h).querySelector('.activate-button')).toBeNull();
+      expect(page(h).querySelector('.delete-button')).not.toBeNull();
+      await h.navigateByUrl('/issuers/i1');
+      await flush(h);
+      expect(page(h).querySelector('.sign-link')).toBeNull();
+      expect(page(h).querySelector('.archive-button')).not.toBeNull();
+    });
+
+    it('archives an Active issuer, then destroys its key in a ceremony', async () => {
       const h = await open('/issuers/i1');
       const el = page(h);
       click(el, '.archive-button');
@@ -276,8 +477,24 @@ describe('Issuers', () => {
       click(el, '.destroy-button');
       await flush(h);
       dialog = document.querySelector('app-confirm-dialog');
-      expect(dialog?.textContent).toContain('Destroy issuing?');
-      expect(dialog?.textContent).toContain('No CRL and no OCSP response');
+      expect(dialog?.textContent).toContain('Ask to destroy issuing?');
+      expect(dialog?.textContent).toContain('Nothing is destroyed until it is approved');
+      expect(dialog?.textContent).toContain('no CRL and no OCSP response');
+      // asking destroys nothing: the label is typed when the ceremony is executed
+      expect(dialog?.querySelector('input')).toBeNull();
+      click(dialog, '.confirm-button');
+      await flush(h);
+      expect(api.ca.createCeremony).toHaveBeenCalledWith({
+        ProjectID: '',
+        IssuerDestruction: { ID: 'i1', Status: IssuerStatus_Enum.Destroyed, ProjectID: '' },
+      });
+      expect(api.ca.updateIssuer).toHaveBeenCalledTimes(1);
+      expect(url()).toBe('/ceremonies/cm10');
+      expect(api.ca.issuers.find((i) => i.ID === 'i1')?.Status).toBe(IssuerStatus_Enum.Archived);
+
+      click(el, '.execute-button');
+      await flush(h);
+      dialog = document.querySelector('app-confirm-dialog');
       const confirm = dialog?.querySelector<HTMLButtonElement>('.confirm-button');
       expect(confirm?.disabled).toBe(true);
       setValue(dialog?.querySelector('input'), 'issuing');
@@ -289,8 +506,23 @@ describe('Issuers', () => {
         Status: IssuerStatus_Enum.Destroyed,
         ProjectID: '',
       });
+      click(el, '.result-link');
+      await flush(h);
       expect(texts(el, '.issuer-chips app-status-chip')).toEqual(['Destroyed']);
       expect(el.querySelector('.destroy-button')).toBeNull();
+    });
+
+    it('reports a refusal to ask for the destruction and stays on the issuer', async () => {
+      api.ca.createCeremony.mockRejectedValueOnce(
+        new RpcError('a ceremony of the issuer is already open', 'FAILED_PRECONDITION'),
+      );
+      const h = await open('/issuers/i4');
+      click(page(h), '.destroy-button');
+      await flush(h);
+      click(document.querySelector('app-confirm-dialog'), '.confirm-button');
+      await flush(h);
+      expect(url()).toBe('/issuers/i4/overview');
+      expect(document.body.textContent).toContain('Could not ask for the destruction of legacy');
     });
 
     it('names the project of a project issuer in the change (BE-5)', async () => {
@@ -391,6 +623,28 @@ describe('Issuers', () => {
       await flush(h);
     };
 
+    it('offers the parents of every page of ListIssuers', async () => {
+      api.ca.listIssuers.mockImplementation(async (req) =>
+        req.Cursor === 'initial'
+          ? IssuersResponse.create({
+              Issuers: [issuer({ ID: 'a', Label: 'parent-a' })],
+              NextPage: { Cursor: 'c2' },
+            })
+          : IssuersResponse.create({ Issuers: [issuer({ ID: 'b', Label: 'parent-b' })] }),
+      );
+      const h = await open('/issuers/register');
+      expect(api.ca.listIssuers.mock.calls.map((c) => c[0].Cursor)).toEqual(['initial', 'c2']);
+      const el = page(h);
+      setValue(el.querySelector('input[formControlName="label"]'), 'issuing2');
+      await next(h);
+      await next(h);
+      setValue(el.querySelector('input[formControlName="CommonName"]'), 'Acme Issuing CA 2');
+      await next(h);
+      await next(h);
+      await select(h, '.parent-select', 'parent-b');
+      expect(el.querySelector('.parent-select')?.textContent).toContain('parent-b');
+    });
+
     it('registers an issuer signed by a parent of the org, with the configuration of the parent', async () => {
       const h = await open('/issuers/register');
       const el = page(h);
@@ -443,18 +697,24 @@ describe('Issuers', () => {
       expect(summary).toContain('CN=Acme Issuing CA 2, O=Acme, C=US');
       expect(summary).toContain('RSA 2048');
       expect(summary).toContain('Signed by issuing with the CA profile tenant_ca');
+      expect(summary).toContain('Default of the server');
       expect(el.querySelector('.problems')).toBeNull();
+      setValue(el.querySelector('.ceremony-note-input'), ' second issuing CA for the web tier ');
 
       click(el, '.register-button');
       await flush(h);
-      expect(api.ca.registerIssuer).toHaveBeenCalledWith(
-        expect.objectContaining({
+      // the console asks for a ceremony: it never registers an issuer directly
+      expect(api.ca.createCeremony).toHaveBeenCalledWith({
+        ProjectID: '',
+        Description: 'second issuing CA for the web tier',
+        IssuerKey: expect.objectContaining({
           ProjectID: '',
           Label: 'issuing2',
           Type: AuthorityType_Enum.Issuing,
           ParentID: 'i1',
           Profile: 'tenant_ca',
           KeySpec: { Algo: 'RSA', Size: 2048 },
+          KeyProvider: '',
           SAN: ['ca2.acme.test'],
           Subject: expect.objectContaining({ CommonName: 'Acme Issuing CA 2' }),
           Config: expect.objectContaining({
@@ -462,14 +722,133 @@ describe('Issuers', () => {
             AiaURL: 'http://localhost:8888/v1/cert/:ISSUER_ID',
           }),
         }),
-      );
-      expect(url()).toBe('/issuers/i10/overview');
+      });
+      expect(api.ca.registerIssuer).not.toHaveBeenCalled();
+      expect(url()).toBe('/ceremonies/cm10');
       expect(el.querySelector('h1')?.textContent).toBe('issuing2');
-      expect(TestBed.inject(TenantStore).issuerLabel('skid-i10')).toBe('issuing2');
+      expect(texts(el, '.issuer-chips app-status-chip')).toEqual(['Approved']);
+      expect(texts(el, '.preview-list dd')).toContain('CN=Acme Issuing CA 2, O=Acme, C=US');
+
+      // executed, the ceremony makes the issuer
+      click(el, '.execute-button');
+      await flush(h);
+      click(document.querySelector('app-confirm-dialog'), '.confirm-button');
+      await flush(h);
+      expect(api.ca.registerIssuer).toHaveBeenCalledTimes(1);
+      const made = api.ca.issuers.find((i) => i.Label === 'issuing2');
+      expect(made?.Status).toBe(IssuerStatus_Enum.Active);
+      expect(el.querySelector('.result-link')?.getAttribute('href')).toBe(`/issuers/${made?.ID}`);
     });
 
-    it('creates a Pending issuer for an external signature and shows its request', async () => {
-      const h = await open('/issuers/register');
+    it('requires a successful provider lookup before continuing', async () => {
+      api.ca.getKeyProviders.mockRejectedValueOnce(unavailable());
+      const h = await open('/issuers/register?type=Root');
+      const el = page(h);
+      setValue(el.querySelector('input[formControlName="label"]'), 'root2');
+      await next(h);
+      await next(h);
+      setValue(el.querySelector('input[formControlName="CommonName"]'), 'Acme Root 2');
+      await next(h);
+      expect(el.querySelector<HTMLButtonElement>('.step-next')?.disabled).toBe(true);
+      expect(el.querySelector('.provider-select')).toBeNull();
+      click(el, '.retry-button');
+      await flush(h);
+      expect(el.querySelector('.provider-select')).not.toBeNull();
+      expect(el.querySelector<HTMLButtonElement>('.step-next')?.disabled).toBe(false);
+    });
+
+    it('offers the key providers of the type and the ML-DSA parameter sets', async () => {
+      const h = await open('/issuers/register?type=Root');
+      const el = page(h);
+      setValue(el.querySelector('input[formControlName="label"]'), 'root2');
+      await next(h);
+      // the link chose the type
+      expect(el.querySelector('mat-radio-button.mat-mdc-radio-checked')?.textContent).toContain(
+        'Root',
+      );
+      await next(h);
+      setValue(el.querySelector('input[formControlName="CommonName"]'), 'Acme Root 2');
+      await next(h);
+      expect(step(h)).toBe('Key');
+      expect(api.ca.getKeyProviders).toHaveBeenLastCalledWith({
+        ProjectID: '',
+        Type: AuthorityType_Enum.Root,
+      });
+      const loader = TestbedHarnessEnvironment.loader(h.fixture);
+      const providers = await loader.getHarness(
+        MatSelectHarness.with({ selector: '.provider-select' }),
+      );
+      await providers.open();
+      const names = await Promise.all((await providers.getOptions()).map((o) => o.getText()));
+      expect(names.map((n) => n.replace(/\s+/g, ' '))).toEqual([
+        'Default of the server',
+        'kms-issuingKMS · Cloud KMS of the issuing tier',
+        'hsm-rootPKCS#11 · HSM partition of the root tier',
+      ]);
+      await providers.clickOptions({ text: /^hsm-root/ });
+      await flush(h);
+      await select(h, '.algo-select', 'ML-DSA');
+      const sizes = await loader.getHarness(MatSelectHarness.with({ selector: '.size-select' }));
+      await sizes.open();
+      expect(await Promise.all((await sizes.getOptions()).map((o) => o.getText()))).toEqual([
+        'ML-DSA-44',
+        'ML-DSA-65',
+        'ML-DSA-87',
+      ]);
+      await sizes.clickOptions({ text: 'ML-DSA-65' });
+      await flush(h);
+      await next(h);
+      setValue(el.querySelector('input[formControlName="profile"]'), 'root_ca');
+      await next(h);
+      await next(h);
+      const summary = texts(el, '.review .kv-list dd');
+      expect(summary).toContain('ML-DSA-65');
+      expect(summary).toContain('hsm-root');
+      click(el, '.register-button');
+      await flush(h);
+      expect(api.ca.createCeremony).toHaveBeenCalledWith(
+        expect.objectContaining({
+          IssuerKey: expect.objectContaining({
+            Type: AuthorityType_Enum.Root,
+            KeySpec: { Algo: 'ML-DSA', Size: 65 },
+            KeyProvider: 'hsm-root',
+            Profile: 'root_ca',
+          }),
+        }),
+      );
+    });
+
+    it('drops a key provider that does not take the type', async () => {
+      const h = await open('/issuers/register?type=Root');
+      const el = page(h);
+      setValue(el.querySelector('input[formControlName="label"]'), 'issuing3');
+      await next(h);
+      await next(h);
+      setValue(el.querySelector('input[formControlName="CommonName"]'), 'Acme Issuing CA 3');
+      await next(h);
+      await select(h, '.provider-select', 'hsm-root');
+      // back to the type: an Issuing CA is not a key of the root tier
+      click(el, '.step-back');
+      await flush(h);
+      click(el, '.step-back');
+      await flush(h);
+      const radios = Array.from(el.querySelectorAll<HTMLElement>('mat-radio-button'));
+      radios
+        .find((r) => r.textContent?.includes('Issuing'))
+        ?.querySelector('input')
+        ?.click();
+      await flush(h);
+      expect(api.ca.getKeyProviders).toHaveBeenLastCalledWith({
+        ProjectID: '',
+        Type: AuthorityType_Enum.Issuing,
+      });
+      await next(h);
+      await next(h);
+      expect(el.querySelector('.provider-select')?.textContent).toContain('Default of the server');
+    });
+
+    it('asks for the key of an issuer another tier signs, and ends on its request', async () => {
+      const h = await open('/issuers/register?signing=external');
       const el = page(h);
       setValue(el.querySelector('input[formControlName="label"]'), 'external2');
       await next(h);
@@ -477,45 +856,46 @@ describe('Issuers', () => {
       setValue(el.querySelector('input[formControlName="CommonName"]'), 'External CA 2');
       await next(h);
       await next(h);
+      // the link chose the signing in another tier; there is no platform issuer to choose
       const radios = Array.from(el.querySelectorAll<HTMLElement>('mat-radio-button'));
-      radios
-        .find((r) => r.textContent?.includes('Outside the CA'))
-        ?.querySelector('input')
-        ?.click();
-      await flush(h);
+      expect(radios.map((r) => r.querySelector('strong')?.textContent)).toEqual([
+        'An issuer of this organization',
+        'In another tier',
+      ]);
       expect(el.querySelector('.parent-select')).toBeNull();
       expect(el.querySelector('input[formControlName="profile"]')).toBeNull();
       await next(h);
       await next(h);
       expect(step(h)).toBe('Review');
       expect(texts(el, '.review .kv-list dd')).toContain(
-        'Externally: the issuer waits for its certificate with a signing request',
+        'In another tier: the issuer waits for its certificate with a signing request',
       );
       click(el, '.register-button');
       await flush(h);
-      expect(api.ca.registerIssuer).toHaveBeenCalledWith(
-        expect.objectContaining({ Label: 'external2', ParentID: '', Profile: '' }),
-      );
-      expect(url()).toBe('/issuers/register');
-      const result = el.querySelector('.result-panel');
-      expect(result?.textContent).toContain('external2 is waiting for its certificate');
-      expect(result?.querySelector('.pem-text')?.textContent).toContain('CERTIFICATE REQUEST');
+      expect(api.ca.createCeremony).toHaveBeenCalledWith({
+        ProjectID: '',
+        Description: '',
+        IssuerKey: expect.objectContaining({ Label: 'external2', ParentID: '', Profile: '' }),
+      });
+      expect(url()).toBe('/ceremonies/cm10');
+      // a key alone: there is no certificate to rehearse yet
+      expect(texts(el, '.preview-list dd')).toContain('CA');
 
-      click(result, '.activate-now');
+      click(el, '.execute-button');
       await flush(h);
-      const dialog = document.querySelector('app-activate-issuer-dialog');
-      setValue(dialog?.querySelector('.certificate-input textarea'), CERT_PEM);
-      submit(dialog?.querySelector('form'));
+      click(document.querySelector('app-confirm-dialog'), '.confirm-button');
       await flush(h);
-      expect(api.ca.activateIssuer).toHaveBeenCalledWith(
-        expect.objectContaining({ ID: 'i10', Certificate: CERT_PEM }),
-      );
-      expect(url()).toBe('/issuers/i10/overview');
-      expect(texts(el, '.issuer-chips app-status-chip')).toEqual(['Active']);
+      const made = api.ca.issuers.find((i) => i.Label === 'external2');
+      expect(made?.Status).toBe(IssuerStatus_Enum.Pending);
+      expect(el.textContent).toContain('waits for its certificate');
+      click(el, '.result-link');
+      await flush(h);
+      expect(url()).toBe(`/issuers/${made?.ID}/overview`);
+      expect(texts(el, '.issuer-chips app-status-chip')).toEqual(['Pending']);
     });
 
     it('signs a Root itself and keeps the conflict of the server on the review', async () => {
-      api.ca.registerIssuer.mockRejectedValueOnce(
+      api.ca.createCeremony.mockRejectedValueOnce(
         new RpcError('issuer label "issuing" is already in use', 'FAILED_PRECONDITION'),
       );
       const h = await open('/issuers/register');
@@ -545,11 +925,13 @@ describe('Issuers', () => {
       expect(texts(el, '.review .kv-list dd')).toContain('Self-signed with the CA profile root_ca');
       click(el, '.register-button');
       await flush(h);
-      expect(api.ca.registerIssuer).toHaveBeenCalledWith(
+      expect(api.ca.createCeremony).toHaveBeenCalledWith(
         expect.objectContaining({
-          Type: AuthorityType_Enum.Root,
-          ParentID: '',
-          Profile: 'root_ca',
+          IssuerKey: expect.objectContaining({
+            Type: AuthorityType_Enum.Root,
+            ParentID: '',
+            Profile: 'root_ca',
+          }),
         }),
       );
       const error = el.querySelector('app-request-error .request-error');
@@ -559,8 +941,11 @@ describe('Issuers', () => {
 
       click(el, '.register-button');
       await flush(h);
-      expect(api.ca.registerIssuer).toHaveBeenCalledTimes(2);
-      expect(url()).toBe('/issuers/i10/overview');
+      expect(api.ca.createCeremony).toHaveBeenCalledTimes(2);
+      expect(url()).toBe('/ceremonies/cm10');
+      // the rehearsal of a root: it signs itself
+      const preview = texts(el, '.preview-list dd');
+      expect(preview.filter((v) => v === 'CN=Acme Root 2').length).toBe(2);
     });
 
     it('offers a project member its projects and the parents visible from the project', async () => {
@@ -591,9 +976,18 @@ describe('Issuers', () => {
       await next(h);
       click(el, '.register-button');
       await flush(h);
-      expect(api.ca.registerIssuer).toHaveBeenCalledWith(
-        expect.objectContaining({ ProjectID: 'p1', ParentID: 'i2', Profile: 'payments-ca' }),
+      // the ceremony is one of the project, and its page names the project
+      expect(api.ca.createCeremony).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ProjectID: 'p1',
+          IssuerKey: expect.objectContaining({
+            ProjectID: 'p1',
+            ParentID: 'i2',
+            Profile: 'payments-ca',
+          }),
+        }),
       );
+      expect(url()).toBe('/ceremonies/cm10?project=p1');
     });
   });
 
@@ -638,24 +1032,467 @@ describe('Issuers', () => {
       expect(el.querySelector('h1')?.textContent).toBe('imported');
     });
 
-    it('imports an issuer with a key URI and keeps the refusal of the server on the form', async () => {
-      api.ca.importIssuer.mockRejectedValueOnce(
+    it('imports a key by its URI in a ceremony and keeps the refusal of the server on the form', async () => {
+      api.ca.createCeremony.mockRejectedValueOnce(
         new RpcError('key does not match the certificate', 'INVALID_ARGUMENT'),
       );
       const h = await open('/issuers/import');
       const el = page(h);
+      expect(el.querySelector('.import-button')?.textContent?.trim()).toBe('Request ceremony');
       setValue(el.querySelector('input[formControlName="label"]'), 'byok');
       setValue(el.querySelector('.certificate-input textarea'), CERT_PEM);
+      // a URI is stored and read by the approvers: one with a PIN is not sent
+      setValue(
+        el.querySelector('input[formControlName="keyUri"]'),
+        'pkcs11:token=ca;object=byok?pin-value=1234',
+      );
+      submit(el.querySelector('form.panel'));
+      await flush(h);
+      expect(texts(el, 'mat-error').some((t) => t?.includes('Remove pin-value'))).toBe(true);
+      expect(api.ca.createCeremony).not.toHaveBeenCalled();
       setValue(el.querySelector('input[formControlName="keyUri"]'), 'pkcs11:token=ca;object=byok');
       submit(el.querySelector('form.panel'));
       await flush(h);
-      expect(api.ca.importIssuer).toHaveBeenCalledWith(
-        expect.objectContaining({ KeyURI: 'pkcs11:token=ca;object=byok', KeyPem: '' }),
-      );
+      expect(api.ca.createCeremony).toHaveBeenCalledWith({
+        ProjectID: '',
+        IssuerImport: expect.objectContaining({
+          ProjectID: '',
+          Label: 'byok',
+          Certificate: CERT_PEM,
+          KeyURI: 'pkcs11:token=ca;object=byok',
+          KeyPem: '',
+        }),
+      });
       expect(el.querySelector('app-request-error')?.textContent).toContain(
         'key does not match the certificate',
       );
       expect(url()).toBe('/issuers/import');
+
+      submit(el.querySelector('form.panel'));
+      await flush(h);
+      expect(api.ca.importIssuer).not.toHaveBeenCalled();
+      expect(url()).toBe('/ceremonies/cm10');
+      expect(el.querySelector('h1')?.textContent).toBe('byok');
+      click(el, '.execute-button');
+      await flush(h);
+      click(document.querySelector('app-confirm-dialog'), '.confirm-button');
+      await flush(h);
+      expect(api.ca.importIssuer).toHaveBeenCalledWith(
+        expect.objectContaining({ Label: 'byok', KeyURI: 'pkcs11:token=ca;object=byok' }),
+      );
+      expect(api.ca.issuers.find((i) => i.Label === 'byok')?.Status).toBe(IssuerStatus_Enum.Active);
+    });
+  });
+
+  describe('sign a CA request', () => {
+    beforeEach(() => {
+      api.ca.profiles = [
+        ...api.ca.profiles,
+        profile({
+          ID: 'pr-ca-bound',
+          Label: 'delegated_ca',
+          IssuerLabel: 'issuing',
+          Description: 'CA of a delegated tier',
+          CAConstraint: { IsCA: true, MaxPathLen: 0 },
+        }),
+        profile({
+          ID: 'pr-ca-other',
+          ProjectID: 'p1',
+          Label: 'other_ca',
+          IssuerLabel: 'payments-root',
+          Description: 'Intermediate under the payments root',
+          CAConstraint: { IsCA: true, MaxPathLen: 1 },
+        }),
+      ];
+    });
+
+    it('signs the request of another tier in a ceremony, after the digests agree', async () => {
+      const h = await open('/issuers/i1');
+      const el = page(h);
+      click(el, '.sign-link');
+      await flush(h);
+      expect(url()).toBe('/issuers/i1/sign');
+      expect(el.querySelector('#sign-title')?.textContent).toBe('Sign a CA request');
+      submit(el.querySelector('form.panel'));
+      await flush(h);
+      expect(texts(el, 'mat-error')).toEqual([
+        'Signing request is required.',
+        'Choose the CA profile.',
+      ]);
+      expect(api.ca.createCeremony).not.toHaveBeenCalled();
+
+      // only the CA profiles this issuer signs with: its own, and the allowed ones of any issuer
+      const loader = TestbedHarnessEnvironment.loader(h.fixture);
+      const profiles = await loader.getHarness(
+        MatSelectHarness.with({ selector: '.profile-select' }),
+      );
+      await profiles.open();
+      const names = await Promise.all((await profiles.getOptions()).map((o) => o.getText()));
+      expect(names.map((n) => n.replace(/\s+/g, ' '))).toEqual([
+        'delegated_caCA of a delegated tier',
+        'tenant_caIssuing CA of an org',
+      ]);
+      await profiles.clickOptions({ text: /^tenant_ca/ });
+      await flush(h);
+
+      setValue(el.querySelector('.request-input textarea'), CSR_PEM);
+      await until(h, () => el.querySelector('.request-digest') != null);
+      expect(el.querySelector('.request-digest code')?.textContent).toBe(
+        groupDigest(REQUEST_SHA256),
+      );
+      setValue(el.querySelector('.expected-digest'), 'aa'.repeat(32));
+      submit(el.querySelector('form.panel'));
+      await until(h, () => el.querySelector('.digest-mismatch') != null);
+      expect(el.querySelector('.digest-mismatch')?.textContent).toBe(
+        'This is not the request the requesting tier showed: its SHA-256 is ' +
+          `${groupDigest(REQUEST_SHA256)}. Nothing was sent.`,
+      );
+      expect(api.ca.createCeremony).not.toHaveBeenCalled();
+
+      setValue(el.querySelector('.expected-digest'), groupDigest(REQUEST_SHA256).toUpperCase());
+      await flush(h);
+      // the alert was of the digest that changed
+      expect(el.querySelector('.digest-mismatch')).toBeNull();
+      setValue(el.querySelector('.not-after'), '2029-06-30');
+      setValue(el.querySelector('.certificate-label'), ' partner-ca ');
+      setValue(el.querySelector('.ceremony-note-input'), ' ticket 4711 ');
+      // a second submit while the digest is computed asks for nothing more
+      submit(el.querySelector('form.panel'));
+      submit(el.querySelector('form.panel'));
+      await until(h, () => url() === '/ceremonies/cm10');
+      expect(api.ca.createCeremony).toHaveBeenCalledTimes(1);
+      expect(api.ca.createCeremony).toHaveBeenCalledWith({
+        ProjectID: '',
+        Description: 'ticket 4711',
+        IssuerCertificate: {
+          ProjectID: '',
+          IssuerID: 'i1',
+          Profile: 'tenant_ca',
+          Request: CSR_PEM,
+          RequestSha256: REQUEST_SHA256,
+          NotAfter: '2029-06-30T23:59:59Z',
+          Label: 'partner-ca',
+        },
+      });
+      expect(api.ca.signIssuerCertificate).not.toHaveBeenCalled();
+      expect(url()).toBe('/ceremonies/cm10');
+      // the rehearsal of the server: what would be signed, and for which request
+      expect(texts(el, '.preview-list dd')).toContain(REQUEST_SHA256);
+      expect(texts(el, '.preview-list dd')).toContain('CN=Requested CA, O=Partner');
+
+      click(el, '.execute-button');
+      await flush(h);
+      click(document.querySelector('app-confirm-dialog'), '.confirm-button');
+      await flush(h);
+      expect(api.ca.signIssuerCertificate).toHaveBeenCalledTimes(1);
+      expect(el.querySelector('.signed-digest')?.textContent?.trim()).toBe(
+        groupDigest(SIGNED_SHA256),
+      );
+      expect(el.querySelector('.signed-certificate .pem-text')?.textContent).toBe(CERT_PEM);
+    });
+
+    it('retries a failed profile lookup and respects project overrides', async () => {
+      api.ca.profiles.push(
+        profile({
+          ID: 'disabled',
+          ProjectID: 'p1',
+          Label: 'tenant_ca',
+          IssuerLabel: '*',
+          Status: ItemStatus_Enum.Inactive,
+          CAConstraint: { IsCA: true },
+        }),
+        profile({
+          ID: 'org-ca',
+          Label: 'shadowed',
+          IssuerLabel: 'payments-root',
+          CAConstraint: { IsCA: true },
+        }),
+        profile({ ID: 'project-ca', ProjectID: 'p1', Label: 'shadowed', IssuerLabel: 'another' }),
+      );
+      api.ca.listProfiles.mockRejectedValueOnce(unavailable());
+      const h = await open('/issuers/i2/sign');
+      const el = page(h);
+      expect(el.textContent).toContain('Could not load signing profiles');
+      click(el, '.retry-button');
+      await flush(h);
+      expect(el.querySelector('.profile-select')?.textContent).toContain('other_ca');
+      await h.navigateByUrl('/issuers/i2/profiles');
+      await flush(h);
+      expect(el.querySelector('.allowed-profiles a')?.getAttribute('href')).toBe(
+        '/profiles/disabled',
+      );
+    });
+
+    it('offers only the active CA profiles of the scope of the issuer', async () => {
+      const ca = { IsCA: true, MaxPathLen: 0 };
+      api.ca.profiles = [
+        ...api.ca.profiles,
+        // bound to the label of the issuer, in a project the org-wide issuer does not sign in
+        profile({
+          ID: 'pr-ca-p1',
+          ProjectID: 'p1',
+          Label: 'project_ca',
+          IssuerLabel: 'issuing',
+          CAConstraint: ca,
+        }),
+        profile({
+          ID: 'pr-ca-off',
+          Label: 'retired_ca',
+          IssuerLabel: 'issuing',
+          Status: ItemStatus_Enum.Inactive,
+          CAConstraint: ca,
+        }),
+      ];
+      const h = await open('/issuers/i1/sign');
+      const loader = TestbedHarnessEnvironment.loader(h.fixture);
+      const profiles = await loader.getHarness(
+        MatSelectHarness.with({ selector: '.profile-select' }),
+      );
+      await profiles.open();
+      const names = await Promise.all((await profiles.getOptions()).map((o) => o.getText()));
+      expect(names.map((n) => n.replace(/\s+/g, ' '))).toEqual([
+        'delegated_caCA of a delegated tier',
+        'tenant_caIssuing CA of an org',
+      ]);
+    });
+
+    it('takes the only CA profile, and keeps the refusal of the server on the form', async () => {
+      api.ca.profiles = api.ca.profiles.filter((p) => p.Label !== 'tenant_ca');
+      api.ca.createCeremony.mockRejectedValueOnce(
+        new RpcError(
+          'failed to sign issuer certificate: the request is not for a CA',
+          'INVALID_ARGUMENT',
+        ),
+      );
+      const h = await open('/issuers/i1/sign');
+      const el = page(h);
+      expect(el.querySelector('.profile-select')?.textContent).toContain('delegated_ca');
+      setValue(el.querySelector('.request-input textarea'), CSR_PEM);
+      submit(el.querySelector('form.panel'));
+      await until(h, () => api.ca.createCeremony.mock.calls.length > 0);
+      expect(api.ca.createCeremony).toHaveBeenCalledWith(
+        expect.objectContaining({
+          Description: '',
+          IssuerCertificate: expect.objectContaining({
+            Profile: 'delegated_ca',
+            RequestSha256: '',
+            NotAfter: '',
+            Label: '',
+          }),
+        }),
+      );
+      expect(el.querySelector('app-request-error')?.textContent).toContain(
+        'the request is not for a CA',
+      );
+      expect(url()).toBe('/issuers/i1/sign');
+    });
+
+    it('signs with an issuer of a project in the scope of the project', async () => {
+      const h = await open('/issuers/i2/sign');
+      const el = page(h);
+      // the profiles of the root of the project, and the allowed one of any issuer
+      await select(h, '.profile-select', 'other_ca');
+      setValue(el.querySelector('.request-input textarea'), CSR_PEM);
+      submit(el.querySelector('form.panel'));
+      await until(h, () => url().startsWith('/ceremonies/'));
+      expect(api.ca.createCeremony).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ProjectID: 'p1',
+          IssuerCertificate: expect.objectContaining({
+            ProjectID: 'p1',
+            IssuerID: 'i2',
+            Profile: 'other_ca',
+          }),
+        }),
+      );
+      expect(url()).toBe('/ceremonies/cm10?project=p1');
+    });
+
+    it('refuses to sign with an issuer that is not Active', async () => {
+      const h = await open('/issuers/i4/sign');
+      const el = page(h);
+      expect(el.querySelector('.not-active')?.textContent).toContain('Only an Active issuer signs');
+      expect(el.querySelector('.sign-button')).toBeNull();
+      expect(el.querySelector('.sign-link')).toBeNull();
+    });
+  });
+
+  describe('upstream CA', () => {
+    beforeEach(() => {
+      api.ca.issuers = [...api.ca.issuers, upstreamIssuer()];
+    });
+
+    it('lists the upstream CAs with the status External, and filters by it', async () => {
+      const h = await open('/issuers');
+      const el = page(h);
+      expect(texts(el, 'app-status-chip')).toEqual([
+        'Active',
+        'Active',
+        'Pending',
+        'Archived',
+        'External',
+      ]);
+      await select(h, '.status-filter', 'External');
+      expect(api.ca.listIssuers).toHaveBeenLastCalledWith(
+        expect.objectContaining({ Status: IssuerStatus_Enum.External }),
+      );
+      expect(texts(el, 'td.primary')).toEqual([
+        'upstream-0f1e2d3c4b5a6978CN=Trusty L1 CA, O=Trusty',
+      ]);
+      click(el, 'tr.mat-mdc-row');
+      await flush(h);
+      expect(url()).toBe('/issuers/u1/overview');
+    });
+
+    it('shows an upstream CA with its chain, without profiles and settings', async () => {
+      const h = await open('/issuers/u1');
+      const el = page(h);
+      expect(el.querySelector('h1')?.textContent).toBe('upstream-0f1e2d3c4b5a6978');
+      expect(el.querySelector('.eyebrow')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+        'Upstream Intermediate authority',
+      );
+      expect(texts(el, '.issuer-chips app-status-chip')).toEqual(['External']);
+      expect(el.querySelector('.upstream-note')?.textContent).toContain(
+        'whose key is in another tier',
+      );
+      expect(texts(el, '.issuer-tabs a')).toEqual(['Overview', 'Chain']);
+      expect(el.querySelector('.archive-button')).toBeNull();
+      expect(el.querySelector('.sign-link')).toBeNull();
+      expect(el.querySelector('.activate-button')).toBeNull();
+      expect(el.textContent).toContain('None: the key is in another tier');
+      // no CRL of its tier was imported yet
+      expect(api.ca.getCRL).toHaveBeenCalledWith({
+        IKID: '0f1e2d3c4b5a69788796a5b4c3d2e1f0a1b2c3d4',
+      });
+      expect(el.querySelector('.crl-missing')?.textContent).toContain('No CRL has been imported');
+      expect(el.textContent).toContain('No CRL imported yet');
+    });
+
+    it('imports the CRL its tier signed and shows it', async () => {
+      const h = await open('/issuers/u1');
+      const el = page(h);
+      click(el, '.import-crl-button');
+      await flush(h);
+      const dialog = document.querySelector('app-import-crl-dialog');
+      submit(dialog?.querySelector('form'));
+      await flush(h);
+      expect(texts(dialog, 'mat-error')).toEqual(['CRL is required.']);
+      setValue(dialog?.querySelector('.crl-input textarea'), CERT_PEM);
+      await flush(h);
+      expect(texts(dialog, 'mat-error')).toEqual(['Expected a X509 CRL block.']);
+      expect(api.ca.importCrl).not.toHaveBeenCalled();
+      setValue(dialog?.querySelector('.crl-input textarea'), `\n${CRL_PEM}\n`);
+      submit(dialog?.querySelector('form'));
+      await flush(h);
+      expect(api.ca.importCrl).toHaveBeenCalledWith({ Crl: CRL_PEM });
+      expect(document.querySelector('app-import-crl-dialog')).toBeNull();
+      expect(el.querySelector('.crl-missing')).toBeNull();
+      expect(el.querySelector('.upstream-crl .pem-text')?.textContent).toBe(CRL_PEM);
+      expect(texts(el, '.crl-facts dd')[0]).toBe('1');
+    });
+
+    it('says when the CRL was of another upstream CA than the one of the page', async () => {
+      const above = upstreamIssuer({
+        ID: 'u2',
+        Label: 'upstream-aa11bb22cc33dd44',
+        SKID: 'aa11bb22cc33',
+        Subject: 'CN=Trusty Root CA, O=Trusty',
+      });
+      api.ca.issuers = [...api.ca.issuers, above];
+      // the server finds the CA by the key that signed the CRL
+      api.ca.crlSignerId = 'u2';
+      const h = await open('/issuers/u1');
+      click(page(h), '.import-crl-button');
+      await flush(h);
+      const dialog = document.querySelector('app-import-crl-dialog');
+      setValue(dialog?.querySelector('.crl-input textarea'), CRL_PEM);
+      submit(dialog?.querySelector('form'));
+      await flush(h);
+      expect(document.body.textContent).toContain(
+        'CRL 1 imported for another upstream CA: CN=Trusty Root CA, O=Trusty',
+      );
+      expect(page(h).querySelector('.crl-missing')).not.toBeNull();
+    });
+
+    it('keeps the refusal of an older CRL in the dialog', async () => {
+      api.ca.importCrl.mockRejectedValueOnce(
+        new RpcError('the CRL is not newer than the one that is served', 'FAILED_PRECONDITION'),
+      );
+      const h = await open('/issuers/u1');
+      click(page(h), '.import-crl-button');
+      await flush(h);
+      const dialog = document.querySelector('app-import-crl-dialog');
+      setValue(dialog?.querySelector('.crl-input textarea'), CRL_PEM);
+      submit(dialog?.querySelector('form'));
+      await flush(h);
+      expect(dialog?.querySelector('app-request-error')?.textContent).toContain(
+        'is not newer than the one that is served',
+      );
+      expect(document.querySelector('app-import-crl-dialog')).not.toBeNull();
+    });
+
+    it('removes an upstream CA nothing is under, and reports the refusal of the server', async () => {
+      api.ca.deleteIssuer.mockRejectedValueOnce(
+        new RpcError(
+          'an issuer of the org is under the upstream CA: it is removed after them',
+          'FAILED_PRECONDITION',
+        ),
+      );
+      const h = await open('/issuers/u1');
+      const el = page(h);
+      click(el, '.delete-button');
+      await flush(h);
+      let dialog = document.querySelector('app-confirm-dialog');
+      expect(dialog?.textContent).toContain('Remove upstream-0f1e2d3c4b5a6978?');
+      expect(dialog?.textContent).toContain('refuses while an issuer of the organization');
+      click(dialog, '.confirm-button');
+      await flush(h);
+      expect(url()).toBe('/issuers/u1/overview');
+      expect(document.body.textContent).toContain('is removed after them');
+
+      click(el, '.delete-button');
+      await flush(h);
+      dialog = document.querySelector('app-confirm-dialog');
+      click(dialog, '.confirm-button');
+      await flush(h);
+      expect(api.ca.deleteIssuer).toHaveBeenLastCalledWith({ ID: 'u1', ProjectID: '' });
+      expect(url()).toBe('/issuers');
+      expect(api.ca.issuers.some((i) => i.ID === 'u1')).toBe(false);
+    });
+
+    it('waits for the removal: a second click asks for nothing more', async () => {
+      let release: () => void = () => undefined;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      const remove = api.ca.deleteIssuer.getMockImplementation();
+      api.ca.deleteIssuer.mockImplementationOnce(async (req) => {
+        await held;
+        return remove!(req);
+      });
+      const h = await open('/issuers/u1');
+      const el = page(h);
+      click(el, '.delete-button');
+      await flush(h);
+      click(document.querySelector('app-confirm-dialog'), '.confirm-button');
+      await flush(h);
+      // the request is in flight: the page says so and its actions wait
+      expect(el.querySelector('mat-progress-bar')).not.toBeNull();
+      expect(el.querySelector<HTMLButtonElement>('.delete-button')?.disabled).toBe(true);
+      click(el, '.delete-button');
+      await flush(h);
+      expect(document.querySelector('app-confirm-dialog')).toBeNull();
+      release();
+      await flush(h);
+      expect(api.ca.deleteIssuer).toHaveBeenCalledTimes(1);
+      expect(url()).toBe('/issuers');
+    });
+
+    it('lets a Viewer read an upstream CA without its actions', async () => {
+      api.auth.scope = callerScope(Role_Enum.Viewer, VIEWER_METHODS);
+      const h = await open('/issuers/u1');
+      const el = page(h);
+      expect(texts(el, '.issuer-chips app-status-chip')).toEqual(['External']);
+      expect(el.querySelector('.import-crl-button')).toBeNull();
+      expect(el.querySelector('.delete-button')).toBeNull();
     });
   });
 });

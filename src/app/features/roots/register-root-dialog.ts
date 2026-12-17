@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, effect, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Injector, Component, effect, inject } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -82,11 +82,11 @@ export class RegisterRootDialog {
   protected readonly op = new Operation();
   protected readonly trusts: readonly Trust_Enum[] = [Trust_Enum.Private, Trust_Enum.Public];
   /** Opens the dialog; resolves the registered root, or undefined */
-  static open(dialog: MatDialog): Promise<RootCertificate | undefined> {
-    const ref = dialog.open<RegisterRootDialog, void, RootCertificate>(
-      RegisterRootDialog,
-      wideDialog(),
-    );
+  static open(dialog: MatDialog, injector: Injector): Promise<RootCertificate | undefined> {
+    const ref = dialog.open<RegisterRootDialog, void, RootCertificate>(RegisterRootDialog, {
+      ...wideDialog(),
+      injector,
+    });
     return firstValueFrom(ref.afterClosed());
   }
 

@@ -12,12 +12,14 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { Icon } from '../icon/icon';
+import { bytesToPem } from '../pki/digest';
 import { parsePemBlocks } from './validators';
 
 /**
  * A PEM field: paste, choose a file or drop one on it. The control carries
  * the text and its validators (`pem()`, `Validators.required`); the field
- * shows the blocks it found and the errors by name.
+ * shows the blocks it found and the errors by name. With `derType` a file
+ * in DER becomes a PEM block of that type, as a CRL is published in DER.
  */
 @Component({
   selector: 'app-pem-input',
@@ -56,7 +58,7 @@ import { parsePemBlocks } from './validators';
         #fileInput
         type="file"
         class="file-input"
-        [accept]="accept"
+        [accept]="accept()"
         [attr.aria-label]="'Choose a file for ' + label()"
         (change)="onFiles($event)"
       />
@@ -120,7 +122,13 @@ export class PemInput {
   readonly expected = input('CERTIFICATE');
   /** True when the field takes a chain: a dropped file is appended */
   readonly multiple = input(false);
-  protected readonly accept = '.pem,.crt,.cer,.csr,.key,.txt,application/x-pem-file';
+  /** The block type that wraps a file in DER; '' when the field takes PEM files only */
+  readonly derType = input('');
+  protected readonly accept = computed(
+    () =>
+      '.pem,.crt,.cer,.csr,.key,.txt,application/x-pem-file' +
+      (this.derType() ? ',.crl,.der,application/pkix-crl' : ''),
+  );
   protected readonly dragging = signal(false);
   /** The text of the control, as a signal */
   protected readonly value = signal('');
@@ -186,7 +194,7 @@ export class PemInput {
     }
     const texts: string[] = [];
     for (const file of Array.from(files)) {
-      texts.push((await file.text()).trim());
+      texts.push(await this.fileText(file));
     }
     const control = this.control();
     const current = control.value?.trim() ?? '';
@@ -194,5 +202,12 @@ export class PemInput {
     control.setValue(next);
     control.markAsDirty();
     control.markAsTouched();
+  }
+
+  /** The text of a file; a file in DER as a PEM block when the field takes one */
+  private async fileText(file: File): Promise<string> {
+    const derType = this.derType();
+    const pem = derType ? bytesToPem(new Uint8Array(await file.arrayBuffer()), derType) : undefined;
+    return pem ?? (await file.text()).trim();
   }
 }

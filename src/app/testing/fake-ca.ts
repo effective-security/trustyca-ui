@@ -2,20 +2,48 @@ import type { PartialMessage } from '@protobuf-ts/runtime';
 import { RpcError } from '@protobuf-ts/runtime-rpc';
 import {
   ActivateIssuerRequest,
+  ApprovalPolicy,
+  ApproveCeremonyRequest,
+  CancelCeremonyRequest,
+  CeremoniesResponse,
+  Ceremony,
+  CeremonyApproval,
+  CeremonyPreview,
   CertificateResponse,
   CertificatesResponse,
+  CreateCeremonyRequest,
   CrlResponse,
   CrlsResponse,
+  DeleteIssuerRequest,
+  DeleteProfileRequest,
+  ExecuteCeremonyRequest,
+  ExecuteCeremonyResponse,
+  GetCeremonyRequest,
+  GetCertificateRequest,
+  GetCrlRequest,
   GetIssuerRequest,
+  GetKeyProvidersRequest,
+  GetPolicyRequest,
+  GetProfileRequest,
+  ImportCrlRequest,
   ImportIssuerRequest,
+  IssuerCertificateResponse,
   IssuersResponse,
+  KeyProvidersResponse,
+  ListCeremoniesRequest,
   ListIssuersRequest,
+  ListProfilesRequest,
+  ProfileTemplatesResponse,
   ProfilesResponse,
   RegisterIssuerRequest,
+  RegisterProfileRequest,
   RegisterRootRequest,
+  RejectCeremonyRequest,
   RevokedCertificateResponse,
   RevokedCertificatesResponse,
   RootsResponse,
+  SetPolicyRequest,
+  SignIssuerCertificateRequest,
   SummaryResponse,
   UpdateIssuerRequest,
 } from 'src/services/trustyca/protogen/ca';
@@ -23,29 +51,51 @@ import {
   CertificateStatusResponse,
   GetCertificateInfoRequest,
   GetIssuerInfoRequest,
+  GetRootsRequest,
   IssuerInfo,
 } from 'src/services/trustyca/protogen/cis';
 import {
+  ApprovalDecision_Enum,
   AuthorityType_Enum,
+  CeremonyStatus_Enum,
+  CeremonyType_Enum,
   CertProfile,
+  Certificate,
+  Crl,
   Issuer,
   IssuerConfig,
   IssuerStatus_Enum,
+  KeyProvider,
+  KeyProviderKind_Enum,
   RootCertificate,
   Trust_Enum,
   X509Subject,
 } from 'src/services/trustyca/protogen/pkix';
+import { ItemStatus_Enum } from 'src/services/trustyca/protogen/types';
 import { ICaService } from 'src/services/trustyca/rpc/CaService';
+import { pemSha256 } from '../shared/pki/digest';
 import { ICisService } from 'src/services/trustyca/rpc/CisService';
 
 export const CERT_PEM =
-  '-----BEGIN CERTIFICATE-----\nMIIBszCCAVoCCQDqIssuingCA\n-----END CERTIFICATE-----';
+  '-----BEGIN CERTIFICATE-----\nMIIBszCCAVoCCQDqIssuerCA\n-----END CERTIFICATE-----';
 export const ROOT_PEM =
   '-----BEGIN CERTIFICATE-----\nMIIBszCCAVoCCQDqRootCA\n-----END CERTIFICATE-----';
 export const CSR_PEM =
   '-----BEGIN CERTIFICATE REQUEST-----\nMIIBszCCAVoCCQDqRequest\n-----END CERTIFICATE REQUEST-----';
 export const KEY_PEM =
   '-----BEGIN EC PRIVATE KEY-----\nMHcCAQEEIAkey\n-----END EC PRIVATE KEY-----';
+export const CRL_PEM = '-----BEGIN X509 CRL-----\nMIIBszCCAVoCCQDqCrl\n-----END X509 CRL-----';
+/**
+ * The SHA-256 of the DER of CSR_PEM and of CERT_PEM, the certificate the
+ * fake signs: the digests the console computes for the same texts
+ */
+export const REQUEST_SHA256 = 'b980987d31260fed4e55ef7fd80172de53df9c121f6e3f5c05a7064303ac40c4';
+export const SIGNED_SHA256 = 'ed40e3e1383bbc6df33167b88c1769684ea9e2714a1f2d0ebeefaddc4eea5cdf';
+/** What the server answers a signing step whose request has another digest than the one given */
+const REQUEST_DIGEST_REFUSAL =
+  'the SHA-256 of the request does not match: it is not the request the subordinate CA made';
+/** A week, the default time a ceremony waits */
+const CEREMONY_TTL_MS = 7 * 24 * 3600_000;
 
 /** The runtime settings of the dev issuing CA */
 export const ISSUER_CONFIG = IssuerConfig.create({
@@ -84,8 +134,100 @@ export const issuer = (over: PartialMessage<Issuer> = {}): Issuer =>
     Csr: '',
     KeyProvider: 'inmem',
     Config: IssuerConfig.create(ISSUER_CONFIG),
-    Profiles: ['server', 'client'],
     CrlNumber: '3',
+    CreatedAt: '2026-10-01T10:00:00Z',
+    UpdatedAt: '2026-10-20T10:00:00Z',
+    ...over,
+  });
+
+/** An upstream CA of the org: its certificate alone, the key is in another tier */
+export const upstreamIssuer = (over: PartialMessage<Issuer> = {}): Issuer =>
+  issuer({
+    ID: 'u1',
+    Label: 'upstream-0f1e2d3c4b5a6978',
+    Type: AuthorityType_Enum.Intermediate,
+    Status: IssuerStatus_Enum.External,
+    SKID: '0f1e2d3c4b5a69788796a5b4c3d2e1f0a1b2c3d4',
+    IKID: 'aa11bb22cc33',
+    Subject: 'CN=Trusty L1 CA, O=Trusty',
+    Issuer: 'CN=Trusty Root CA, O=Trusty',
+    KeyProvider: '',
+    Config: IssuerConfig.create({ CrlRenewal: '720h' }),
+    CrlNumber: '',
+    ...over,
+  });
+
+/** A key provider of the deployment, for the issuers of the types given, or of any type */
+export const keyProvider = (
+  name: string,
+  kind: KeyProviderKind_Enum,
+  description: string,
+  types: AuthorityType_Enum[] = [],
+): KeyProvider =>
+  KeyProvider.create({ Name: name, Kind: kind, Description: description, Types: types });
+
+/** A template of the profile catalog: a profile that belongs to no org and names no issuer */
+export const template = (label: string, over: PartialMessage<CertProfile> = {}): CertProfile =>
+  CertProfile.create({
+    Label: label,
+    Expiry: '2160h',
+    Backdate: '30m',
+    Usages: ['signing'],
+    ...over,
+  });
+
+/** A decision about a ceremony, an approval of the signed-in user by default */
+export const approval = (over: PartialMessage<CeremonyApproval> = {}): CeremonyApproval =>
+  CeremonyApproval.create({
+    Principal: 'user:42',
+    Email: 'user1@trustyca.io',
+    Decision: ApprovalDecision_Enum.Approved,
+    Comment: '',
+    Digest: 'd1'.repeat(32),
+    CreatedAt: '2026-11-01T10:00:00Z',
+    ...over,
+  });
+
+/** A ceremony for the key of a new issuing CA that waits for a second approval */
+export const ceremony = (over: PartialMessage<Ceremony> = {}): Ceremony =>
+  Ceremony.create({
+    ID: 'cm1',
+    OrgID: 'org1',
+    ProjectID: '',
+    Type: CeremonyType_Enum.IssuerKey,
+    Status: CeremonyStatus_Enum.Pending,
+    Label: 'issuing-2',
+    Description: '',
+    Digest: 'd1'.repeat(32),
+    Required: 2,
+    Approvals: [approval()],
+    RequestedBy: '42',
+    Requester: 'user1@trustyca.io',
+    Preview: CeremonyPreview.create({
+      Subject: 'CN=Acme Issuing CA 2, O=Acme',
+      KeyAlgorithm: 'ECDSA P-256',
+      KeyProvider: 'kms-issuing',
+    }),
+    Request: '{"Label":"issuing-2"}',
+    ExpiresAt: new Date(Date.now() + CEREMONY_TTL_MS).toISOString(),
+    CreatedAt: '2026-11-01T10:00:00Z',
+    UpdatedAt: '2026-11-01T10:00:00Z',
+    ...over,
+  });
+
+/** A profile of the org, with the fields given */
+export const profile = (over: PartialMessage<CertProfile> = {}): CertProfile =>
+  CertProfile.create({
+    ID: 'pf1',
+    OrgID: 'org1',
+    Label: 'server',
+    IssuerLabel: 'issuing',
+    Description: 'TLS server certificate',
+    Expiry: '2160h',
+    Backdate: '30m',
+    Usages: ['signing', 'server auth'],
+    AllowedExtensions: ['2.5.29.17'],
+    Status: ItemStatus_Enum.Active,
     CreatedAt: '2026-10-01T10:00:00Z',
     UpdatedAt: '2026-10-20T10:00:00Z',
     ...over,
@@ -138,10 +280,12 @@ const TRANSITIONS: Partial<Record<IssuerStatus_Enum, IssuerStatus_Enum>> = {
 
 /**
  * The CaService of the specs: the issuers and the roots of the org in
- * memory, with the rules of the server the pages rely on (a Pending issuer
- * for an external signature, the status transitions, the filters of
- * ListIssuers); the certificate, profile and CRL methods answer empty
- * messages until their phases.
+ * and the profiles in memory, with the rules of the server the pages rely on
+ * (a Pending issuer for an external signature, the status transitions, the
+ * filters of the lists, a profile replaced by its label in its scope, a
+ * ceremony that collects the approvals of its policy and then runs the
+ * operation it wraps, the CRL of an upstream CA); the certificate methods
+ * answer empty messages until their phase.
  */
 export class FakeCaService implements ICaService {
   issuers: Issuer[] = [
@@ -158,7 +302,6 @@ export class FakeCaService implements ICaService {
       Issuer: 'CN=Payments Root CA, O=Acme',
       Certificate: ROOT_PEM,
       Root: ROOT_PEM,
-      Profiles: ['payments-ca'],
       CrlNumber: '0',
     }),
     issuer({
@@ -176,7 +319,7 @@ export class FakeCaService implements ICaService {
       Certificate: '',
       Root: '',
       Csr: CSR_PEM,
-      Profiles: [],
+      CsrSha256: REQUEST_SHA256,
       CrlNumber: '',
     }),
     issuer({
@@ -187,11 +330,84 @@ export class FakeCaService implements ICaService {
       IKID: 'ikid-old',
       Subject: 'CN=Legacy Issuing CA, O=Acme',
       NotAfter: '2026-11-15T00:00:00Z',
-      Profiles: [],
       CrlNumber: '41',
     }),
   ];
   roots: RootCertificate[] = [root('r1', 'CN=Payments Root CA, O=Acme')];
+  profiles: CertProfile[] = [
+    profile(),
+    profile({
+      ID: 'pf2',
+      Label: 'client',
+      Description: 'TLS client certificate',
+      Usages: ['signing', 'client auth'],
+    }),
+    profile({
+      ID: 'pf3',
+      Label: 'tenant_ca',
+      IssuerLabel: '*',
+      Description: 'Issuing CA of an org',
+      Expiry: '43800h',
+      Usages: ['cert sign', 'crl sign'],
+      CAConstraint: { IsCA: true, MaxPathLen: 0 },
+      AllowedExtensions: [],
+    }),
+    profile({
+      ID: 'pf4',
+      ProjectID: 'p1',
+      Label: 'payments-ca',
+      IssuerLabel: 'payments-root',
+      Description: 'CA under the payments root',
+      Usages: ['cert sign', 'crl sign'],
+    }),
+  ];
+  /** The key providers of the deployment, as GetKeyProviders names them */
+  keyProviders: KeyProvider[] = [
+    keyProvider('kms-issuing', KeyProviderKind_Enum.KMS, 'Cloud KMS of the issuing tier'),
+    keyProvider('hsm-root', KeyProviderKind_Enum.PKCS11, 'HSM partition of the root tier', [
+      AuthorityType_Enum.Root,
+      AuthorityType_Enum.Intermediate,
+    ]),
+  ];
+  /** The profile catalog of the deployment */
+  templates: CertProfile[] = [
+    template('issuing_ca', {
+      Description: 'Issuing CA under an intermediate',
+      Expiry: '43800h',
+      Usages: ['cert sign', 'crl sign'],
+      CAConstraint: { IsCA: true, MaxPathLen: 0 },
+    }),
+    template('server', {
+      Description: 'TLS server certificate',
+      Usages: ['signing', 'server auth'],
+      AllowedExtensions: ['2.5.29.17'],
+    }),
+    template('ocsp', {
+      Description: 'Delegated OCSP responder',
+      Expiry: '720h',
+      Usages: ['signing', 'ocsp signing'],
+    }),
+  ];
+  /** The policies the projects set for themselves, by project ID; the others inherit the org's */
+  projectPolicies = new Map<string, ApprovalPolicy>();
+  /** The approval policy of the org */
+  policy = ApprovalPolicy.create({
+    OrgID: 'org1',
+    Approvals: 1,
+    CeremonyTTL: '168h',
+    UpdatedAt: '2026-10-01T10:00:00Z',
+  });
+  ceremonies: Ceremony[] = [];
+  /** The CRLs the org has, published or imported, by the key identifier of their issuer */
+  crls: Crl[] = [];
+  /** The person behind the requests: the user the specs sign in */
+  caller = { id: '42', email: 'user1@trustyca.io' };
+  /** False for a caller that is no Owner: the execution of a policy change is refused */
+  callerIsOwner = true;
+  /** The upstream CA whose key signed the next imported CRL; the first one when empty */
+  crlSignerId = '';
+  private readonly operations = new Map<string, PartialMessage<CreateCeremonyRequest>>();
+  private readonly signed = new Map<string, IssuerCertificateResponse>();
   private nextId = 10;
 
   listIssuers = vi.fn(async (req: PartialMessage<ListIssuersRequest>) => {
@@ -243,9 +459,9 @@ export class FakeCaService implements ICaService {
       Certificate: pending ? '' : CERT_PEM,
       Root: pending ? '' : ROOT_PEM,
       Csr: pending ? CSR_PEM : '',
+      CsrSha256: pending ? REQUEST_SHA256 : '',
       KeyProvider: req.KeyProvider || 'inmem',
       Config: IssuerConfig.create(req.Config),
-      Profiles: [],
       CrlNumber: '0',
       CreatedAt: new Date().toISOString(),
       UpdatedAt: new Date().toISOString(),
@@ -269,7 +485,6 @@ export class FakeCaService implements ICaService {
       Root: req.Root ?? '',
       KeyProvider: req.KeyURI ? 'pkcs11' : 'inmem',
       Config: IssuerConfig.create(req.Config),
-      Profiles: [],
       CrlNumber: '0',
     });
     this.issuers = [...this.issuers, created];
@@ -291,6 +506,7 @@ export class FakeCaService implements ICaService {
       Intermediates: req.Intermediates ?? '',
       Root: req.Root ?? '',
       Csr: '',
+      CsrSha256: '',
       NotBefore: '2026-10-31T00:00:00Z',
       NotAfter: '2036-10-31T00:00:00Z',
       UpdatedAt: new Date().toISOString(),
@@ -318,7 +534,85 @@ export class FakeCaService implements ICaService {
     return next;
   });
 
-  listRoots = vi.fn(async () => RootsResponse.create({ Roots: this.roots }));
+  signIssuerCertificate = vi.fn(async (req: PartialMessage<SignIssuerCertificateRequest>) => {
+    const signer = this.find(req.IssuerID);
+    if (signer.Status !== IssuerStatus_Enum.Active) {
+      throw new RpcError('issuer is not active', 'FAILED_PRECONDITION');
+    }
+    const requestSha256 = await this.requestDigest(req);
+    const id = 'c' + this.nextId++;
+    return IssuerCertificateResponse.create({
+      Certificate: Certificate.create({
+        ID: id,
+        OrgID: 'org1',
+        ProjectID: signer.ProjectID,
+        IKID: signer.SKID,
+        SerialNumber: '55' + id,
+        Subject: 'CN=Requested CA, O=Partner',
+        Issuer: signer.Subject,
+        Sha256: SIGNED_SHA256,
+        Profile: req.Profile ?? '',
+        Pem: CERT_PEM,
+        IssuersPem: signer.Certificate,
+        Label: req.Label ?? '',
+        NotBefore: '2026-11-01T00:00:00Z',
+        NotAfter: req.NotAfter || '2031-11-01T00:00:00Z',
+      }),
+      Intermediates: signer.Type === AuthorityType_Enum.Root ? '' : signer.Certificate,
+      Root: signer.Root || signer.Certificate,
+      RequestSha256: requestSha256,
+    });
+  });
+
+  /** The digest of the request of a signing step; refused when the caller expects another one */
+  private async requestDigest(
+    req: PartialMessage<SignIssuerCertificateRequest> | undefined,
+  ): Promise<string> {
+    const digest = await pemSha256(req?.Request);
+    if (!digest) {
+      throw new RpcError('failed to sign issuer certificate: invalid request', 'INVALID_ARGUMENT');
+    }
+    if (req?.RequestSha256 && req.RequestSha256 !== digest) {
+      throw new RpcError(REQUEST_DIGEST_REFUSAL, 'INVALID_ARGUMENT');
+    }
+    return digest;
+  }
+
+  deleteIssuer = vi.fn(async (req: PartialMessage<DeleteIssuerRequest>) => {
+    const current = this.find(req.ID);
+    if (
+      current.Status !== IssuerStatus_Enum.Pending &&
+      current.Status !== IssuerStatus_Enum.External
+    ) {
+      throw new RpcError(
+        'issuer is not pending: an issuer that was active is archived, not deleted',
+        'FAILED_PRECONDITION',
+      );
+    }
+    if (
+      current.Status === IssuerStatus_Enum.External &&
+      this.issuers.some((i) => i.ID !== current.ID && i.IKID === current.SKID)
+    ) {
+      throw new RpcError(
+        'an issuer of the org is under the upstream CA: it is removed after them',
+        'FAILED_PRECONDITION',
+      );
+    }
+    this.issuers = this.issuers.filter((i) => i.ID !== current.ID);
+    this.crls = this.crls.filter((c) => c.IKID !== current.SKID);
+  });
+
+  getKeyProviders = vi.fn(async (req: PartialMessage<GetKeyProvidersRequest>) =>
+    KeyProvidersResponse.create({
+      Providers: this.keyProviders.filter(
+        (p) => !req.Type || p.Types.length === 0 || p.Types.includes(req.Type),
+      ),
+    }),
+  );
+
+  listRoots = vi.fn<ICaService['listRoots']>(async () =>
+    RootsResponse.create({ Roots: this.roots }),
+  );
 
   registerRoot = vi.fn(async (req: PartialMessage<RegisterRootRequest>) => {
     const id = 'r' + this.nextId++;
@@ -329,19 +623,457 @@ export class FakeCaService implements ICaService {
     return created;
   });
 
-  registerProfile = vi.fn(async () => CertProfile.create());
-  getProfile = vi.fn(async () => CertProfile.create());
-  listProfiles = vi.fn(async () => ProfilesResponse.create());
-  deleteProfile = vi.fn(async () => undefined);
+  getProfileTemplates = vi.fn(async () =>
+    ProfileTemplatesResponse.create({ Templates: this.templates }),
+  );
+
+  registerProfile = vi.fn(async (req: PartialMessage<RegisterProfileRequest>) => {
+    const def = this.definition(req);
+    const projectId = req.ProjectID ?? '';
+    const current = this.profiles.find((p) => p.Label === def.Label && p.ProjectID === projectId);
+    const saved = CertProfile.create({
+      ...def,
+      ID: current?.ID ?? 'pf' + this.nextId++,
+      OrgID: 'org1',
+      ProjectID: projectId,
+      Status: def.Status || ItemStatus_Enum.Active,
+      CreatedAt: current?.CreatedAt ?? new Date().toISOString(),
+      UpdatedAt: new Date().toISOString(),
+    });
+    this.profiles = current
+      ? this.profiles.map((p) => (p === current ? saved : p))
+      : [...this.profiles, saved];
+    return saved;
+  });
+
+  getProfile = vi.fn(async (req: PartialMessage<GetProfileRequest>) => {
+    const byLabel = (projectId: string) =>
+      this.profiles.find((p) => p.Label === req.Label && p.ProjectID === projectId);
+    const found = req.ID
+      ? this.profiles.find((p) => p.ID === req.ID)
+      : (byLabel(req.ProjectID ?? '') ?? byLabel(''));
+    if (!found) {
+      throw new RpcError('profile not found', 'NOT_FOUND');
+    }
+    return found;
+  });
+
+  listProfiles = vi.fn(async (req: PartialMessage<ListProfilesRequest>) =>
+    ProfilesResponse.create({
+      Profiles: this.profiles.filter(
+        (p) =>
+          (!req.ProjectID || p.ProjectID === req.ProjectID) &&
+          (!req.IssuerLabel || p.IssuerLabel === req.IssuerLabel) &&
+          (!req.Labels?.length || req.Labels.includes(p.Label)),
+      ),
+    }),
+  );
+
+  deleteProfile = vi.fn(async (req: PartialMessage<DeleteProfileRequest>) => {
+    const found = this.profiles.find((p) => p.ID === req.ID);
+    if (!found || (req.ProjectID && found.ProjectID !== req.ProjectID)) {
+      throw new RpcError('profile not found', 'NOT_FOUND');
+    }
+    this.profiles = this.profiles.filter((p) => p !== found);
+  });
   signCertificate = vi.fn(async () => CertificateResponse.create());
-  getCertificate = vi.fn(async () => CertificateResponse.create());
+  /** The certificate of a signing step, by the RefID of its ceremony; empty otherwise */
+  getCertificate = vi.fn(async (req: PartialMessage<GetCertificateRequest> = {}) =>
+    CertificateResponse.create({
+      Certificate: [...this.signed.values()].find((r) => r.Certificate?.ID === req.ID)?.Certificate,
+    }),
+  );
   listCertificates = vi.fn(async () => CertificatesResponse.create());
   updateCertificateLabel = vi.fn(async () => CertificateResponse.create());
   revokeCertificate = vi.fn(async () => RevokedCertificateResponse.create());
   listRevokedCertificates = vi.fn(async () => RevokedCertificatesResponse.create());
-  getCRL = vi.fn(async () => CrlResponse.create());
+  getCRL = vi.fn(async (req: PartialMessage<GetCrlRequest> = {}) => {
+    const crl = this.crls.find((c) => c.IKID === req.IKID);
+    if (!crl) {
+      throw new RpcError('CRL not found', 'NOT_FOUND');
+    }
+    return CrlResponse.create({ Crl: crl });
+  });
   publishCrls = vi.fn(async () => CrlsResponse.create());
+
+  /** Stores the CRL for the first upstream CA of the org, with the next number */
+  importCrl = vi.fn(async (req: PartialMessage<ImportCrlRequest>) => {
+    if (!req.Crl?.includes('X509 CRL')) {
+      throw new RpcError('invalid CRL: the PEM has no X509 CRL block', 'INVALID_ARGUMENT');
+    }
+    // the server finds the CA by the authority key identifier of the CRL
+    const upstream = this.issuers.find(
+      (i) =>
+        i.Status === IssuerStatus_Enum.External && (!this.crlSignerId || i.ID === this.crlSignerId),
+    );
+    if (!upstream) {
+      throw new RpcError('no upstream CA of the org signed the CRL', 'NOT_FOUND');
+    }
+    const number = String(Number(upstream.CrlNumber || '0') + 1);
+    const crl = Crl.create({
+      ID: 'crl' + this.nextId++,
+      OrgID: 'org1',
+      IssuerID: upstream.ID,
+      IKID: upstream.SKID,
+      Number: number,
+      ThisUpdate: '2026-11-01T00:00:00Z',
+      NextUpdate: '2026-12-01T00:00:00Z',
+      Issuer: upstream.Subject,
+      Pem: req.Crl,
+    });
+    this.crls = [...this.crls.filter((c) => c.IKID !== crl.IKID), crl];
+    this.replace(Issuer.create({ ...upstream, CrlNumber: number }));
+    return CrlResponse.create({ Crl: crl });
+  });
+
+  /** The policy that applies to the scope: the one of the project when it has one, else the org's */
+  getPolicy = vi.fn(async (req: PartialMessage<GetPolicyRequest> = {}) =>
+    this.policyOf(req.ProjectID),
+  );
+
+  /** The direct change: refused once the policy asks for more than one approval */
+  setPolicy = vi.fn(async (req: PartialMessage<SetPolicyRequest>) => {
+    const approvals = this.policyOf(req.ProjectID).Approvals;
+    if (approvals > 1) {
+      throw new RpcError(
+        `a ceremony with ${approvals} approvals is required`,
+        'FAILED_PRECONDITION',
+      );
+    }
+    return this.changePolicy(req);
+  });
+
+  createCeremony = vi.fn(async (req: PartialMessage<CreateCeremonyRequest>) => {
+    const type = ceremonyType(req);
+    if (type === CeremonyType_Enum.Unknown) {
+      throw new RpcError('a ceremony wraps exactly one operation', 'INVALID_ARGUMENT');
+    }
+    if (req.IssuerImport?.KeyPem) {
+      throw new RpcError('a key in PEM is never put in a ceremony', 'INVALID_ARGUMENT');
+    }
+    // the server rehearses the operation: a request with another digest is refused here
+    const requestSha256 = req.IssuerCertificate
+      ? await this.requestDigest(req.IssuerCertificate)
+      : '';
+    const required = this.policyOf(req.ProjectID).Approvals;
+    const id = 'cm' + this.nextId++;
+    const digest = id.padEnd(64, '0');
+    const now = new Date().toISOString();
+    const created = Ceremony.create({
+      ID: id,
+      OrgID: 'org1',
+      ProjectID: req.ProjectID ?? '',
+      Type: type,
+      Status: required <= 1 ? CeremonyStatus_Enum.Approved : CeremonyStatus_Enum.Pending,
+      Label: req.Label || this.operationLabel(req),
+      Description: req.Description ?? '',
+      Digest: digest,
+      Required: required,
+      Approvals: [this.decision(ApprovalDecision_Enum.Approved, digest, '')],
+      RequestedBy: this.caller.id,
+      Requester: this.caller.email,
+      Preview: this.preview(req, requestSha256),
+      Request: JSON.stringify(operationOf(req)),
+      ExpiresAt: new Date(Date.now() + CEREMONY_TTL_MS).toISOString(),
+      CreatedAt: now,
+      UpdatedAt: now,
+    });
+    this.operations.set(id, req);
+    this.ceremonies = [created, ...this.ceremonies];
+    return created;
+  });
+
+  approveCeremony = vi.fn(async (req: PartialMessage<ApproveCeremonyRequest>) => {
+    const current = this.findCeremony(req.ID);
+    this.requireStatus(current, CeremonyStatus_Enum.Pending);
+    if (req.Digest !== current.Digest) {
+      throw new RpcError('the digest is not the one of the ceremony', 'INVALID_ARGUMENT');
+    }
+    this.requireUndecided(current);
+    const approvals = [
+      ...current.Approvals,
+      this.decision(ApprovalDecision_Enum.Approved, current.Digest, req.Comment ?? ''),
+    ];
+    return this.replaceCeremony({
+      ...current,
+      Approvals: approvals,
+      Status:
+        approvals.length >= current.Required
+          ? CeremonyStatus_Enum.Approved
+          : CeremonyStatus_Enum.Pending,
+    });
+  });
+
+  rejectCeremony = vi.fn(async (req: PartialMessage<RejectCeremonyRequest>) => {
+    const current = this.findCeremony(req.ID);
+    this.requireStatus(current, CeremonyStatus_Enum.Pending);
+    // a person decides once, the requester included: who asked cancels, and does not reject
+    this.requireUndecided(current);
+    return this.replaceCeremony({
+      ...current,
+      Approvals: [
+        ...current.Approvals,
+        this.decision(ApprovalDecision_Enum.Rejected, current.Digest, req.Comment ?? ''),
+      ],
+      Status: CeremonyStatus_Enum.Rejected,
+    });
+  });
+
+  cancelCeremony = vi.fn(async (req: PartialMessage<CancelCeremonyRequest>) => {
+    const current = this.findCeremony(req.ID);
+    this.requireStatus(
+      current,
+      CeremonyStatus_Enum.Pending,
+      CeremonyStatus_Enum.Approved,
+      CeremonyStatus_Enum.Failed,
+    );
+    return this.replaceCeremony({ ...current, Status: CeremonyStatus_Enum.Canceled });
+  });
+
+  /**
+   * Runs the operation of an Approved ceremony with the methods above. A
+   * signing step that ran answers its certificate again. The operation runs
+   * as the caller: a refusal of its roles (a change of the policy is of an
+   * Owner) leaves the ceremony as it is, and an operation that fails while
+   * it runs leaves it Failed, to be executed again.
+   */
+  executeCeremony = vi.fn(async (req: PartialMessage<ExecuteCeremonyRequest>) => {
+    const current = this.findCeremony(req.ID);
+    const signed = this.signed.get(current.ID);
+    if (current.Status === CeremonyStatus_Enum.Executed && signed) {
+      return ExecuteCeremonyResponse.create({ Ceremony: current, IssuerCertificate: signed });
+    }
+    if (current.Status === CeremonyStatus_Enum.Pending) {
+      throw new RpcError(
+        `the ceremony is Pending: ${current.Required} approvals are required`,
+        'FAILED_PRECONDITION',
+      );
+    }
+    this.requireStatus(current, CeremonyStatus_Enum.Approved, CeremonyStatus_Enum.Failed);
+    const op = this.operations.get(current.ID) ?? {};
+    if (op.PolicyChange && !this.callerIsOwner) {
+      throw new RpcError('the caller has no access to the method', 'PERMISSION_DENIED');
+    }
+    const done = (refId: string): Ceremony =>
+      this.replaceCeremony({
+        ...current,
+        Status: CeremonyStatus_Enum.Executed,
+        RefID: refId,
+        Error: '',
+        ExecutedAt: new Date().toISOString(),
+        ExecutedBy: this.caller.email,
+      });
+    try {
+      if (op.IssuerCertificate) {
+        const res = await this.signIssuerCertificate(op.IssuerCertificate);
+        this.signed.set(current.ID, res);
+        return ExecuteCeremonyResponse.create({
+          Ceremony: done(res.Certificate?.ID ?? ''),
+          IssuerCertificate: res,
+        });
+      }
+      if (op.PolicyChange) {
+        const policy = this.changePolicy(op.PolicyChange);
+        return ExecuteCeremonyResponse.create({ Ceremony: done(''), Policy: policy });
+      }
+      const issuer = op.IssuerKey
+        ? await this.registerIssuer(op.IssuerKey)
+        : op.IssuerActivation
+          ? await this.activateIssuer(op.IssuerActivation)
+          : op.IssuerImport
+            ? await this.importIssuer(op.IssuerImport)
+            : await this.updateIssuer(op.IssuerDestruction ?? {});
+      return ExecuteCeremonyResponse.create({ Ceremony: done(issuer.ID), Issuer: issuer });
+    } catch (err) {
+      this.replaceCeremony({
+        ...current,
+        Status: CeremonyStatus_Enum.Failed,
+        Error: err instanceof Error ? err.message : String(err),
+      });
+      throw err;
+    }
+  });
+
+  getCeremony = vi.fn(async (req: PartialMessage<GetCeremonyRequest>) => this.findCeremony(req.ID));
+
+  listCeremonies = vi.fn(async (req: PartialMessage<ListCeremoniesRequest>) =>
+    CeremoniesResponse.create({
+      Ceremonies: this.ceremonies.filter(
+        (c) =>
+          (!req.ProjectID || c.ProjectID === req.ProjectID) &&
+          (!req.Status || c.Status === req.Status) &&
+          (!req.Type || c.Type === req.Type),
+      ),
+    }),
+  );
+
   getSummary = vi.fn(async () => SummaryResponse.create());
+
+  /** The definition of a RegisterProfile request: its profile, or the template with its fields */
+  private definition(req: PartialMessage<RegisterProfileRequest>): CertProfile {
+    if (!req.Template) {
+      return CertProfile.create({ ...req.Profile, Template: '' });
+    }
+    const from = this.templates.find((t) => t.Label === req.Template);
+    if (!from) {
+      throw new RpcError(`profile template not found: ${req.Template}`, 'INVALID_ARGUMENT');
+    }
+    const set = Object.fromEntries(
+      Object.entries(req.Profile ?? {}).filter(
+        ([, v]) => v !== '' && v !== undefined && !(Array.isArray(v) && v.length === 0),
+      ),
+    );
+    const copy = CertProfile.create({ ...from, ...set, Template: from.Label });
+    if (!copy.IssuerLabel) {
+      throw new RpcError(
+        `missing issuer label: the template ${from.Label} names no issuer`,
+        'INVALID_ARGUMENT',
+      );
+    }
+    return copy;
+  }
+
+  private policyOf(projectId: string | undefined): ApprovalPolicy {
+    return (projectId && this.projectPolicies.get(projectId)) || this.policy;
+  }
+
+  private changePolicy(req: PartialMessage<SetPolicyRequest>): ApprovalPolicy {
+    const projectId = req.ProjectID ?? '';
+    const from = this.policyOf(projectId);
+    const next = ApprovalPolicy.create({
+      ...from,
+      ProjectID: projectId,
+      Approvals: req.Approvals ?? from.Approvals,
+      CeremonyTTL: req.CeremonyTTL || from.CeremonyTTL,
+      UpdatedAt: new Date().toISOString(),
+    });
+    if (projectId) {
+      this.projectPolicies.set(projectId, next);
+    } else {
+      this.policy = next;
+    }
+    return next;
+  }
+
+  private decision(
+    decision: ApprovalDecision_Enum,
+    digest: string,
+    comment: string,
+  ): CeremonyApproval {
+    return CeremonyApproval.create({
+      Principal: 'user:' + this.caller.id,
+      Email: this.caller.email,
+      Decision: decision,
+      Comment: comment,
+      Digest: digest,
+      CreatedAt: new Date().toISOString(),
+    });
+  }
+
+  /** The label the server gives a ceremony that names none: the one of its operation */
+  private operationLabel(req: PartialMessage<CreateCeremonyRequest>): string {
+    const issuerId =
+      req.IssuerCertificate?.IssuerID ?? req.IssuerActivation?.ID ?? req.IssuerDestruction?.ID;
+    return (
+      req.IssuerKey?.Label ??
+      req.IssuerImport?.Label ??
+      this.issuers.find((i) => i.ID === issuerId)?.Label ??
+      'policy'
+    );
+  }
+
+  /** What a reviewer is shown: the certificate that would be signed, or the one at hand */
+  private preview(
+    req: PartialMessage<CreateCeremonyRequest>,
+    requestSha256: string,
+  ): CeremonyPreview {
+    if (req.IssuerKey) {
+      const parent = this.issuers.find((i) => i.ID === req.IssuerKey?.ParentID);
+      const subject = subjectString(req.IssuerKey.Subject);
+      const self = req.IssuerKey.Type === AuthorityType_Enum.Root;
+      return CeremonyPreview.create({
+        Subject: subject,
+        Issuer: self ? subject : (parent?.Subject ?? ''),
+        IsCA: true,
+        PathLen: self || parent ? 0 : -1,
+        KeyAlgorithm: `${req.IssuerKey.KeySpec?.Algo ?? 'ECDSA'} ${req.IssuerKey.KeySpec?.Size ?? 256}`,
+        KeyProvider: req.IssuerKey.KeyProvider ?? '',
+        Profile: req.IssuerKey.Profile ?? '',
+        SignerID: parent?.ID ?? '',
+        SignerLabel: parent?.Label ?? '',
+      });
+    }
+    if (req.IssuerCertificate) {
+      const signer = this.issuers.find((i) => i.ID === req.IssuerCertificate?.IssuerID);
+      return CeremonyPreview.create({
+        Subject: 'CN=Requested CA, O=Partner',
+        Issuer: signer?.Subject ?? '',
+        NotBefore: '2026-11-01T00:00:00Z',
+        NotAfter: req.IssuerCertificate.NotAfter || '2031-11-01T00:00:00Z',
+        KeyUsages: ['cert sign', 'crl sign'],
+        IsCA: true,
+        PathLen: 0,
+        KeyAlgorithm: 'ECDSA P-256',
+        SignatureAlgorithm: 'ECDSA-SHA256',
+        Profile: req.IssuerCertificate.Profile ?? '',
+        RequestSha256: requestSha256,
+        SignerID: signer?.ID ?? '',
+        SignerLabel: signer?.Label ?? '',
+      });
+    }
+    if (req.IssuerActivation || req.IssuerDestruction) {
+      const target = this.issuers.find(
+        (i) => i.ID === (req.IssuerActivation?.ID ?? req.IssuerDestruction?.ID),
+      );
+      return CeremonyPreview.create({
+        Subject: target?.Subject ?? '',
+        Issuer: req.IssuerActivation ? 'CN=External Root CA' : (target?.Issuer ?? ''),
+        IsCA: true,
+        Sha256: req.IssuerActivation ? SIGNED_SHA256 : (target?.Sha256 ?? ''),
+        IssuerID: target?.ID ?? '',
+        IssuerLabel: target?.Label ?? '',
+        KeyProvider: target?.KeyProvider ?? '',
+      });
+    }
+    if (req.IssuerImport) {
+      return CeremonyPreview.create({
+        Subject: 'CN=Imported CA',
+        IsCA: true,
+        Sha256: SIGNED_SHA256,
+        IssuerLabel: req.IssuerImport.Label ?? '',
+      });
+    }
+    return CeremonyPreview.create();
+  }
+
+  private findCeremony(id: string | undefined): Ceremony {
+    const c = this.ceremonies.find((x) => x.ID === id);
+    if (!c) {
+      throw new RpcError('ceremony not found', 'NOT_FOUND');
+    }
+    return c;
+  }
+
+  private replaceCeremony(next: PartialMessage<Ceremony>): Ceremony {
+    const saved = Ceremony.create({ ...next, UpdatedAt: new Date().toISOString() });
+    this.ceremonies = this.ceremonies.map((c) => (c.ID === saved.ID ? saved : c));
+    return saved;
+  }
+
+  private requireStatus(c: Ceremony, ...allowed: CeremonyStatus_Enum[]): void {
+    if (!allowed.includes(c.Status)) {
+      throw new RpcError(`the ceremony is ${CeremonyStatus_Enum[c.Status]}`, 'FAILED_PRECONDITION');
+    }
+  }
+
+  private requireUndecided(c: Ceremony): void {
+    if (c.Approvals.some((a) => a.Principal === 'user:' + this.caller.id)) {
+      throw new RpcError(
+        'the caller has already decided about the ceremony: a person counts once',
+        'ALREADY_EXISTS',
+      );
+    }
+  }
 
   private find(id: string | undefined): Issuer {
     const i = this.issuers.find((x) => x.ID === id);
@@ -356,15 +1088,41 @@ export class FakeCaService implements ICaService {
   }
 }
 
-/** The CisService of the specs: the platform anchors, and empty lookups */
-export class FakeCisService implements ICisService {
-  platformRoots: RootCertificate[] = [
-    root('pr1', 'CN=Trusty Root CA, O=Trusty', Trust_Enum.Private, { OrgID: '' }),
-    root('pr2', 'CN=Trusty Public Root, O=Trusty', Trust_Enum.Public, { OrgID: '' }),
-  ];
+/** The one operation a ceremony request carries */
+function operationOf(req: PartialMessage<CreateCeremonyRequest>): object | undefined {
+  return (
+    req.IssuerKey ??
+    req.IssuerCertificate ??
+    req.IssuerActivation ??
+    req.IssuerImport ??
+    req.IssuerDestruction ??
+    req.PolicyChange
+  );
+}
 
-  getRoots = vi.fn(async (orgId = '') =>
-    RootsResponse.create({ Roots: orgId ? [] : this.platformRoots }),
+/** The type of the ceremony a request asks for; Unknown unless it has exactly one operation */
+function ceremonyType(req: PartialMessage<CreateCeremonyRequest>): CeremonyType_Enum {
+  const types = [
+    req.IssuerKey && CeremonyType_Enum.IssuerKey,
+    req.IssuerCertificate && CeremonyType_Enum.IssuerCertificate,
+    req.IssuerActivation && CeremonyType_Enum.IssuerActivation,
+    req.IssuerImport && CeremonyType_Enum.IssuerImport,
+    req.IssuerDestruction && CeremonyType_Enum.IssuerDestruction,
+    req.PolicyChange && CeremonyType_Enum.PolicyChange,
+  ].filter((t): t is CeremonyType_Enum => !!t);
+  return types.length === 1 ? types[0] : CeremonyType_Enum.Unknown;
+}
+
+/** The CisService of the specs: the caller’s organization anchors, and empty lookups */
+export class FakeCisService implements ICisService {
+  constructor(
+    private readonly ca: FakeCaService,
+    private readonly callerOrgId: () => string,
+  ) {}
+  getRoots = vi.fn(async (req: PartialMessage<GetRootsRequest> = {}) =>
+    RootsResponse.create({
+      Roots: this.ca.roots.filter((r) => r.OrgID === (req.OrgID || this.callerOrgId())),
+    }),
   );
   getIssuer = vi.fn(async (req: PartialMessage<GetIssuerInfoRequest>) =>
     IssuerInfo.create({ Label: 'issuing-' + req.IKID, Status: IssuerStatus_Enum.Active }),

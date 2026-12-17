@@ -1,17 +1,24 @@
 import { Pipe, PipeTransform } from '@angular/core';
 import { Scope_Enum } from 'src/services/trustyca/protogen/types';
 import {
+  ApprovalDecisionName,
   AuthorityTypeName,
+  CeremonyStatusName,
+  CeremonyTypeName,
   CertificateStatusName,
   EncodingFormatName,
   EventTypeName,
+  getApprovalDecisionDisplayName,
   getAuthorityTypeDisplayName,
+  getCeremonyStatusDisplayName,
+  getCeremonyTypeDisplayName,
   getCertificateStatusDisplayName,
   getEncodingFormatDisplayName,
   getEventTypeDisplayName,
   getIDPDisplayName,
   getIssuerStatusDisplayName,
   getItemStatusDisplayName,
+  getKeyProviderKindDisplayName,
   getReasonCodeDisplayName,
   getRoleDisplayName,
   getRoleSourceDisplayName,
@@ -19,13 +26,18 @@ import {
   IDPName,
   IssuerStatusName,
   ItemStatusName,
+  KeyProviderKindName,
+  parseApprovalDecision,
   parseAuthorityType,
+  parseCeremonyStatus,
+  parseCeremonyType,
   parseCertificateStatus,
   parseEncodingFormat,
   parseEventType,
   parseIDP,
   parseIssuerStatus,
   parseItemStatus,
+  parseKeyProviderKind,
   parseReasonCode,
   parseRole,
   parseRoleSource,
@@ -38,13 +50,17 @@ import {
 
 /** The enums of the API with a display name (generated into enums.ts, Scope by hand) */
 export type EnumKind =
+  | 'ApprovalDecision'
   | 'AuthorityType'
+  | 'CeremonyStatus'
+  | 'CeremonyType'
   | 'CertificateStatus'
   | 'EncodingFormat'
   | 'EventType'
   | 'IDP'
   | 'IssuerStatus'
   | 'ItemStatus'
+  | 'KeyProviderKind'
   | 'ReasonCode'
   | 'Role'
   | 'RoleSource'
@@ -77,7 +93,14 @@ function withNames<E extends number>(
 }
 
 const DISPLAY: Record<EnumKind, (value: number | string) => string> = {
+  ApprovalDecision: withNames(
+    getApprovalDecisionDisplayName,
+    parseApprovalDecision,
+    ApprovalDecisionName,
+  ),
   AuthorityType: withNames(getAuthorityTypeDisplayName, parseAuthorityType, AuthorityTypeName),
+  CeremonyStatus: withNames(getCeremonyStatusDisplayName, parseCeremonyStatus, CeremonyStatusName),
+  CeremonyType: withNames(getCeremonyTypeDisplayName, parseCeremonyType, CeremonyTypeName),
   CertificateStatus: withNames(
     getCertificateStatusDisplayName,
     parseCertificateStatus,
@@ -88,6 +111,11 @@ const DISPLAY: Record<EnumKind, (value: number | string) => string> = {
   IDP: withNames(getIDPDisplayName, parseIDP, IDPName),
   IssuerStatus: withNames(getIssuerStatusDisplayName, parseIssuerStatus, IssuerStatusName),
   ItemStatus: withNames(getItemStatusDisplayName, parseItemStatus, ItemStatusName),
+  KeyProviderKind: withNames(
+    getKeyProviderKindDisplayName,
+    parseKeyProviderKind,
+    KeyProviderKindName,
+  ),
   ReasonCode: withNames(getReasonCodeDisplayName, parseReasonCode, ReasonCodeName),
   Role: withNames(getRoleDisplayName, parseRole, RoleName),
   RoleSource: withNames(getRoleSourceDisplayName, parseRoleSource, RoleSourceName),

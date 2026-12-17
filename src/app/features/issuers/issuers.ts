@@ -39,6 +39,7 @@ const STATUS_FILTERS: readonly FilterOption<IssuerStatus_Enum>[] = [
     IssuerStatus_Enum.Active,
     IssuerStatus_Enum.Archived,
     IssuerStatus_Enum.Destroyed,
+    IssuerStatus_Enum.External,
   ].map((value) => ({ value, label: enumName('IssuerStatus', value) })),
 ];
 
@@ -57,7 +58,8 @@ const TYPE_FILTERS: readonly FilterOption<AuthorityType_Enum>[] = [
  * The issuers of the org or of the selected project (DESIGN.md section
  * 8.1): ListIssuers with the status and type filters, cursor paging, the
  * labels remembered by IKID for the certificate pages; Register and Import
- * for an Admin
+ * for an Admin, and the setup guide. An upstream CA, whose key is in
+ * another tier, is listed with the status External.
  */
 @Component({
   selector: 'app-issuers',

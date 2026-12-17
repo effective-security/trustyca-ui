@@ -1,11 +1,15 @@
 import { AuthorityType_Enum } from 'src/services/trustyca/protogen/pkix';
 import { configToValues } from './issuer-config.model';
 import {
+  KEY_ALGOS,
+  KEY_SIZES,
   RegisterIssuerValues,
+  buildIssuerKeyCeremony,
   buildRegisterIssuerRequest,
   hasSubject,
   keyLabel,
   parseLines,
+  requestedSigning,
   signingModes,
   subjectText,
   toX509Subject,
@@ -31,9 +35,9 @@ const values = (over: Partial<RegisterIssuerValues> = {}): RegisterIssuerValues 
   keyProvider: '',
   signing: 'parent',
   parentId: 'i1',
-  platformParentId: '',
   profile: 'tenant_ca',
   config: configToValues(undefined),
+  note: '',
   ...over,
 });
 
@@ -56,8 +60,20 @@ describe('register issuer model', () => {
       AuthorityType_Enum.Shaken,
       AuthorityType_Enum.ShakenDelegated,
     ]) {
-      expect(signingModes(t)).toEqual(['parent', 'platform', 'external']);
+      // there is no platform issuer: a parent is of the org, or in another tier
+      expect(signingModes(t)).toEqual(['parent', 'external']);
     }
+  });
+
+  it('takes the signing mode of a link when the type allows it', () => {
+    expect(requestedSigning('external', AuthorityType_Enum.Issuing)).toBe('external');
+    expect(requestedSigning('parent', AuthorityType_Enum.Intermediate)).toBe('parent');
+    expect(requestedSigning('self', AuthorityType_Enum.Root)).toBe('self');
+    expect(requestedSigning('external', AuthorityType_Enum.Root)).toBeUndefined();
+    expect(requestedSigning('self', AuthorityType_Enum.Issuing)).toBeUndefined();
+    expect(requestedSigning('platform', AuthorityType_Enum.Issuing)).toBeUndefined();
+    expect(requestedSigning(null, AuthorityType_Enum.Issuing)).toBeUndefined();
+    expect(requestedSigning('', AuthorityType_Enum.Issuing)).toBeUndefined();
   });
 
   it('requires a subject, a parent unless Root or external, and a CA profile with a signer', () => {
@@ -67,9 +83,6 @@ describe('register issuer model', () => {
     ]);
     expect(hasSubject({ ...emptySubject, Organisation: 'Acme' })).toBe(true);
     expect(validateRegistration(values({ parentId: '' }))).toEqual(['Choose the parent issuer.']);
-    expect(validateRegistration(values({ signing: 'platform' }))).toEqual([
-      'Enter the ID of the platform issuer.',
-    ]);
     expect(validateRegistration(values({ signing: 'external', profile: '' }))).toEqual([]);
     expect(validateRegistration(values({ profile: ' ' }))).toEqual([
       'The CA profile the signer uses is required.',
@@ -96,6 +109,19 @@ describe('register issuer model', () => {
     expect(validateRegistration(values({ keyAlgo: 'RSA', keySize: 256 }))).toEqual([
       'RSA does not accept a key of 256 bits.',
     ]);
+    expect(validateRegistration(values({ keyAlgo: 'ML-DSA', keySize: 65 }))).toEqual([]);
+    expect(validateRegistration(values({ keyAlgo: 'ML-DSA', keySize: 256 }))).toEqual([
+      'ML-DSA does not accept a key of 256 bits.',
+    ]);
+  });
+
+  it('offers the algorithms and sizes the server accepts', () => {
+    expect(KEY_ALGOS).toEqual(['ECDSA', 'RSA', 'ML-DSA']);
+    expect(KEY_SIZES).toEqual({
+      ECDSA: [256, 384],
+      RSA: [2048, 3072, 4096],
+      'ML-DSA': [44, 65, 87],
+    });
   });
 
   it('builds the request of an issuer signed by a parent of the org', () => {
@@ -128,7 +154,7 @@ describe('register issuer model', () => {
     });
   });
 
-  it('builds a self-signed Root without a parent, and a platform parent by its ID', () => {
+  it('builds a self-signed Root without a parent', () => {
     const root = buildRegisterIssuerRequest(
       values({
         type: AuthorityType_Enum.Root,
@@ -146,12 +172,19 @@ describe('register issuer model', () => {
     expect(root.KeySpec).toEqual({ Algo: 'RSA', Size: 4096 });
     expect(root.KeyProvider).toBe('softhsm');
     expect(root.Subject?.Names).toEqual([]);
+  });
 
-    const platform = buildRegisterIssuerRequest(
-      values({ signing: 'platform', platformParentId: ' 1234 ', parentId: 'i1' }),
-    );
-    expect(platform.ParentID).toBe('1234');
-    expect(platform.Profile).toBe('tenant_ca');
+  it('wraps the request in a ceremony of the scope of the issuer, with the note', () => {
+    const v = values({ projectId: 'p1', note: '  for the payments tier \n' });
+    expect(buildIssuerKeyCeremony(v)).toEqual({
+      ProjectID: 'p1',
+      Description: 'for the payments tier',
+      IssuerKey: buildRegisterIssuerRequest(v),
+    });
+    const orgWide = buildIssuerKeyCeremony(values());
+    expect(orgWide.ProjectID).toBe('');
+    expect(orgWide.Description).toBe('');
+    expect(orgWide.IssuerKey?.Label).toBe('issuing2');
   });
 
   it('builds an external request without a parent and without a profile', () => {
@@ -167,6 +200,7 @@ describe('register issuer model', () => {
     expect(toX509Subject(emptySubject)).toEqual({ CommonName: '', SerialNumber: '', Names: [] });
     expect(keyLabel('ECDSA', 384)).toBe('ECDSA P-384');
     expect(keyLabel('RSA', 2048)).toBe('RSA 2048');
+    expect(keyLabel('ML-DSA', 87)).toBe('ML-DSA-87');
     expect(parseLines(' a \n\n b,c ')).toEqual(['a', 'b', 'c']);
   });
 });

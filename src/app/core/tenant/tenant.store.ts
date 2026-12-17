@@ -1,14 +1,12 @@
 import { Injectable, computed, effect, inject, resource, signal, untracked } from '@angular/core';
 import { Project, RoleSource_Enum } from 'src/services/trustyca/protogen/orgs';
 import { ItemStatus_Enum } from 'src/services/trustyca/protogen/types';
-import { INITIAL_CURSOR } from '../api/paged-resource';
+import { loadAllPages } from '../api/paged-resource';
 import { APP_USER, ORGS_SERVICE } from '../api/tokens';
 import { AuthStore } from '../auth/auth.store';
 
 /** The page size of ListProjects; the store follows the cursors to the end */
 export const PROJECT_PAGE_SIZE = 200;
-/** The most pages of projects the store reads in one org */
-const MAX_PROJECT_PAGES = 10;
 
 /** The label of an empty ProjectID: the resource belongs to the org itself */
 export const ORG_WIDE = 'Org-wide';
@@ -146,13 +144,10 @@ export class TenantStore {
   }
 
   private async loadProjects(): Promise<Project[]> {
-    const all: Project[] = [];
-    let cursor = INITIAL_CURSOR;
-    for (let page = 0; page < MAX_PROJECT_PAGES && cursor; page++) {
+    const all = await loadAllPages(async (cursor) => {
       const res = await this.orgs.listProjects({ Limit: PROJECT_PAGE_SIZE, Cursor: cursor });
-      all.push(...res.Projects);
-      cursor = res.NextPage?.Cursor ?? '';
-    }
+      return { items: res.Projects, next: res.NextPage?.Cursor ?? '' };
+    });
     return all.sort((a, b) => (a.Name || a.Alias).localeCompare(b.Name || b.Alias));
   }
 }

@@ -1,5 +1,13 @@
 import { FormControl } from '@angular/forms';
-import { goDuration, oid, parsePemBlocks, pem } from './validators';
+import {
+  goDuration,
+  keyUriWithoutPin,
+  maxBytes,
+  oid,
+  parsePemBlocks,
+  pem,
+  utf8Length,
+} from './validators';
 
 const CERT = `-----BEGIN CERTIFICATE-----
 MIIBszCCAVoCCQDq
@@ -38,6 +46,41 @@ describe('validators', () => {
     expect(parsePemBlocks('-----BEGIN CERTIFICATE-----\nabc\n-----END PRIVATE KEY-----')).toEqual(
       [],
     );
+  });
+
+  it('maxBytes counts the bytes of the trimmed text, as the server does', () => {
+    expect(utf8Length('abc')).toBe(3);
+    expect(utf8Length('é')).toBe(2);
+    expect(utf8Length('日本')).toBe(6);
+    expect(run(maxBytes(4), '')).toBeNull();
+    expect(run(maxBytes(4), null)).toBeNull();
+    expect(run(maxBytes(4), 'abcd')).toBeNull();
+    expect(run(maxBytes(4), '  abcd  ')).toBeNull();
+    expect(run(maxBytes(4), 'abcde')).toEqual({ maxBytes: { max: 4, actual: 5 } });
+    // four characters, eight bytes
+    expect(run(maxBytes(4), 'éééé')).toEqual({ maxBytes: { max: 4, actual: 8 } });
+    expect(run(maxBytes(4), 'éé')).toBeNull();
+  });
+
+  it('keyUriWithoutPin refuses a PIN in the path or the query of a key URI', () => {
+    for (const ok of [
+      '',
+      null,
+      'pkcs11:token=ca;object=issuing',
+      'pkcs11:token=ca;object=pin-value-of-nothing',
+      'awskms://arn:aws:kms:us-west-2:1:key/abc',
+    ]) {
+      expect(run(keyUriWithoutPin(), ok)).toBeNull();
+    }
+    for (const bad of [
+      'pkcs11:token=ca;object=issuing?pin-value=1234',
+      'pkcs11:token=ca;object=issuing?module-name=x&pin-source=file:/etc/pin',
+      'pkcs11:token=ca;pin-value=1234;object=issuing',
+      'pkcs11:pin-source=env:PIN;object=issuing',
+      'pkcs11:token=ca;object=issuing?PIN-VALUE=1234',
+    ]) {
+      expect(run(keyUriWithoutPin(), bad)).toEqual({ keyUriPin: true });
+    }
   });
 
   it('pem checks the presence, the type and the count of the blocks', () => {

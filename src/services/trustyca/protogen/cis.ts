@@ -27,27 +27,23 @@ import { AuthorityType_Enum } from "./pkix";
  */
 export interface GetRootsRequest {
     /**
-     * OrgID selects the anchors of an org; empty lists the platform
-     * anchors. It is a lookup, not a tenant scope: the anchors are public
-     * and any authenticated caller reads those of any org.
+     * OrgID selects the anchors of an org; empty lists those of the org of
+     * the caller's token. It is a lookup, not a tenant scope: the anchors
+     * are public and any authenticated caller reads those of any org.
      *
      * @generated from protobuf field: string OrgID = 1
      */
     OrgID: string;
     /**
-     * Limit specifies maximum number of records to return
+     * Limit specifies maximum number of records to return: 500 by default
+     * and at most
      *
      * @generated from protobuf field: uint32 Limit = 2
      */
     Limit: number;
     /**
-     * Offset specifies offset for the offset-based pagination
-     *
-     * @generated from protobuf field: uint32 Offset = 3
-     */
-    Offset: number;
-    /**
-     * Cursor specifies cursor for the cursor-based pagination
+     * Cursor continues the listing: empty or "initial" returns the first
+     * page, the Cursor of the previous NextPage the page after it
      *
      * @generated from protobuf field: string Cursor = 4
      */
@@ -232,7 +228,6 @@ class GetRootsRequest$Type extends MessageType<GetRootsRequest> {
         super("pb.GetRootsRequest", [
             { no: 1, name: "OrgID", kind: "scalar", localName: "OrgID", jsonName: "OrgID", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "Limit", kind: "scalar", localName: "Limit", jsonName: "Limit", T: 13 /*ScalarType.UINT32*/ },
-            { no: 3, name: "Offset", kind: "scalar", localName: "Offset", jsonName: "Offset", T: 13 /*ScalarType.UINT32*/ },
             { no: 4, name: "Cursor", kind: "scalar", localName: "Cursor", jsonName: "Cursor", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
@@ -240,7 +235,6 @@ class GetRootsRequest$Type extends MessageType<GetRootsRequest> {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.OrgID = "";
         message.Limit = 0;
-        message.Offset = 0;
         message.Cursor = "";
         if (value !== undefined)
             reflectionMergePartial<GetRootsRequest>(this, message, value);
@@ -256,9 +250,6 @@ class GetRootsRequest$Type extends MessageType<GetRootsRequest> {
                     break;
                 case /* uint32 Limit */ 2:
                     message.Limit = reader.uint32();
-                    break;
-                case /* uint32 Offset */ 3:
-                    message.Offset = reader.uint32();
                     break;
                 case /* string Cursor */ 4:
                     message.Cursor = reader.string();
@@ -281,9 +272,6 @@ class GetRootsRequest$Type extends MessageType<GetRootsRequest> {
         /* uint32 Limit = 2; */
         if (message.Limit !== 0)
             writer.tag(2, WireType.Varint).uint32(message.Limit);
-        /* uint32 Offset = 3; */
-        if (message.Offset !== 0)
-            writer.tag(3, WireType.Varint).uint32(message.Offset);
         /* string Cursor = 4; */
         if (message.Cursor !== "")
             writer.tag(4, WireType.LengthDelimited).string(message.Cursor);

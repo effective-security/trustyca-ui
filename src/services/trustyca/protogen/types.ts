@@ -55,18 +55,10 @@ export interface KVSet {
  */
 export interface NextPage {
     /**
-     * Offset is the offset of the next page for offset-based pagination.
-     * Offset is limited to 10000.
-     * To paginate for large number of records, use cursor-based pagination
-     * instead.
-     *
-     * @generated from protobuf field: uint32 Offset = 1
-     */
-    Offset: number;
-    /**
-     * Cursor is the cursor of the next page for cursor-based pagination.
-     * Use "initial" to start the pagination or pass the cursor returned from
-     * this response.
+     * Cursor is the opaque token of the next page: pass it as the Cursor of
+     * the same list. It is transient: do not store it, or build it. A page
+     * costs the same at any depth and neither skips nor repeats a row when
+     * rows are inserted meanwhile.
      *
      * @generated from protobuf field: string Cursor = 2
      */
@@ -402,7 +394,60 @@ export enum EventType_Enum {
      *
      * @generated from protobuf enum value: RootRegistered = 108;
      */
-    RootRegistered = 108
+    RootRegistered = 108,
+    /**
+     * IssuerDeleted indicates that a Pending issuer was removed and its
+     * key destroyed, or that the record of an upstream CA was removed
+     *
+     * @generated from protobuf enum value: IssuerDeleted = 109;
+     */
+    IssuerDeleted = 109,
+    /**
+     * CeremonyCreated indicates that a ceremony was created, which is
+     * also the approval of the one who asked for it
+     *
+     * @generated from protobuf enum value: CeremonyCreated = 110;
+     */
+    CeremonyCreated = 110,
+    /**
+     * CeremonyApproved indicates that a person approved a ceremony
+     *
+     * @generated from protobuf enum value: CeremonyApproved = 111;
+     */
+    CeremonyApproved = 111,
+    /**
+     * CeremonyRejected indicates that a person rejected a ceremony
+     *
+     * @generated from protobuf enum value: CeremonyRejected = 112;
+     */
+    CeremonyRejected = 112,
+    /**
+     * CeremonyExecuted indicates that the operation of an approved
+     * ceremony ran, or failed
+     *
+     * @generated from protobuf enum value: CeremonyExecuted = 113;
+     */
+    CeremonyExecuted = 113,
+    /**
+     * CeremonyCanceled indicates that a ceremony was canceled
+     *
+     * @generated from protobuf enum value: CeremonyCanceled = 114;
+     */
+    CeremonyCanceled = 114,
+    /**
+     * PolicyChanged indicates that the approval policy of an org or of a
+     * project changed
+     *
+     * @generated from protobuf enum value: PolicyChanged = 115;
+     */
+    PolicyChanged = 115,
+    /**
+     * CrlImported indicates that the CRL of an upstream CA, signed by
+     * the tier that has its key, was imported
+     *
+     * @generated from protobuf enum value: CrlImported = 116;
+     */
+    CrlImported = 116
 }
 /**
  * Event describes event
@@ -587,13 +632,11 @@ export const KVSet = new KVSet$Type();
 class NextPage$Type extends MessageType<NextPage> {
     constructor() {
         super("pb.NextPage", [
-            { no: 1, name: "Offset", kind: "scalar", localName: "Offset", jsonName: "Offset", T: 13 /*ScalarType.UINT32*/ },
             { no: 2, name: "Cursor", kind: "scalar", localName: "Cursor", jsonName: "Cursor", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<NextPage>): NextPage {
         const message = globalThis.Object.create((this.messagePrototype!));
-        message.Offset = 0;
         message.Cursor = "";
         if (value !== undefined)
             reflectionMergePartial<NextPage>(this, message, value);
@@ -604,9 +647,6 @@ class NextPage$Type extends MessageType<NextPage> {
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* uint32 Offset */ 1:
-                    message.Offset = reader.uint32();
-                    break;
                 case /* string Cursor */ 2:
                     message.Cursor = reader.string();
                     break;
@@ -622,9 +662,6 @@ class NextPage$Type extends MessageType<NextPage> {
         return message;
     }
     internalBinaryWrite(message: NextPage, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* uint32 Offset = 1; */
-        if (message.Offset !== 0)
-            writer.tag(1, WireType.Varint).uint32(message.Offset);
         /* string Cursor = 2; */
         if (message.Cursor !== "")
             writer.tag(2, WireType.LengthDelimited).string(message.Cursor);

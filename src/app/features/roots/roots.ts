@@ -1,10 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
+import { ChangeDetectionStrategy, Injector, Component, computed, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { RootCertificate } from 'src/services/trustyca/protogen/pkix';
 import { isCaUnavailable } from 'src/services/trustyca/rpc/errors';
 import { pagedResource } from '../../core/api/paged-resource';
-import { CA_SERVICE, CIS_SERVICE } from '../../core/api/tokens';
+import { CA_SERVICE } from '../../core/api/tokens';
 import { AuthStore } from '../../core/auth/auth.store';
 import { CaUnavailable } from '../../shared/ca-state/ca-unavailable';
 import { ColumnDef } from '../../shared/data-table/column';
@@ -26,8 +26,7 @@ const ROOT_PAGE_SIZE = 50;
 
 /**
  * The trust anchors (DESIGN.md section 8.2): the roots of the org
- * (CA.ListRoots, RegisterRoot for an Admin) and the roots of the platform
- * (CIS.GetRoots without an org), with their PEM to view and download
+ * with their PEM to view and download
  */
 @Component({
   selector: 'app-roots',
@@ -50,7 +49,7 @@ const ROOT_PAGE_SIZE = 50;
 })
 export class Roots {
   private readonly ca = inject(CA_SERVICE);
-  private readonly cis = inject(CIS_SERVICE);
+  private readonly injector = inject(Injector);
   private readonly dialog = inject(MatDialog);
   private readonly pemDialog = inject(PemDialogService);
   private readonly notify = inject(NotifyService);
@@ -66,18 +65,12 @@ export class Roots {
   });
   protected readonly unavailable = computed(() => isCaUnavailable(this.orgRoots.error()));
 
-  /** The anchors of the platform, public to every caller */
-  protected readonly platformRoots = resource({ loader: () => this.cis.getRoots('') });
-  protected readonly platformRows = computed(() =>
-    this.platformRoots.hasValue() ? this.platformRoots.value().Roots : [],
-  );
-
   protected readonly canRegister = computed(() => this.session.can('/pb.CA/RegisterRoot'));
   protected readonly rowId = (r: RootCertificate): string => r.ID;
   protected readonly expiry = expiryState;
 
   protected async register(): Promise<void> {
-    const created = await RegisterRootDialog.open(this.dialog);
+    const created = await RegisterRootDialog.open(this.dialog, this.injector);
     if (created) {
       this.orgRoots.reload();
       this.notify.info(`Trust anchor ${created.Subject} registered`);
