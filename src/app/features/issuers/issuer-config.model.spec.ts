@@ -51,6 +51,24 @@ describe('issuer configuration model', () => {
     expect(isEmptyConfig(IssuerConfig.create({ AllowedProfiles: ['x'] }))).toBe(false);
   });
 
+  it('requires a delegated responder with an OCSP URL', () => {
+    const form = issuerConfigForm();
+    expect(form.valid).toBe(true);
+    form.controls.OcspURL.setValue('http://aia/:ISSUER_ID');
+    expect(form.controls.DelegatedOcspProfile.hasError('ocspResponder')).toBe(true);
+    expect(form.controls.DelegatedOcspProfile.touched).toBe(true);
+    expect(form.valid).toBe(false);
+    form.controls.DelegatedOcspProfile.setValue('ocsp');
+    expect(form.valid).toBe(true);
+    form.controls.DelegatedOcspProfile.setValue('');
+    expect(form.valid).toBe(false);
+    form.controls.OcspURL.setValue('');
+    expect(form.valid).toBe(true);
+    expect(issuerConfigForm(IssuerConfig.create({ OcspURL: 'http://aia/:ISSUER_ID' })).valid).toBe(
+      false,
+    );
+  });
+
   it('builds a form from a configuration and validates the templates and durations', () => {
     const form = issuerConfigForm(config);
     expect(form.getRawValue()).toEqual(configToValues(config));

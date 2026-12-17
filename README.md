@@ -40,11 +40,13 @@ curl -k https://localhost:8880/v1/status/version
 which needs no external IdP and no invitation.
 
 The browser has to trust the dev root that signed the server certificate,
-`~/.trustyca/certs/trustyca_root.pem` (or `etc/dev/certs/root/trustyca_root.pem`
-in `trustyca`): import it in Chrome under Settings, Privacy and security,
-Security, Manage certificates, Authorities, with "Trust this certificate for
-identifying websites". Without it every call fails with a network error and the
-footer reads "Server unreachable".
+`~/.trustyca/certs/trusty_infra_root.pem` (or
+`etc/dev/infra/root/trusty_infra_root.pem` in `trustyca`): import it in Chrome
+under Settings, Privacy and security, Security, Manage certificates,
+Authorities, with "Trust this certificate for identifying websites". Without it
+every call fails with a network error and the footer reads "Server unreachable".
+That root is the PKI of the infrastructure only (TLS between the services); it
+is no authority of an organization.
 
 ### 2. The console, bearer session (default)
 
@@ -57,6 +59,16 @@ Type `local+user1@trustyca.io` and choose **Continue with a local account** (or
 **Continue**) to sign in as `user1@trustyca.io`; the server creates the user and
 its default org on the first login. The token lives in session storage, or in
 local storage with **Remember me**. **Sign out** in the profile menu revokes it.
+
+A new organization has no certification authority. **Issuers**, **Setup guide**
+(`/issuers/setup`) lists the steps to the first certificate and where each
+stands: the approval policy, the CA (requested here and signed by the tier that
+has the parent key, or a root of the organization, or an import), and the
+profiles copied from the catalog of the deployment. `make dev-ca` in `trustyca`
+does the same steps from the command line, with the orgs `dev-root` (the root
+and the L1 CA) and `dev` (the issuing CA and its profiles). A server with an
+empty `orgs.default_org_name`, as in production, creates no organization at
+sign-in: the console then offers to create one.
 
 ### 3. The console, cookie session
 
@@ -148,7 +160,7 @@ clients to `src/services/trustyca/protogen`, the `effectivesecurity/protoc-gen-g
 image writes the enum display names to `src/services/trustyca/rpc/enums.ts`, and
 `npm run format:fix` formats the result. Generated files are committed and never
 edited by hand; `protogen` is excluded from Prettier and ESLint. The committed
-clients match `trustyca` commit `311a0a6`; regenerate after pulling the backend
+clients match `trustyca` commit `3f181dc`; regenerate after pulling the backend
 and commit the result.
 
 Every call to the `wfe` is gRPC-Web. The only REST calls are the two of a cookie

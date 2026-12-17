@@ -16,11 +16,16 @@ import { AuthStore } from '../../core/auth/auth.store';
 import { HOME_ROUTE } from '../../core/auth/return-url';
 import { Icon } from '../../shared/icon/icon';
 import { AuthLayout } from './auth-layout';
+import { CreateOrgForm } from './create-org-form';
 
-/** The orgs of the user (Orgs.GetUserOrgs); a pick switches the session with SelectOrg */
+/**
+ * The orgs of the user (Orgs.GetUserOrgs); a pick switches the session with
+ * SelectOrg. A person makes another org here, for example one per
+ * environment.
+ */
 @Component({
   selector: 'app-select-org',
-  imports: [AuthLayout, Icon, MatButtonModule],
+  imports: [AuthLayout, CreateOrgForm, Icon, MatButtonModule],
   templateUrl: './select-org.html',
   styleUrl: './auth-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -38,6 +43,8 @@ export class SelectOrg {
   );
   protected readonly busyId = signal('');
   protected readonly failure = signal('');
+  /** True once the person asked for the form of a new org */
+  protected readonly creating = signal(false);
   protected readonly loadError = computed(() =>
     this.orgs.error() ? toUiError(this.orgs.error()).detail : '',
   );

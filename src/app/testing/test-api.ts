@@ -23,6 +23,7 @@ import {
   OrgAccess,
   Project,
   ProjectsResponse,
+  RegisterOrgRequest,
   RegisterProjectRequest,
   Role_Enum,
   RoleSource_Enum,
@@ -91,8 +92,26 @@ export const OWNER_METHODS = [
   '/pb.CA/RegisterRoot',
   '/pb.CA/ListProfiles',
   '/pb.CA/GetProfile',
+  '/pb.CA/RegisterProfile',
+  '/pb.CA/DeleteProfile',
   '/pb.CA/ListCertificates',
   '/pb.CA/SignCertificate',
+  '/pb.CA/SignIssuerCertificate',
+  '/pb.CA/DeleteIssuer',
+  '/pb.CA/GetKeyProviders',
+  '/pb.CA/GetProfileTemplates',
+  '/pb.CA/GetCRL',
+  '/pb.CA/ImportCrl',
+  '/pb.CA/GetPolicy',
+  '/pb.CA/SetPolicy',
+  '/pb.CA/CreateCeremony',
+  '/pb.CA/ApproveCeremony',
+  '/pb.CA/RejectCeremony',
+  '/pb.CA/CancelCeremony',
+  '/pb.CA/ExecuteCeremony',
+  '/pb.CA/GetCeremony',
+  '/pb.CA/ListCeremonies',
+  '/pb.CA/GetSummary',
 ];
 
 /** The read methods of a Viewer of the whole console */
@@ -105,6 +124,20 @@ export const VIEWER_METHODS = [
   '/pb.CA/ListProfiles',
   '/pb.CA/GetProfile',
   '/pb.CA/ListCertificates',
+  '/pb.CA/GetProfileTemplates',
+  '/pb.CA/GetCRL',
+  '/pb.CA/GetPolicy',
+  '/pb.CA/GetCeremony',
+  '/pb.CA/ListCeremonies',
+  '/pb.CA/GetSummary',
+];
+
+/** What a Security member adds to a Viewer: the decisions about a ceremony, the CRL of an upstream CA */
+export const SECURITY_METHODS = [
+  ...VIEWER_METHODS,
+  '/pb.CA/ApproveCeremony',
+  '/pb.CA/RejectCeremony',
+  '/pb.CA/ImportCrl',
 ];
 
 /** The MethodAccess rows of a caller scope that allows exactly these methods */
@@ -132,12 +165,17 @@ export const org = (id: string, name: string, role = Role_Enum.Owner): OrgAccess
     RoleSource: RoleSource_Enum.Direct,
   });
 
+/** The person the specs sign in, and the second person of a dual control */
+export const USER_ONE = { id: '42', name: 'User One', email: 'user1@trustyca.io' };
+export const USER_TWO = { id: '43', name: 'User Two', email: 'user2@trustyca.io' };
+
 /** Signs the user in with a bearer token of an hour, in the org when one is given */
 export function signIn(
   user: AppUser,
   orgId = 'org1',
   role = 'Owner',
   expiresInMs = 3600_000,
+  who = USER_ONE,
 ): void {
   user.setToken(
     new Token(
@@ -149,8 +187,13 @@ export function signIn(
       '',
       'local',
     ),
-    new UserInfo('42', 'User One', 'user1@trustyca.io', true, {}, orgId, orgId ? role : ''),
+    new UserInfo(who.id, who.name, who.email, true, {}, orgId, orgId ? role : ''),
   );
+}
+
+/** Signs in as the second person: the one who approves what the first asked for */
+export function signInAsSecond(user: AppUser): void {
+  signIn(user, 'org1', 'Owner', 3600_000, USER_TWO);
 }
 
 export class FakePlatform implements IAppPlatform {
@@ -237,6 +280,26 @@ export class FakeOrgsService implements Partial<IOrgsService> {
   ];
   private nextProjectId = 10;
 
+  private nextOrgId = 10;
+
+  /** A new org of the caller, its Owner: listed from then on, and the one GetOrg returns */
+  registerOrg = vi.fn(async (req: PartialMessage<RegisterOrgRequest>) => {
+    const name = req.Name ?? '';
+    if (this.orgs.some((o) => o.OrgName === name)) {
+      throw new RpcError(`failed to register org: the name ${name} is taken`, 'ALREADY_EXISTS');
+    }
+    const created = Org.create({
+      ID: 'org' + this.nextOrgId++,
+      Name: name,
+      Alias: name.toLowerCase().replace(/\s+/g, '-'),
+      Description: req.Description ?? '',
+      Status: ItemStatus_Enum.Active,
+      CreatedAt: new Date().toISOString(),
+    });
+    this.orgs = [...this.orgs, org(created.ID, created.Name)];
+    this.org = created;
+    return created;
+  });
   getUserOrgs = vi.fn(async () => UserOrgsResponse.create({ Orgs: this.orgs }));
   getOrg = vi.fn(async () => this.org);
   updateOrg = vi.fn(async (req: PartialMessage<UpdateOrgRequest>) => {
@@ -326,7 +389,7 @@ export function createTestApi(config: Partial<RuntimeConfig> = {}): TestApi {
   const auth = new FakeAuthService(user);
   const orgs = new FakeOrgsService();
   const ca = new FakeCaService();
-  const cis = new FakeCisService();
+  const cis = new FakeCisService(ca, () => user.orgId);
   const status: IStatusService = {
     version: vi.fn(async () => ({ Build: 'v0.1.12-test', Runtime: 'go1.27' })),
     server: vi.fn(async () => ServerStatusResponse.create()),

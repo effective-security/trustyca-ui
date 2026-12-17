@@ -1,0 +1,260 @@
+<a class="back-link" routerLink="/ceremonies"><app-icon name="arrowLeft" />All ceremonies</a>
+@if (ceremony(); as c) {
+  <div class="issuer-heading">
+    <div class="issuer-identity">
+      <p class="eyebrow">{{ c.Type | enumName: 'CeremonyType' }} ceremony</p>
+      <h1>{{ c.Label }}</h1>
+      <p class="issuer-subject">{{ operation(c.Type) }}</p>
+      <div class="issuer-chips">
+        <app-status-chip
+          [label]="c.Status | enumName: 'CeremonyStatus'"
+          [tone]="statusTone(c.Status)"
+        />
+        <span class="subtle-tag">{{ c.ProjectID | scopeName }}</span>
+        <span class="subtle-tag approvals-tag">{{ approvals(c) }} approvals</span>
+        @if (waiting()) {
+          <span class="subtle-tag">{{ c.ExpiresAt | expiresIn }}</span>
+        }
+      </div>
+    </div>
+    <div class="issuer-actions">
+      @if (actions().approve) {
+        <button mat-flat-button type="button" class="approve-button" (click)="decide('approve')">
+          <app-icon name="check" />Approve
+        </button>
+      }
+      @if (actions().reject) {
+        <button mat-stroked-button type="button" class="reject-button" (click)="decide('reject')">
+          <app-icon name="ban" />Reject
+        </button>
+      }
+      @if (actions().execute) {
+        <button
+          mat-flat-button
+          type="button"
+          class="execute-button"
+          [disabled]="op().busy()"
+          (click)="execute()"
+        >
+          <app-icon name="bolt" />{{ c.Status === FAILED ? 'Execute again' : 'Execute' }}
+        </button>
+      }
+      @if (actions().cancel) {
+        <button
+          mat-stroked-button
+          type="button"
+          class="cancel-button"
+          [disabled]="op().busy()"
+          (click)="cancel()"
+        >
+          <app-icon name="close" />Cancel
+        </button>
+      }
+      <button mat-stroked-button type="button" class="record-button" (click)="downloadRecord()">
+        <app-icon name="download" />Record
+      </button>
+    </div>
+  </div>
+
+  <div class="pending-note ceremony-note" role="status">
+    <app-icon [name]="c.Status === FAILED ? 'warning' : 'info'" />
+    @switch (c.Status) {
+      @case (PENDING) {
+        <p>
+          Waiting for {{ missing() }} more {{ missing() === 1 ? 'approval' : 'approvals' }}. An
+          approver compares what is shown here and the digest below with what the requester asked
+          for, then approves or rejects.
+        </p>
+      }
+      @case (APPROVED) {
+        <p>
+          Approved. {{ executor() }} executes it; nothing has run yet, no key is made and nothing is
+          signed before the execution.
+        </p>
+      }
+      @case (FAILED) {
+        <p>
+          The execution failed{{ c.Error ? ': ' + c.Error : '' }}. Nothing was committed; it can be
+          executed again.
+        </p>
+      }
+      @case (EXECUTED) {
+        <p>
+          Executed by {{ c.ExecutedBy || 'an Admin' }} on {{ c.ExecutedAt | rfc3339Date }}.
+          @if (issuerLink(); as link) {
+            <a class="result-link" [routerLink]="link">Open the issuer</a>
+          }
+        </p>
+      }
+      @default {
+        <p>
+          The ceremony is {{ c.Status | enumName: 'CeremonyStatus' }}: it runs nothing. A new
+          ceremony is asked for from the page of the operation.
+        </p>
+      }
+    }
+  </div>
+  @if (op().busy()) {
+    <mat-progress-bar mode="indeterminate" aria-label="Working" />
+  }
+  <app-request-error [error]="op().error()" context="The ceremony did not move" />
+
+  @if (signed(); as s) {
+    <section class="panel" aria-labelledby="signed-title">
+      <header class="panel-header">
+        <div>
+          <h2 id="signed-title">Signed certificate</h2>
+          <p>
+            Carry the three files to the tier that asked. It compares the SHA-256 of the certificate
+            before it activates its issuer.
+          </p>
+        </div>
+      </header>
+      <div class="panel-body signed-files">
+        <p class="digest-line">
+          <span>SHA-256 of the certificate</span>
+          <code class="signed-digest">{{ group(s.Certificate?.Sha256) }}</code>
+        </p>
+        <app-pem-viewer
+          class="signed-certificate"
+          title="Certificate"
+          [pem]="s.Certificate?.Pem ?? ''"
+          [fileName]="signedStem() + '.pem'"
+        />
+        <app-pem-viewer
+          class="signed-intermediates"
+          title="Intermediates"
+          [pem]="s.Intermediates"
+          [fileName]="signedStem() + '.chain.pem'"
+        />
+        <app-pem-viewer
+          class="signed-root"
+          title="Root"
+          [pem]="s.Root"
+          [fileName]="signedStem() + '.root.pem'"
+        />
+      </div>
+    </section>
+  } @else if (canReadSigned()) {
+    <section class="panel">
+      <app-empty-state
+        icon="document"
+        title="The certificate was signed"
+        description="Read it again with its chain and its root. Nothing is signed a second time."
+      >
+        <button
+          mat-stroked-button
+          type="button"
+          class="read-signed"
+          [disabled]="op().busy()"
+          (click)="readSigned()"
+        >
+          Show the certificate
+        </button>
+      </app-empty-state>
+    </section>
+  }
+  @if (awaitsCertificate()) {
+    <div class="pending-note" role="status">
+      <app-icon name="info" />
+      <p>
+        The issuer has its key and waits for its certificate. Its signing request and the digest to
+        compare are on its page: take them to the tier that signs.
+      </p>
+    </div>
+  }
+
+  <section class="panel" aria-labelledby="preview-title">
+    <header class="panel-header">
+      <div>
+        <h2 id="preview-title">What runs</h2>
+        <p>
+          What the server would do with the request as it is stored. A certificate shown here is
+          built without a signature: it is the rehearsal of the step.
+        </p>
+      </div>
+    </header>
+    @if (preview().length > 0) {
+      <app-kv-list class="preview-list" [items]="preview()" [wide]="true" />
+    } @else {
+      <p class="panel-note">The request below is all there is to review.</p>
+    }
+    @if (c.Description) {
+      <p class="panel-note ceremony-description">{{ c.Description }}</p>
+    }
+  </section>
+
+  <section class="panel" aria-labelledby="approvals-title">
+    <header class="panel-header">
+      <div>
+        <h2 id="approvals-title">Approvals</h2>
+        <p>
+          {{ approvals(c) }} of the approvals its policy asked for. The requester is the first; each
+          person counts once.
+        </p>
+      </div>
+    </header>
+    <div class="panel-body">
+      <p class="digest-line">
+        <span>Digest of the ceremony</span>
+        <code class="ceremony-digest">{{ group(c.Digest) }}</code>
+      </p>
+      <ul class="approval-list">
+        @for (a of c.Approvals; track a.Principal) {
+          <li class="approval">
+            <app-status-chip
+              [label]="a.Decision | enumName: 'ApprovalDecision'"
+              [tone]="a.Decision === DECISION_APPROVED ? 'active' : 'revoked'"
+            />
+            <span class="approval-who">{{ a.Email || a.Principal }}</span>
+            <span class="approval-when">{{ a.CreatedAt | rfc3339Date }}</span>
+            @if (a.Comment) {
+              <span class="approval-comment">{{ a.Comment }}</span>
+            }
+          </li>
+        } @empty {
+          <li class="approval approval-none">No decision yet.</li>
+        }
+      </ul>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="request-title">
+    <header class="panel-header">
+      <div>
+        <h2 id="request-title">Request</h2>
+        <p>
+          Asked by {{ c.Requester || 'a member' }} on {{ c.CreatedAt | rfc3339Date }}. The request
+          is frozen: the execution runs exactly this.
+        </p>
+      </div>
+    </header>
+    <pre class="request-text" tabindex="0">{{ request() }}</pre>
+  </section>
+} @else if (unavailable()) {
+  <section class="panel">
+    <app-ca-unavailable [error]="loaded.error()" (retry)="loaded.reload()" />
+  </section>
+} @else if (failure(); as err) {
+  <section class="panel">
+    <app-empty-state
+      icon="warning"
+      [title]="notFound() ? 'No such ceremony' : err.title"
+      [description]="
+        notFound()
+          ? 'There is no ceremony with this ID in the organization, or it belongs to a project you cannot read.'
+          : err.detail
+      "
+    >
+      @if (notFound()) {
+        <a mat-stroked-button routerLink="/ceremonies">All ceremonies <app-icon name="arrow" /></a>
+      } @else {
+        <button mat-stroked-button type="button" (click)="loaded.reload()">Try again</button>
+      }
+    </app-empty-state>
+  </section>
+} @else {
+  <section class="panel">
+    <p class="panel-note" role="status">Loading the ceremony…</p>
+  </section>
+}

@@ -29,6 +29,26 @@ export interface PagedResource<T> {
 }
 
 /**
+ * Every page of a list, following the cursors to the end, for what needs
+ * all of its rows at once: a selector, the projects of the org
+ */
+export async function loadAllPages<T>(load: (cursor: string) => Promise<Page<T>>): Promise<T[]> {
+  const all: T[] = [];
+  let cursor = INITIAL_CURSOR;
+  const seen = new Set<string>();
+  while (cursor) {
+    if (seen.has(cursor)) {
+      throw new Error('The server returned a repeated page cursor.');
+    }
+    seen.add(cursor);
+    const { items, next } = await load(cursor);
+    all.push(...items);
+    cursor = next;
+  }
+  return all;
+}
+
+/**
  * Cursor paging over a list RPC: the pages accumulate until the params
  * change, which starts again from the first page. The answer of a page
  * requested for older params is dropped.

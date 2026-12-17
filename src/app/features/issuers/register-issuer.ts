@@ -19,15 +19,13 @@ import {
   Validators,
 } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
-import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
-import { Router, RouterLink } from '@angular/router';
-import { AuthorityType_Enum, Issuer, IssuerStatus_Enum } from 'src/services/trustyca/protogen/pkix';
-import { INITIAL_CURSOR } from '../../core/api/paged-resource';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AuthorityType_Enum, IssuerStatus_Enum } from 'src/services/trustyca/protogen/pkix';
 import { CA_SERVICE } from '../../core/api/tokens';
 import { AuthStore } from '../../core/auth/auth.store';
 import { TenantStore } from '../../core/tenant/tenant.store';
@@ -35,15 +33,14 @@ import { Operation } from '../../shared/ca-state/operation';
 import { RequestError } from '../../shared/ca-state/request-error';
 import { Icon } from '../../shared/icon/icon';
 import { KvItem, KvList } from '../../shared/kv-list/kv-list';
-import { NotifyService } from '../../shared/notify/notify';
 import { PageHeading } from '../../shared/page-heading/page-heading';
-import { PemViewer } from '../../shared/pem-viewer/pem-viewer';
-import { enumName } from '../../shared/pipes/enum-name.pipe';
+import { EnumNamePipe, enumName } from '../../shared/pipes/enum-name.pipe';
 import { textControl } from '../../shared/forms/controls';
-import { StatusChip, issuerStatusTone } from '../../shared/status-chip/status-chip';
+import { maxBytes } from '../../shared/forms/validators';
 import { Stepper, StepperState } from '../../shared/stepper/stepper';
-import { ActivateIssuerDialog } from './activate-issuer-dialog';
+import { ceremonyLink } from '../ceremonies/ceremony.model';
 import { IssuerConfigFormFields } from './issuer-config-form';
+import { loadIssuers } from './issuer-list';
 import {
   configToValues,
   describeConfig,
@@ -53,21 +50,21 @@ import {
 import {
   DEFAULT_KEY,
   ISSUER_TYPES,
+  KEY_ALGOS,
   KEY_SIZES,
   KeyAlgo,
+  MAX_CEREMONY_NOTE,
   RegisterIssuerValues,
   SigningMode,
-  buildRegisterIssuerRequest,
+  buildIssuerKeyCeremony,
   hasSubject,
   keyLabel,
   parseLines,
+  requestedSigning,
   signingModes,
   subjectText,
   validateRegistration,
 } from './register-issuer.model';
-
-/** The most Active issuers the parent selector reads */
-const PARENT_PAGE_SIZE = 200;
 
 /** The subject needs a common name or at least one name field; error `subject` */
 const subjectRequired: ValidatorFn = (group: AbstractControl): ValidationErrors | null =>
@@ -75,9 +72,12 @@ const subjectRequired: ValidatorFn = (group: AbstractControl): ValidationErrors 
 
 /**
  * The register issuer stepper (DESIGN.md section 8.1): scope and label,
- * type, subject and SAN, key, signing, configuration, review; one
- * RegisterIssuer at the end, a key operation with the longer deadline. A
- * Pending issuer ends on its signing request, an Active one on its page.
+ * type, subject and SAN, key and its provider, signing, configuration,
+ * review. It asks for a ceremony (CreateCeremony with the RegisterIssuer
+ * request) and opens its page: the server checks the request as it would
+ * run it, shows what it would make, and makes the key only when the
+ * ceremony is executed. A link may choose the type and the signing
+ * ('?type=Root', '?signing=external').
  */
 @Component({
   selector: 'app-register-issuer',
@@ -90,13 +90,12 @@ const subjectRequired: ValidatorFn = (group: AbstractControl): ValidationErrors 
     MatRadioModule,
     MatSelectModule,
     RouterLink,
+    EnumNamePipe,
     Icon,
     IssuerConfigFormFields,
     KvList,
     PageHeading,
-    PemViewer,
     RequestError,
-    StatusChip,
     Stepper,
   ],
   templateUrl: './register-issuer.html',
@@ -106,26 +105,25 @@ const subjectRequired: ValidatorFn = (group: AbstractControl): ValidationErrors 
 export class RegisterIssuer {
   private readonly ca = inject(CA_SERVICE);
   private readonly router = inject(Router);
-  private readonly dialog = inject(MatDialog);
-  private readonly notify = inject(NotifyService);
   private readonly session = inject(AuthStore);
+  private readonly query = inject(ActivatedRoute).snapshot.queryParamMap;
   protected readonly tenant = inject(TenantStore);
   protected readonly types = ISSUER_TYPES;
-  protected readonly algos: readonly KeyAlgo[] = ['ECDSA', 'RSA'];
+  protected readonly algos = KEY_ALGOS;
   protected readonly keyLabel = keyLabel;
-  protected readonly statusTone = issuerStatusTone;
+  protected readonly maxNote = MAX_CEREMONY_NOTE;
   protected readonly op = new Operation();
+  /** The type a link asked for, Issuing otherwise */
+  private readonly initialType =
+    ISSUER_TYPES.find((t) => AuthorityType_Enum[t.value] === this.query.get('type'))?.value ??
+    AuthorityType_Enum.Issuing;
 
   protected readonly scopeForm = new FormGroup({
     projectId: textControl(this.tenant.projectId()),
-    label: textControl('', [
-      Validators.required,
-      Validators.maxLength(64),
-      Validators.pattern(/^\S+$/),
-    ]),
+    label: textControl('', [Validators.required, maxBytes(64), Validators.pattern(/^\S+$/)]),
   });
   protected readonly typeForm = new FormGroup({
-    type: new FormControl<AuthorityType_Enum>(AuthorityType_Enum.Issuing, {
+    type: new FormControl<AuthorityType_Enum>(this.initialType, {
       nonNullable: true,
       validators: [Validators.min(1)],
     }),
@@ -149,12 +147,17 @@ export class RegisterIssuer {
     keyProvider: textControl('', [Validators.maxLength(64)]),
   });
   protected readonly signingForm = new FormGroup({
-    signing: new FormControl<SigningMode>('parent', { nonNullable: true }),
+    signing: new FormControl<SigningMode>(
+      requestedSigning(this.query.get('signing'), this.initialType) ??
+        signingModes(this.initialType)[0],
+      { nonNullable: true },
+    ),
     parentId: textControl(''),
-    platformParentId: textControl(''),
     profile: textControl('', [Validators.maxLength(64)]),
   });
   protected readonly configForm = issuerConfigForm();
+  /** What the approvers of the ceremony should know, asked on the review */
+  protected readonly note = textControl('', [maxBytes(MAX_CEREMONY_NOTE)]);
   /** The steps of DESIGN.md section 8.1; the review has no form of its own */
   protected readonly stepper = new StepperState([
     { label: 'Scope and label', control: this.scopeForm },
@@ -191,17 +194,11 @@ export class RegisterIssuer {
   /** The Active issuers of the org, for the parent selector */
   protected readonly parents = resource({
     params: () => this.session.orgId() || undefined,
-    loader: () =>
-      this.ca.listIssuers({
-        ProjectID: '',
-        Status: IssuerStatus_Enum.Active,
-        Limit: PARENT_PAGE_SIZE,
-        Cursor: INITIAL_CURSOR,
-      }),
+    loader: () => loadIssuers(this.ca, IssuerStatus_Enum.Active),
   });
   /** The parents visible from the scope of the new issuer: org-wide, or of its project */
   protected readonly parentOptions = computed(() => {
-    const rows = this.parents.hasValue() ? this.parents.value().Issuers : [];
+    const rows = this.parents.hasValue() ? this.parents.value() : [];
     const projectId = this.projectId();
     return rows
       .filter((i) => !i.ProjectID || i.ProjectID === projectId)
@@ -209,6 +206,20 @@ export class RegisterIssuer {
   });
   protected readonly selectedParent = computed(() =>
     this.parentOptions().find((p) => p.ID === this.parentId()),
+  );
+
+  /**
+   * The key providers the deployment offers an issuer of the type in the
+   * scope; when the server names none, its default is the only choice
+   */
+  protected readonly providers = resource({
+    params: () =>
+      this.session.orgId() ? { projectId: this.projectId(), type: this.type() } : undefined,
+    loader: async ({ params }) =>
+      (await this.ca.getKeyProviders({ ProjectID: params.projectId, Type: params.type })).Providers,
+  });
+  protected readonly providerOptions = computed(() =>
+    this.providers.hasValue() ? this.providers.value() : [],
   );
 
   /** The values under review, collected when the last step opens */
@@ -225,9 +236,6 @@ export class RegisterIssuer {
     const v = this.review();
     return v ? describeConfig(valuesToConfig(v.config)) : [];
   });
-
-  /** The issuer the server registered, when it waits for an external signature */
-  protected readonly pending = signal<Issuer | undefined>(undefined);
 
   constructor() {
     // a Root signs itself; the others are signed by a parent
@@ -253,21 +261,29 @@ export class RegisterIssuer {
         this.configForm.reset(configToValues(parent.Config));
       }
     });
-    // the signing mode decides which of the parent, the platform issuer and
-    // the profile are required
+    // the signing mode decides which of the parent and the profile are required
     effect(() => {
       const mode = this.signing();
       const c = this.signingForm.controls;
       c.parentId.setValidators(mode === 'parent' ? [Validators.required] : []);
-      c.platformParentId.setValidators(mode === 'platform' ? [Validators.required] : []);
       c.profile.setValidators(
         mode === 'external'
           ? [Validators.maxLength(64)]
           : [Validators.required, Validators.maxLength(64)],
       );
       c.parentId.updateValueAndValidity();
-      c.platformParentId.updateValueAndValidity();
       c.profile.updateValueAndValidity();
+    });
+    // a provider that does not take the type or the scope is no longer offered
+    effect(() => {
+      if (!this.providers.hasValue()) {
+        return;
+      }
+      const names = this.providers.value().map((p) => p.Name);
+      const control = this.keyForm.controls.keyProvider;
+      if (control.value && !names.includes(control.value)) {
+        control.setValue('');
+      }
     });
     // a parent outside the scope is no longer offered
     effect(() => {
@@ -281,6 +297,7 @@ export class RegisterIssuer {
 
   /** Opens the next step when the current form allows; the review collects the values */
   protected next(): void {
+    if (this.stepper.selectedIndex() === 3 && !this.providers.hasValue()) return;
     if (this.stepper.next() && this.stepper.selectedIndex() === this.REVIEW_STEP) {
       this.review.set(this.collect());
     }
@@ -298,39 +315,28 @@ export class RegisterIssuer {
     }
   }
 
+  /**
+   * Asks for the ceremony of the registration and opens it: the server
+   * refuses here what it would refuse when it runs (a label in use, a
+   * profile the parent does not allow), and nothing is made yet
+   */
   protected async register(): Promise<void> {
     const values = this.collect();
     this.review.set(values);
-    if (validateRegistration(values).length > 0) {
+    if (
+      !this.providers.hasValue() ||
+      validateRegistration(values).length > 0 ||
+      this.note.invalid
+    ) {
+      this.note.markAsTouched();
       return;
     }
-    const issuer = await this.op.run(() =>
-      this.ca.registerIssuer(buildRegisterIssuerRequest(values)),
+    const ceremony = await this.op.run(() =>
+      this.ca.createCeremony(buildIssuerKeyCeremony(values)),
     );
-    if (!issuer) {
-      return;
-    }
-    if (issuer.SKID) {
-      this.tenant.rememberIssuerLabels([[issuer.SKID, issuer.Label]]);
-    }
-    if (issuer.Status === IssuerStatus_Enum.Pending) {
-      this.pending.set(issuer);
-      return;
-    }
-    this.notify.info(`Issuer ${issuer.Label} registered`);
-    await this.router.navigate(['/issuers', issuer.ID]);
-  }
-
-  /** Activates the Pending issuer at once, when the signed certificate is at hand */
-  protected async activate(): Promise<void> {
-    const issuer = this.pending();
-    if (!issuer) {
-      return;
-    }
-    const activated = await ActivateIssuerDialog.open(this.dialog, issuer);
-    if (activated) {
-      this.notify.info(`Issuer ${activated.Label} activated`);
-      await this.router.navigate(['/issuers', activated.ID]);
+    if (ceremony) {
+      const link = ceremonyLink(ceremony);
+      await this.router.navigate([...link.commands], { queryParams: link.queryParams });
     }
   }
 
@@ -358,9 +364,9 @@ export class RegisterIssuer {
       keyProvider: key.keyProvider,
       signing: signing.signing,
       parentId: signing.parentId,
-      platformParentId: signing.platformParentId,
       profile: signing.profile,
       config: this.configForm.getRawValue(),
+      note: this.note.value,
     };
   }
 
@@ -369,8 +375,7 @@ export class RegisterIssuer {
     const signing = {
       self: `Self-signed with the CA profile ${v.profile || '?'}`,
       parent: `Signed by ${parent?.Label || v.parentId || '?'} with the CA profile ${v.profile || '?'}`,
-      platform: `Signed by the platform issuer ${v.platformParentId || '?'} with the CA profile ${v.profile || '?'}`,
-      external: 'Externally: the issuer waits for its certificate with a signing request',
+      external: 'In another tier: the issuer waits for its certificate with a signing request',
     }[v.signing];
     return [
       { key: 'Scope', value: this.tenant.scopeLabel(v.projectId) },
@@ -379,7 +384,7 @@ export class RegisterIssuer {
       { key: 'Subject', value: subjectText(v.subject), mono: true },
       { key: 'Subject alternative names', value: parseLines(v.san).join(', '), empty: 'None' },
       { key: 'Key', value: keyLabel(v.keyAlgo, v.keySize) },
-      { key: 'Key provider', value: v.keyProvider, empty: 'Server default' },
+      { key: 'Key provider', value: v.keyProvider, empty: 'Default of the server' },
       { key: 'Signing', value: signing },
     ];
   }

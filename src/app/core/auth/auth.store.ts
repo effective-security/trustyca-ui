@@ -98,6 +98,15 @@ export class AuthStore {
     return this.allowedMethods().has(method);
   }
 
+  /** ListCeremonies includes the projects where the member has Viewer access. */
+  readonly canListCeremonies = computed(
+    () =>
+      this.can('/pb.CA/ListCeremonies') ||
+      Object.values(this.callerScope()?.ProjectRoles ?? {}).some((role) =>
+        ['Viewer', 'User', 'Support', 'Billing', 'Security', 'Admin', 'Owner'].includes(role),
+      ),
+  );
+
   /** Loads the caller scope and the org of the selected org, once per org */
   loadSession(): Promise<CallerScope> {
     const orgId = this.user.orgId;

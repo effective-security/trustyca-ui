@@ -1,10 +1,26 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Injector,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatTabsModule } from '@angular/material/tabs';
-import { ActivatedRoute, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import {
+  ActivatedRoute,
+  Router,
+  RouterLink,
+  RouterLinkActive,
+  RouterOutlet,
+} from '@angular/router';
 import { map } from 'rxjs';
+import { Ceremony } from 'src/services/trustyca/protogen/ca';
 import { Issuer, IssuerStatus_Enum } from 'src/services/trustyca/protogen/pkix';
 import { toUiError } from '../../core/api/errors';
 import { CA_SERVICE } from '../../core/api/tokens';
@@ -13,10 +29,13 @@ import { ConfirmService } from '../../shared/confirm-dialog/confirm-dialog';
 import { EmptyState } from '../../shared/empty-state/empty-state';
 import { Icon } from '../../shared/icon/icon';
 import { NotifyService } from '../../shared/notify/notify';
+import { RelativeTimePipe } from '../../shared/pipes/date.pipes';
 import { EnumNamePipe } from '../../shared/pipes/enum-name.pipe';
 import { ScopeNamePipe } from '../../shared/pipes/scope-name.pipe';
 import { StatusChip, issuerStatusTone } from '../../shared/status-chip/status-chip';
+import { ceremonyLink } from '../ceremonies/ceremony.model';
 import { ActivateIssuerDialog } from './activate-issuer-dialog';
+import { ImportCrlDialog } from './import-crl-dialog';
 import { IssuerPage } from './issuer-page';
 
 interface IssuerTab {
@@ -31,15 +50,22 @@ const TABS: readonly IssuerTab[] = [
   { label: 'Configuration', path: 'configuration' },
 ];
 
+/** An upstream CA signs nothing here: it has no profiles and no settings to change */
+const UPSTREAM_TABS: readonly IssuerTab[] = TABS.slice(0, 2);
+
 /**
  * One issuer (DESIGN.md section 8.1): its identity and status, the actions
- * its status allows (Activate a Pending one, Archive an Active one, Destroy
- * an Archived one) and the tabs
+ * its status allows and the tabs. Activate a Pending one and Destroy an
+ * Archived one ask for a ceremony and open it; Archive an Active one and
+ * the removal of a Pending issuer or of an upstream CA are direct. An
+ * Active issuer signs the request of a CA below it, an upstream CA takes
+ * the CRL its own tier signed.
  */
 @Component({
   selector: 'app-issuer-details',
   imports: [
     MatButtonModule,
+    MatProgressBarModule,
     MatTabsModule,
     RouterLink,
     RouterLinkActive,
@@ -48,6 +74,7 @@ const TABS: readonly IssuerTab[] = [
     EmptyState,
     EnumNamePipe,
     Icon,
+    RelativeTimePipe,
     ScopeNamePipe,
     StatusChip,
   ],
@@ -57,14 +84,19 @@ const TABS: readonly IssuerTab[] = [
 })
 export class IssuerDetails {
   private readonly ca = inject(CA_SERVICE);
+  private readonly injector = inject(Injector);
   private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(ConfirmService);
   private readonly notify = inject(NotifyService);
+  private readonly router = inject(Router);
   protected readonly page = inject(IssuerPage);
-  protected readonly tabs = TABS;
+  protected readonly tabs = computed(() => (this.page.isExternal() ? UPSTREAM_TABS : TABS));
   protected readonly issuer = this.page.current;
   protected readonly statusTone = issuerStatusTone;
   protected readonly PENDING = IssuerStatus_Enum.Pending;
+  protected readonly EXTERNAL = IssuerStatus_Enum.External;
+  /** True while a request of this page is in flight: its actions wait */
+  protected readonly busy = signal(false);
   /** The failure of the read, when it is not the CA being unreachable */
   protected readonly failure = computed(() => {
     const err = this.page.issuer.error();
@@ -79,16 +111,15 @@ export class IssuerDetails {
     effect(() => this.page.select(this.routeId()));
   }
 
-  /** ActivateIssuer with the signed certificate and its chain, in a dialog */
+  /** The activation step: the signed certificate and its chain, in a dialog, then its ceremony */
   protected async activate(): Promise<void> {
     const issuer = this.issuer();
     if (!issuer) {
       return;
     }
-    const activated = await ActivateIssuerDialog.open(this.dialog, issuer);
-    if (activated) {
-      this.page.updated(activated);
-      this.notify.info(`Issuer ${activated.Label} activated`);
+    const ceremony = await ActivateIssuerDialog.open(this.dialog, issuer);
+    if (ceremony) {
+      await this.openCeremony(ceremony);
     }
   }
 
@@ -113,26 +144,117 @@ export class IssuerDetails {
     }
   }
 
-  /** UpdateIssuer{Status: Destroyed}: the key is destroyed, CRL and OCSP stop */
+  /**
+   * The destruction of the key (UpdateIssuer{Status: Destroyed}) is a
+   * ceremony: asked for here, approved, and executed on its page after the
+   * label is typed
+   */
   protected async destroy(): Promise<void> {
     const issuer = this.issuer();
     if (!issuer) {
       return;
     }
     const confirmed = await this.confirm.confirm({
-      title: `Destroy ${issuer.Label}?`,
-      message: 'The private key of the issuer is destroyed. This cannot be undone.',
+      title: `Ask to destroy ${issuer.Label}?`,
+      message:
+        'A ceremony is created for the destruction of the private key. Nothing is destroyed until it is approved and executed.',
       details: [
-        'No CRL and no OCSP response is produced any more: relying parties can no longer check the certificates it issued.',
+        'Once executed, no CRL and no OCSP response is produced any more: relying parties can no longer check the certificates it issued.',
         'The issuer record and its certificate stay for the audit trail.',
       ],
-      typeToConfirm: issuer.Label,
-      confirmLabel: 'Destroy issuer',
+      confirmLabel: 'Request ceremony',
       destructive: true,
     });
-    if (confirmed) {
-      await this.changeStatus(issuer, IssuerStatus_Enum.Destroyed, 'destroyed');
+    if (!confirmed) {
+      return;
     }
+    try {
+      await this.exclusive(async () => {
+        const scope = this.page.scopeOf(issuer);
+        await this.openCeremony(
+          await this.ca.createCeremony({
+            ProjectID: scope,
+            IssuerDestruction: {
+              ID: issuer.ID,
+              Status: IssuerStatus_Enum.Destroyed,
+              ProjectID: scope,
+            },
+          }),
+        );
+      });
+    } catch (err) {
+      await this.notify.error(err, `Could not ask for the destruction of ${issuer.Label}`);
+    }
+  }
+
+  /**
+   * DeleteIssuer: a Pending issuer is given up with its key and its label
+   * is free again; an upstream CA is removed once no issuer of the org is
+   * under it
+   */
+  protected async remove(): Promise<void> {
+    const issuer = this.issuer();
+    if (!issuer) {
+      return;
+    }
+    const upstream = issuer.Status === IssuerStatus_Enum.External;
+    const confirmed = await this.confirm.confirm(
+      upstream
+        ? {
+            title: `Remove ${issuer.Label}?`,
+            message:
+              'The certificate of the upstream CA is removed from the organization, and its CRL is no longer served for it.',
+            details: [
+              'The server refuses while an issuer of the organization is under this CA.',
+              'It is registered again when an issuer under it is activated.',
+            ],
+            confirmLabel: 'Remove upstream CA',
+            destructive: true,
+          }
+        : {
+            title: `Delete ${issuer.Label}?`,
+            message:
+              'The key of the issuer is destroyed in its provider and its label is free again. A certificate signed for its request can no longer be used.',
+            details: ['Start again with a new request when the first one was wrong.'],
+            confirmLabel: 'Delete issuer',
+            destructive: true,
+          },
+    );
+    if (!confirmed) {
+      return;
+    }
+    try {
+      await this.exclusive(async () => {
+        await this.ca.deleteIssuer({ ID: issuer.ID, ProjectID: this.page.scopeOf(issuer) });
+        this.notify.info(
+          upstream ? `Upstream CA ${issuer.Label} removed` : `Issuer ${issuer.Label} deleted`,
+        );
+        await this.router.navigate(['/issuers']);
+      });
+    } catch (err) {
+      await this.notify.error(err, `Could not remove ${issuer.Label}`);
+    }
+  }
+
+  /** ImportCrl for the upstream CA: the page shows the new number */
+  protected async importCrl(): Promise<void> {
+    const crl = await ImportCrlDialog.open(this.dialog, this.injector);
+    if (crl) {
+      // the server finds the CA by the key that signed the CRL, whatever page asked
+      const here = this.issuer();
+      const other = crl.IssuerID !== '' && here !== undefined && crl.IssuerID !== here.ID;
+      this.notify.info(
+        other
+          ? `CRL ${crl.Number} imported for another upstream CA: ${crl.Issuer || crl.IKID}`
+          : `CRL ${crl.Number} imported`,
+      );
+      this.page.reload();
+    }
+  }
+
+  private async openCeremony(ceremony: Ceremony): Promise<void> {
+    const link = ceremonyLink(ceremony);
+    await this.router.navigate([...link.commands], { queryParams: link.queryParams });
   }
 
   private async changeStatus(
@@ -141,15 +263,34 @@ export class IssuerDetails {
     done: string,
   ): Promise<void> {
     try {
-      const updated = await this.ca.updateIssuer({
-        ID: issuer.ID,
-        Status: status,
-        ProjectID: this.page.scopeOf(issuer),
+      await this.exclusive(async () => {
+        const updated = await this.ca.updateIssuer({
+          ID: issuer.ID,
+          Status: status,
+          ProjectID: this.page.scopeOf(issuer),
+        });
+        this.page.updated(updated);
+        this.notify.info(`Issuer ${updated.Label} ${done}`);
       });
-      this.page.updated(updated);
-      this.notify.info(`Issuer ${updated.Label} ${done}`);
     } catch (err) {
       await this.notify.error(err, `Could not change the status of ${issuer.Label}`);
+    }
+  }
+
+  /**
+   * Runs one request of the page at a time: a second click while it runs
+   * does nothing. A failure is thrown once the page is free again, so the
+   * report of it does not keep the actions waiting.
+   */
+  private async exclusive(fn: () => Promise<void>): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    try {
+      await fn();
+    } finally {
+      this.busy.set(false);
     }
   }
 }

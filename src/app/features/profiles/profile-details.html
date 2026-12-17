@@ -1,0 +1,137 @@
+<a class="back-link" routerLink="/profiles"><app-icon name="arrowLeft" />All profiles</a>
+@if (profile(); as p) {
+  <div class="profile-page">
+    <div class="issuer-heading">
+      <div class="issuer-identity">
+        <p class="eyebrow">Certificate profile</p>
+        <h1>{{ p.Label }}</h1>
+        @if (p.Description) {
+          <p class="issuer-subject">{{ p.Description }}</p>
+        }
+        <div class="issuer-chips">
+          <app-status-chip
+            [label]="p.Status | enumName: 'ItemStatus'"
+            [tone]="statusTone(p.Status)"
+          />
+          <span class="subtle-tag">{{ p.ProjectID | scopeName }}</span>
+        </div>
+      </div>
+      <div class="issuer-actions">
+        @if (canEdit()) {
+          <a mat-flat-button class="edit-link" [routerLink]="['/profiles', p.ID, 'edit']">
+            <app-icon name="edit" />Edit
+          </a>
+          <a
+            mat-stroked-button
+            class="duplicate-link"
+            routerLink="/profiles/register"
+            [queryParams]="{ from: p.ID }"
+          >
+            <app-icon name="copy" />Duplicate
+          </a>
+        }
+        @if (canDelete()) {
+          <button
+            mat-stroked-button
+            type="button"
+            class="destroy-button delete-button"
+            [disabled]="op.busy() || !issuers.hasValue() || issuers.isLoading()"
+            (click)="remove(p)"
+          >
+            <app-icon name="trash" />Delete
+          </button>
+        }
+      </div>
+    </div>
+    <app-request-error [error]="op.error()" context="Could not delete the profile" />
+    <section class="panel" aria-labelledby="definition-title">
+      <header class="panel-header">
+        <div>
+          <h2 id="definition-title">Definition</h2>
+          <p>What a certificate issued with this profile may and must contain.</p>
+        </div>
+      </header>
+      <app-kv-list [items]="items()" [wide]="true" />
+    </section>
+    <section class="panel" aria-labelledby="used-by-title">
+      <header class="panel-header">
+        <div>
+          <h2 id="used-by-title">Issuers</h2>
+          <p>The issuers that sign with this profile, in the scopes it reaches.</p>
+        </div>
+      </header>
+      @if (issuers.error()) {
+        <app-request-error
+          [error]="issuers.error()"
+          context="Could not check issuer dependencies"
+          [allowRetry]="true"
+          (retry)="issuers.reload()"
+        />
+      } @else if (!issuers.hasValue() || issuers.isLoading()) {
+        <p>Checking issuer dependencies…</p>
+      } @else if (usedBy().length > 0) {
+        <ul class="issuer-list">
+          @for (row of usedBy(); track row.issuer.ID) {
+            <li>
+              <a [routerLink]="['/issuers', row.issuer.ID]">{{ row.issuer.Label }}</a>
+              <span class="issuer-uses">{{ row.uses.join('; ') }}</span>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="panel-note">
+          No issuer uses it yet. A profile of any issuer also has to be listed in the allowed
+          profiles of the issuer's configuration.
+        </p>
+      }
+    </section>
+    @if (extensions()) {
+      <section class="panel" aria-labelledby="extensions-title">
+        <header class="panel-header">
+          <div>
+            <h2 id="extensions-title">Extensions</h2>
+            <p>Added to every certificate, over the same extension of a request.</p>
+          </div>
+        </header>
+        <pre class="json-view extensions-json">{{ extensions() }}</pre>
+      </section>
+    }
+    @if (policies()) {
+      <section class="panel" aria-labelledby="policies-title">
+        <header class="panel-header">
+          <div>
+            <h2 id="policies-title">Certificate policies</h2>
+            <p>{{ p.PoliciesCritical ? 'Marked critical.' : 'Not marked critical.' }}</p>
+          </div>
+        </header>
+        <pre class="json-view policies-json">{{ policies() }}</pre>
+      </section>
+    }
+  </div>
+} @else if (unavailable()) {
+  <section class="panel">
+    <app-ca-unavailable [error]="row.error()" (retry)="reload()" />
+  </section>
+} @else if (failure(); as err) {
+  <section class="panel">
+    <app-empty-state
+      icon="warning"
+      [title]="err.kind === 'not-found' ? 'No such profile' : err.title"
+      [description]="
+        err.kind === 'not-found'
+          ? 'There is no profile with this ID in the organization, or it belongs to a project you cannot read.'
+          : err.detail
+      "
+    >
+      @if (err.kind === 'not-found') {
+        <a mat-stroked-button routerLink="/profiles">All profiles <app-icon name="arrow" /></a>
+      } @else {
+        <button mat-stroked-button type="button" (click)="reload()">Try again</button>
+      }
+    </app-empty-state>
+  </section>
+} @else {
+  <section class="panel">
+    <p class="panel-note" role="status">Loading the profile…</p>
+  </section>
+}

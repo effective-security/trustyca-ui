@@ -653,19 +653,15 @@ export interface ListProjectsRequest {
      */
     Status: ItemStatus_Enum;
     /**
-     * Limit specifies maximum number of records to return
+     * Limit specifies maximum number of records to return: 500 by default
+     * and at most
      *
      * @generated from protobuf field: uint32 Limit = 2
      */
     Limit: number;
     /**
-     * Offset specifies offset for the offset-based pagination
-     *
-     * @generated from protobuf field: uint32 Offset = 3
-     */
-    Offset: number;
-    /**
-     * Cursor specifies cursor for the cursor-based pagination
+     * Cursor continues the listing: empty or "initial" returns the first
+     * page, the Cursor of the previous NextPage the page after it
      *
      * @generated from protobuf field: string Cursor = 4
      */
@@ -684,8 +680,7 @@ export interface DeleteProjectRequest {
 }
 /**
  * ListEventsRequest specifies a page of the audit events of the org
- * selected in the token, newest first (Orgs.ListEvents); the list pages by
- * cursor only
+ * selected in the token, newest first (Orgs.ListEvents)
  *
  * @generated from protobuf message pb.ListEventsRequest
  */
@@ -719,7 +714,8 @@ export interface ListEventsRequest {
      */
     Before: string;
     /**
-     * Limit specifies maximum number of records to return
+     * Limit specifies maximum number of records to return: 500 by default
+     * and at most
      *
      * @generated from protobuf field: uint32 Limit = 5
      */
@@ -864,6 +860,20 @@ export interface ListAPIKeysRequest {
      * @generated from protobuf field: pb.ItemStatus.Enum Status = 2
      */
     Status: ItemStatus_Enum;
+    /**
+     * Limit specifies maximum number of records to return: 500 by default
+     * and at most
+     *
+     * @generated from protobuf field: uint32 Limit = 3
+     */
+    Limit: number;
+    /**
+     * Cursor continues the listing: empty or "initial" returns the first
+     * page, the Cursor of the previous NextPage the page after it
+     *
+     * @generated from protobuf field: string Cursor = 4
+     */
+    Cursor: string;
 }
 /**
  * @generated from protobuf message pb.APIKeyRequest
@@ -2401,7 +2411,6 @@ class ListProjectsRequest$Type extends MessageType<ListProjectsRequest> {
         super("pb.ListProjectsRequest", [
             { no: 1, name: "Status", kind: "enum", localName: "Status", jsonName: "Status", T: () => ["pb.ItemStatus.Enum", ItemStatus_Enum] },
             { no: 2, name: "Limit", kind: "scalar", localName: "Limit", jsonName: "Limit", T: 13 /*ScalarType.UINT32*/ },
-            { no: 3, name: "Offset", kind: "scalar", localName: "Offset", jsonName: "Offset", T: 13 /*ScalarType.UINT32*/ },
             { no: 4, name: "Cursor", kind: "scalar", localName: "Cursor", jsonName: "Cursor", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
@@ -2409,7 +2418,6 @@ class ListProjectsRequest$Type extends MessageType<ListProjectsRequest> {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.Status = 0;
         message.Limit = 0;
-        message.Offset = 0;
         message.Cursor = "";
         if (value !== undefined)
             reflectionMergePartial<ListProjectsRequest>(this, message, value);
@@ -2425,9 +2433,6 @@ class ListProjectsRequest$Type extends MessageType<ListProjectsRequest> {
                     break;
                 case /* uint32 Limit */ 2:
                     message.Limit = reader.uint32();
-                    break;
-                case /* uint32 Offset */ 3:
-                    message.Offset = reader.uint32();
                     break;
                 case /* string Cursor */ 4:
                     message.Cursor = reader.string();
@@ -2450,9 +2455,6 @@ class ListProjectsRequest$Type extends MessageType<ListProjectsRequest> {
         /* uint32 Limit = 2; */
         if (message.Limit !== 0)
             writer.tag(2, WireType.Varint).uint32(message.Limit);
-        /* uint32 Offset = 3; */
-        if (message.Offset !== 0)
-            writer.tag(3, WireType.Varint).uint32(message.Offset);
         /* string Cursor = 4; */
         if (message.Cursor !== "")
             writer.tag(4, WireType.LengthDelimited).string(message.Cursor);
@@ -2927,13 +2929,17 @@ class ListAPIKeysRequest$Type extends MessageType<ListAPIKeysRequest> {
     constructor() {
         super("pb.ListAPIKeysRequest", [
             { no: 1, name: "ProjectID", kind: "scalar", localName: "ProjectID", jsonName: "ProjectID", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "Status", kind: "enum", localName: "Status", jsonName: "Status", T: () => ["pb.ItemStatus.Enum", ItemStatus_Enum] }
+            { no: 2, name: "Status", kind: "enum", localName: "Status", jsonName: "Status", T: () => ["pb.ItemStatus.Enum", ItemStatus_Enum] },
+            { no: 3, name: "Limit", kind: "scalar", localName: "Limit", jsonName: "Limit", T: 13 /*ScalarType.UINT32*/ },
+            { no: 4, name: "Cursor", kind: "scalar", localName: "Cursor", jsonName: "Cursor", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<ListAPIKeysRequest>): ListAPIKeysRequest {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.ProjectID = "";
         message.Status = 0;
+        message.Limit = 0;
+        message.Cursor = "";
         if (value !== undefined)
             reflectionMergePartial<ListAPIKeysRequest>(this, message, value);
         return message;
@@ -2948,6 +2954,12 @@ class ListAPIKeysRequest$Type extends MessageType<ListAPIKeysRequest> {
                     break;
                 case /* pb.ItemStatus.Enum Status */ 2:
                     message.Status = reader.int32();
+                    break;
+                case /* uint32 Limit */ 3:
+                    message.Limit = reader.uint32();
+                    break;
+                case /* string Cursor */ 4:
+                    message.Cursor = reader.string();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -2967,6 +2979,12 @@ class ListAPIKeysRequest$Type extends MessageType<ListAPIKeysRequest> {
         /* pb.ItemStatus.Enum Status = 2; */
         if (message.Status !== 0)
             writer.tag(2, WireType.Varint).int32(message.Status);
+        /* uint32 Limit = 3; */
+        if (message.Limit !== 0)
+            writer.tag(3, WireType.Varint).uint32(message.Limit);
+        /* string Cursor = 4; */
+        if (message.Cursor !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.Cursor);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

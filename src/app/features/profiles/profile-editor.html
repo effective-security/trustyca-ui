@@ -1,0 +1,339 @@
+<a class="back-link" [routerLink]="backLink()"
+  ><app-icon name="arrowLeft" />{{ editing() ? 'Back to the profile' : 'All profiles' }}</a
+>
+<app-page-heading
+  eyebrow="Profiles"
+  [title]="title()"
+  description="What a certificate issued with this profile may and must contain."
+>
+  @if (!editing()) {
+    <input
+      #fileInput
+      type="file"
+      class="file-input"
+      accept=".yaml,.yml,.json,application/json"
+      aria-label="Choose a profile file"
+      (change)="onFile($event)"
+    />
+    <button mat-stroked-button type="button" class="import-button" (click)="fileInput.click()">
+      <app-icon name="upload" />Import file
+    </button>
+  }
+</app-page-heading>
+
+@if (importFailure()) {
+  <div class="sensitive-note import-error" role="alert">
+    <app-icon name="warning" />
+    <p>Could not read the file. {{ importFailure() }}</p>
+  </div>
+}
+<app-request-error
+  [error]="sourceError()"
+  context="Could not load the profile"
+  (retry)="source.reload()"
+/>
+
+@if (ready()) {
+  <form class="panel" [formGroup]="form" (ngSubmit)="save()" aria-labelledby="identity-title">
+    <header class="panel-header">
+      <div>
+        <h2 id="identity-title">Identity</h2>
+        <p>
+          @if (editing()) {
+            The label and the scope name this profile: a duplicate takes others.
+          } @else {
+            The label is unique in its scope. An org-wide profile is inherited by every project.
+          }
+        </p>
+      </div>
+    </header>
+    <div class="panel-body ca-form">
+      <div class="form-row">
+        <mat-form-field appearance="outline">
+          <mat-label>Scope</mat-label>
+          <mat-select formControlName="ProjectID" class="scope-select">
+            @if (tenant.hasOrgWideRole() || form.controls.ProjectID.disabled) {
+              <mat-option value="">Org-wide</mat-option>
+            }
+            @for (p of tenant.selectableProjects(); track p.ID) {
+              <mat-option [value]="p.ID">{{ p.Name || p.Alias }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Label</mat-label>
+          <input
+            matInput
+            formControlName="Label"
+            required
+            maxlength="64"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          @if (form.controls.Label.hasError('required')) {
+            <mat-error>A label is required.</mat-error>
+          } @else if (form.controls.Label.hasError('pattern')) {
+            <mat-error>A label has no spaces.</mat-error>
+          } @else if (form.controls.Label.hasError('maxBytes')) {
+            <mat-error>At most 64 bytes: fewer characters outside ASCII.</mat-error>
+          }
+        </mat-form-field>
+      </div>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Issuer label</mat-label>
+        <input
+          matInput
+          formControlName="IssuerLabel"
+          required
+          maxlength="64"
+          autocomplete="off"
+          spellcheck="false"
+          list="profile-issuer-labels"
+        />
+        <datalist id="profile-issuer-labels">
+          <option [value]="anyIssuer">Any issuer that allows it</option>
+          @for (label of issuerLabels(); track label) {
+            <option [value]="label"></option>
+          }
+        </datalist>
+        <mat-hint>
+          The issuer that signs with it, or * for any issuer that lists it in its allowed profiles.
+        </mat-hint>
+        @if (form.controls.IssuerLabel.hasError('required')) {
+          <mat-error>An issuer label, or *, is required.</mat-error>
+        }
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Description</mat-label>
+        <input matInput formControlName="Description" autocomplete="off" />
+      </mat-form-field>
+    </div>
+
+    <header class="panel-header">
+      <div>
+        <h2>Validity and usages</h2>
+        <p>How long a certificate lives and what its key is for.</p>
+      </div>
+    </header>
+    <div class="panel-body ca-form">
+      <div class="form-row">
+        <mat-form-field appearance="outline">
+          <mat-label>Expiry</mat-label>
+          <input
+            matInput
+            formControlName="Expiry"
+            required
+            placeholder="2160h"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <mat-hint>A duration: 2160h is 90 days.</mat-hint>
+          @if (form.controls.Expiry.hasError('required')) {
+            <mat-error>An expiry is required.</mat-error>
+          } @else if (form.controls.Expiry.hasError('goDuration')) {
+            <mat-error>A duration such as 2160h or 1h30m.</mat-error>
+          }
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Backdate</mat-label>
+          <input matInput formControlName="Backdate" autocomplete="off" spellcheck="false" />
+          <mat-hint>How far NotBefore goes back, for clock skew.</mat-hint>
+          @if (form.controls.Backdate.hasError('goDuration')) {
+            <mat-error>A duration such as 30m.</mat-error>
+          }
+        </mat-form-field>
+      </div>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Usages</mat-label>
+        <mat-select formControlName="Usages" multiple class="usages-select">
+          <mat-optgroup label="Key usages">
+            @for (u of keyUsages; track u) {
+              <mat-option [value]="u">{{ u }}</mat-option>
+            }
+          </mat-optgroup>
+          <mat-optgroup label="Extended key usages">
+            @for (u of extendedKeyUsages; track u) {
+              <mat-option [value]="u">{{ u }}</mat-option>
+            }
+          </mat-optgroup>
+          @if (otherUsages().length > 0) {
+            <mat-optgroup label="Other">
+              @for (u of otherUsages(); track u) {
+                <mat-option [value]="u">{{ u }}</mat-option>
+              }
+            </mat-optgroup>
+          }
+        </mat-select>
+        <mat-hint>
+          One purpose per profile: a CA has cert sign and crl sign, a TLS identity signing with
+          server or client auth.
+        </mat-hint>
+        @if (form.controls.Usages.hasError('required')) {
+          <mat-error>Choose the usages, or add a key usage extension (2.5.29.15).</mat-error>
+        }
+      </mat-form-field>
+      <div class="form-row">
+        <mat-checkbox formControlName="IsCA" class="ca-check">Issues CA certificates</mat-checkbox>
+        <mat-form-field appearance="outline">
+          <mat-label>Max path length</mat-label>
+          <input matInput type="number" min="-1" step="1" formControlName="MaxPathLen" />
+          <mat-hint>0 signs end-entity certificates only; -1 sets no limit.</mat-hint>
+          @if (form.controls.MaxPathLen.invalid) {
+            <mat-error>A whole number, -1 or more.</mat-error>
+          }
+        </mat-form-field>
+      </div>
+      <div class="flags">
+        <mat-checkbox formControlName="OcspNoCheck">Add OCSP no-check</mat-checkbox>
+      </div>
+    </div>
+
+    <header class="panel-header">
+      <div>
+        <h2>What a request may ask for</h2>
+        <p>Regular expressions on the names, the CSR fields and extensions that are copied.</p>
+      </div>
+    </header>
+    <div class="panel-body ca-form">
+      <div class="form-row">
+        <mat-form-field appearance="outline">
+          <mat-label>Allowed names</mat-label>
+          <input matInput formControlName="AllowedNames" autocomplete="off" spellcheck="false" />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Allowed DNS</mat-label>
+          <input matInput formControlName="AllowedDns" autocomplete="off" spellcheck="false" />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Allowed email</mat-label>
+          <input matInput formControlName="AllowedEmail" autocomplete="off" spellcheck="false" />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Allowed URI</mat-label>
+          <input matInput formControlName="AllowedUri" autocomplete="off" spellcheck="false" />
+        </mat-form-field>
+      </div>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Key algorithms</mat-label>
+        <mat-select formControlName="AllowedKeyAlgorithms" multiple class="algorithms-select">
+          @for (a of keyAlgorithms; track a.value) {
+            <mat-option [value]="a.value">{{ a.label }}</mat-option>
+          }
+          @for (a of otherAlgorithms(); track a) {
+            <mat-option [value]="a">{{ a }}</mat-option>
+          }
+        </mat-select>
+        <mat-hint>
+          None chosen allows every algorithm the CA can sign for. Only an RSA key can encipher: key
+          and data encipherment need RSA here.
+        </mat-hint>
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>CSR extensions allowed</mat-label>
+        <textarea
+          matInput
+          formControlName="AllowedExtensions"
+          rows="2"
+          spellcheck="false"
+          placeholder="2.5.29.17"
+        ></textarea>
+        <mat-hint>Object identifiers, one per line. None takes no extension from a CSR.</mat-hint>
+        @if (form.controls.AllowedExtensions.hasError('oidList')) {
+          <mat-error>
+            {{ form.controls.AllowedExtensions.getError('oidList').value }} is not an object
+            identifier.
+          </mat-error>
+        }
+      </mat-form-field>
+      <div class="flags">
+        <mat-checkbox formControlName="RestrictFields" class="restrict-check">
+          Copy only the chosen CSR fields
+        </mat-checkbox>
+        @if (restrictFields()) {
+          <mat-checkbox formControlName="FieldSubject">Subject</mat-checkbox>
+          <mat-checkbox formControlName="FieldDns">DNS</mat-checkbox>
+          <mat-checkbox formControlName="FieldIp">IP</mat-checkbox>
+          <mat-checkbox formControlName="FieldEmail">Email</mat-checkbox>
+          <mat-checkbox formControlName="FieldUri">URI</mat-checkbox>
+        }
+      </div>
+      <div class="form-row">
+        <mat-form-field appearance="outline">
+          <mat-label>Allowed roles</mat-label>
+          <textarea matInput formControlName="AllowedRoles" rows="2" spellcheck="false"></textarea>
+          <mat-hint>The caller roles that may request it, one per line. None allows any.</mat-hint>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Denied roles</mat-label>
+          <textarea matInput formControlName="DeniedRoles" rows="2" spellcheck="false"></textarea>
+        </mat-form-field>
+      </div>
+    </div>
+
+    <header class="panel-header">
+      <div>
+        <h2>Extensions and policies</h2>
+        <p>As JSON: added to every certificate issued with the profile.</p>
+      </div>
+    </header>
+    <div class="panel-body ca-form">
+      <mat-form-field appearance="outline" class="json-field">
+        <mat-label>Extensions</mat-label>
+        <textarea
+          matInput
+          formControlName="Extensions"
+          class="extensions-input"
+          rows="5"
+          spellcheck="false"
+          placeholder='[{ "ID": "2.5.29.31", "Critical": false, "Value": "hex or base64 DER" }]'
+        ></textarea>
+        @if (form.controls.Extensions.hasError('profileJson')) {
+          <mat-error>{{ jsonError('Extensions') }}</mat-error>
+        }
+      </mat-form-field>
+      <mat-form-field appearance="outline" class="json-field">
+        <mat-label>Certificate policies</mat-label>
+        <textarea
+          matInput
+          formControlName="Policies"
+          class="policies-input"
+          rows="5"
+          spellcheck="false"
+          placeholder='[{ "ID": "2.23.140.1.2.1", "Qualifiers": [{ "Type": "id-qt-cps", "Value": "https://ca.example.com/cps" }] }]'
+        ></textarea>
+        @if (form.controls.Policies.hasError('profileJson')) {
+          <mat-error>{{ jsonError('Policies') }}</mat-error>
+        }
+      </mat-form-field>
+      <div class="flags">
+        <mat-checkbox formControlName="PoliciesCritical"
+          >Mark the policies as critical</mat-checkbox
+        >
+      </div>
+      @if (editing()) {
+        <div class="sensitive-note" role="note">
+          <app-icon name="info" />
+          <p>{{ cacheNote }} Until then signing on another pod may use the previous definition.</p>
+        </div>
+      }
+      <app-request-error
+        class="save-error"
+        [error]="op.error()"
+        context="Could not save the profile"
+      />
+      @if (op.busy()) {
+        <mat-progress-bar mode="indeterminate" aria-label="Saving" />
+      }
+      <div class="form-actions">
+        <a mat-button [routerLink]="backLink()" [class.disabled]="op.busy()">Cancel</a>
+        <button mat-flat-button type="submit" class="save-button" [disabled]="op.busy()">
+          {{ op.busy() ? 'Saving…' : editing() ? 'Save profile' : 'Register profile' }}
+        </button>
+      </div>
+    </div>
+  </form>
+} @else if (!sourceError()) {
+  <section class="panel">
+    <p class="panel-note" role="status">Loading the profile…</p>
+  </section>
+}

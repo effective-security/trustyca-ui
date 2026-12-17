@@ -1,6 +1,6 @@
 # Trusty CA Console Execution Plan
 
-Status: in progress, phases 0 to 4 done. The design is in [DESIGN.md](DESIGN.md); the backend it
+Status: in progress, phases 0 to 5 and 11 done. The design is in [DESIGN.md](DESIGN.md); the backend it
 targets is `../trustyca` (its `Documentation/design/DESIGN.md`,
 `Documentation/PLAN.md` and `ROADMAP.md`). Phases are ordered by
 dependency; each one ends with a working, tested console that is a strict
@@ -26,8 +26,66 @@ Projects tabs. `npm run typecheck`, `npm run lint`, `npm run format`,
 `npm test` (190 tests) and `npm run build` pass; the initial bundle is
 481 kB (budget warning at 500 kB; see "Decisions and notes").
 
-The stubs under `protogen` are regenerated from `trustyca` commit `311a0a6`
-(2026-10-31; `make proto` leaves the tree unchanged), which brings BE-3
+Phase 5 is done (2026-11-09, uncommitted on `dissoupov` on top of `9ccf9fb`):
+the Profiles list, the profile page with the issuers that use it, the editor
+with create, replace, duplicate and the import of a YAML or JSON file, delete
+with its confirmation, and the issuer's Profiles tab linking both ways. `npm run
+typecheck`, `npm run lint`, `npm run format`, `npm test` (316 tests, from
+226) and `npm run build` pass; the initial bundle stays at 480 kB, and `yaml`
+loads in a chunk of its own with the first YAML file.
+
+Phase 11 is done (2026-12-17, uncommitted on `dissoupov`), ahead of phases 6
+to 10, with the redesign of the server (`trustyca`
+`Documentation/design/authorities.md`, its PLAN.md phases 11 to 18): every
+issuer belongs to an organization, a hierarchy is made of tiers that exchange
+files, and a key operation is a ceremony. The console has the ceremonies (list,
+review, approve and reject, execute, record), the issuer pages on top of them
+(register, import, activate, destroy, sign the request of a CA below, delete a
+Pending issuer, upstream CAs and their CRLs), the profile catalog, the
+Approvals tab of the organization, the form that creates an organization, and
+the setup guide. `npm run typecheck`, `npm run lint`, `npm run format`,
+`npm test` (424 tests in 43 files, from 316 in 35) and `npm run build` pass.
+
+The server moved to cursor-only pagination with `trustyca` `3f181dc` (`Offset`
+dropped from every list and from `NextPage`, `Limit` 500 by default and at most,
+a cursor of another list refused, `ListAPIKeys` paged). The console already
+paged by cursor, so the audit of the lists changed two callers that read only
+the first page: `CIS.GetRoots`, whose `CisService.getRoots` now takes
+`{OrgID, Limit, Cursor}`, and the
+parent selector of the Register stepper, which follows the cursors. `ListProjects`,
+`ListIssuers` and `ListRoots` were correct; `ListEvents`, `ListAPIKeys`,
+`ListCertificates` and `ListRevokedCertificates` have no page yet and pass
+`Limit` and `Cursor` through (phases 6, 7, 8 and 9 use `pagedResource`);
+`GetUserOrgs` and `GetMembers` are not paged by the server (`MembersResponse` has
+no `NextPage`). `loadAllPages` (`core/api/paged-resource.ts`) is the one loop over
+the cursors, used by the `TenantStore` and the selectors, with repeated cursors reported as errors.
+
+Cursor and phase 5 verification ran against the dev `trustycasvc` on 2026-11-09
+with the framework-free services from Node (98 checks, no row left behind): the
+`local` sign-in; each list above with `Limit: 1`, an empty and an `initial`
+cursor the same first page, no repeat over the pages, no `NextPage` on the last;
+a made-up cursor and a cursor of another list refused with `INVALID_ARGUMENT`, a
+`Limit` of 1000 capped; the five `etc/dev/profiles/*.yaml` through
+`readProfileFile`, the form and `RegisterProfile`, stored as the files say and
+walked over five pages newest first; `GetProfile` by ID and by label, `NOT_FOUND`
+for a free label; `ListProfiles{Labels}` and `{IssuerLabel}`; a replace keeping the
+ID, the creation time and the status, with extensions, policies and CSR fields
+from the editor; the stored definition through the form and back unchanged; a
+label of the org resolving from a project, the same label as the project's own
+row, `ListProfiles{Labels}` over both scopes and a delete naming the wrong project
+refused; the refusals the editor shows inline (no expiry, no usages, an unknown
+usage, a bad pattern, an unknown key algorithm, no issuer label); `DeleteProfile`,
+`RevokeToken` and `UNAUTHENTICATED` on the next call. The dev database was reset
+since phase 4 and has no issuer, so the rows beyond the first page of the other
+lists, the Profiles tab against a real issuer and signing with a registered
+profile (phase 6) are not exercised, and `Issuer.Profiles` being empty (BE-11) is
+read from the code of the server, not observed. Still to do by hand in a browser:
+the list and its filter, the profile page, the editor (the usage picker, the long
+hints, the file chooser), duplicate, delete and the issuer's Profiles tab.
+
+The stubs under `protogen` are regenerated from `trustyca` commit `3f181dc` by
+`make proto` (2026-11-09). The earlier regeneration, from `311a0a6`
+(2026-10-31), brought BE-3
 (`Orgs.ListEvents`), BE-4 (`CA.GetSummary`), BE-5 (`ProjectID` on
 `UpdateIssuerRequest`, `ActivateIssuerRequest` and `DeleteProfileRequest`)
 and BE-6 (`IDs` and `IKIDs` on `ListIssuersRequest`, `IDs` and `Labels` on
@@ -138,7 +196,11 @@ need.
 | BE-7 | Done (verified in `trustyca` on 2026-10-30, no change): `timeout.request` is porto's shutdown drain timeout, not a per-request deadline, and the listeners set no write deadline; a gRPC-Web call is served by the gRPC server, which takes the `grpc-timeout` of the console as the deadline the `ca` proxy forwards, so the 60 s deadline of the key operations is the only bound (`trustyca` codemap, `server/service/ca`) | done | nothing |
 | BE-8 | Done (`0c02438`, ROADMAP RM-006): `OrgID` dropped from the public `pb.CA` requests; the stubs are regenerated | done | nothing |
 | BE-9 | Done (`0c02438`): the `service CA` comment describes the tenant API on the `wfe` | done | nothing |
-| BE-10 | Open: a tenant cannot discover a platform issuer. `RegisterIssuerRequest.ParentID` is an ID, and `GetIssuer` and `ListIssuers` answer the org's rows only (`server/service/backend/issuer.go`, `parentIssuer`), so the "platform issuer" option of the Register stepper takes the ID an operator hands out. Wanted: a `ParentLabel` on `RegisterIssuerRequest` resolved in the platform scope, or a `CA.ListPlatformIssuers` (label, subject, allowed profiles) for the parent selector | S | the platform parent by label in the stepper (phase 4 follow-up) |
+| BE-10 | Closed without a change: there is no platform issuer any more (`trustyca` `authorities.md`, section 2). A parent is an issuer of the organization, or in another tier, which signs a request; the "platform issuer" option of the Register stepper is gone | done | nothing |
+| BE-11 | Open: `Issuer.Profiles` is filled by no code of the server (`internal/db/model/issuer_test.go` says "profiles are resolved by the service"; no service does), so the phase 4 tab that read it was always empty. The console now asks `ListProfiles`. Wanted: the service fills it, or the field goes | nothing; the field misleads |
+| BE-12 | Done in `trustyca` (RM-011, its PLAN.md phase 13): `CA.GetKeyProviders{ProjectID, Type}`, `Viewer,APIKey`, names the key providers of the deployment an issuer of the type may use (`Name`, `Kind`, `Description`, `Types`) and nothing of their configuration | done | nothing |
+| BE-13 | Done in `trustyca` (RM-011, its PLAN.md phase 14): `CA.DeleteIssuer{ID, ProjectID}`, `Admin`, removes a `Pending` issuer with its key and frees its label; since phase 18 it also removes an upstream CA (`External`) that no issuer of the organization is under | done | nothing |
+| BE-14 | Done in `trustyca` (its PLAN.md phases 11 to 18): the ceremonies and the approval policy, `SignIssuerCertificate` and `Issuer.CsrSha256`, the profile catalog (`GetProfileTemplates`, `RegisterProfile{Template}`), and upstream CAs with `ImportCrl`. Stubs regenerated with `make proto` from the working tree of `trustyca` | done | nothing |
 
 The JSON route for `pb.CA` on the `wfe` that the backend plan lists as a
 follow-up "for the Web UI" is not needed by this console, which calls the
@@ -384,8 +446,8 @@ verified, and BE-5 for project Admins.
       with the label, the subject, the status, the scope and the key
       provider; tabs Overview (identity and lifecycle, the parent linked),
       Chain (PEM viewers for the certificate, the intermediates and the root,
-      a bundle download, the CSR while Pending), Profiles (the bound labels
-      and `Config.AllowedProfiles`, linking to `/profiles?label=`),
+      a bundle download, the CSR while Pending), Profiles (rewritten in phase
+      5),
       Configuration (`IssuerConfig` form, `UpdateIssuer{ID, Config,
       ProjectID}` for an Admin, read-only otherwise, a conflict shown inline).
       Actions by status, as the server transitions them: Activate (Pending),
@@ -418,8 +480,7 @@ verified, and BE-5 for project Admins.
       key block of any flavour), marked sensitive, sent once and cleared from
       the form; the configuration; `ImportIssuer`.
 - [x] Trust anchors page (`features/roots`): the org roots
-      (`ListRoots{Limit: 50, Cursor}`) and the platform roots
-      (`CIS.GetRoots{OrgID: ''}`) in two tables: subject with SKID, trust,
+      (`ListRoots{Limit: 50, Cursor}`) in one table with subject, SKID, trust,
       valid until, SHA-256, view in `app-pem-dialog`, download `.pem`;
       `RegisterRoot{Pem, Trust}` in a dialog for an Admin.
 - [x] CA availability handling (DESIGN.md §2.1): `app-ca-unavailable`
@@ -462,20 +523,48 @@ Goal: profiles are managed from the console. Profile methods are forwarded
 like every `pb.CA` call, so the all-in-one dev process is needed; no key
 operation is involved.
 
-- [ ] Profiles list with issuer and scope filters.
-- [ ] Profile editor: form for the common fields, JSON editor for
-      extensions and policies, client-side validation, `RegisterProfile`
-      create and replace, delete with confirmation; "duplicate" action that
-      pre-fills from an existing profile; import from a YAML or JSON file of
-      the `etc/dev/profiles` shape.
-- [ ] Issuer page Profiles tab links both ways.
-- [ ] The save confirmation notes that a remote signing backend applies a
-      changed profile within `ca.issuer_cache_ttl` (RM-007).
-- [ ] Tests: form to `CertProfile` mapping round trip; duration and OID
-      validators; delete confirmation.
+- [x] Profiles list (`features/profiles/profiles.ts`): `ListProfiles{ProjectID,
+      IssuerLabel, Limit, Cursor}` as a `pagedResource` keyed by the project
+      selection, the issuer filter and the page size. The project selection is
+      the scope filter, as on the other CA lists: `ListProfilesRequest` has no
+      filter for the org-wide rows alone. Register gated by `RegisterProfile`.
+- [x] Profile page (`profile-details.ts`, `/profiles/:id`): the definition, the
+      extensions and policies as JSON, Edit, Duplicate and Delete by `can()`.
+- [x] Profile editor (`profile-editor.ts`, `profile.model.ts` for the pure parts,
+      `/profiles/register` and `/profiles/:id/edit`): a form for the common
+      fields, `AllowedKeyAlgorithms` of `3f181dc` included; a JSON editor for
+      extensions and policies; durations, OIDs and the JSON validated in the
+      fields, the Go patterns left to the server, whose refusal shows next to the
+      form. `RegisterProfile` creates or replaces: an edit keeps the label and
+      the scope fixed and the status of the row, and a new profile with a label
+      in use in the same scope asks first. "Duplicate" pre-fills from an existing
+      profile (`?from=<id>`), with an empty label. "Import file" fills the form
+      from a YAML or JSON file of the `etc/dev/profiles` shape (`profile-file.ts`),
+      labelled after the file; a key the shape does not have is refused, and
+      nothing is sent until the user registers.
+- [x] Issuer page Profiles tab links both ways (`issuer-profiles.ts`): the bound
+      profiles from `ListProfiles{IssuerLabel}` (`Issuer.Profiles` is never
+      filled, BE-11), the allowed labels resolved with `ListProfiles{Labels}` and
+      a label no profile answers pointed out, Register with the issuer prefilled;
+      the profile page lists the issuers that use it, by the rules of
+      `internal/ca/registry.go`, the delegated OCSP responder included.
+- [x] The save confirmation and the delete dialog note that a remote signing
+      backend applies a changed profile within `ca.issuer_cache_ttl` (RM-007); the
+      delete dialog names the issuers that use it as their OCSP responder, which
+      cannot load without it.
+- [x] Tests (316, from 226): form to `CertProfile` mapping round trip with
+      every field; durations, OIDs and the JSON editor; the file import from the
+      shipped shape, every field and each refusal; the list, its filter, the
+      project selection, cursor paging, a Viewer and the unavailable state; the
+      page, its links and a missing profile; delete with its confirmation, the
+      project of the row, the responder warning and a refusal; register, replace,
+      a label taken only above the project, duplicate, edit and a conflict; the
+      Profiles tab. `FakeCaService` holds the profiles with the server's rules.
 
-Verification: register the `server` template profile for the issuing CA
-from the console and sign with it in phase 6.
+Verification: register the `server` template profile for the issuing CA from the
+console and sign with it in phase 6. The requests ran from Node on 2026-11-09 (see
+"Where we are"); the dev org has no issuer, so the binding to a real one, signing
+and the browser pass are still to do.
 
 ## Phase 6: certificates (L)
 
@@ -530,7 +619,9 @@ only `pb.Orgs`, so it can run in parallel with phases 4 to 7.
 - [ ] Members tab: memberships and invites with scope and role; add member
       (email, role, org-wide or project), change role, remove, delete invite;
       the server's grantability errors surfaced inline.
-- [ ] API keys tab: list with status, scopes, expiry and usage; create with
+- [ ] API keys tab: list with status, scopes, expiry and usage
+      (`ListAPIKeys{ProjectID, Status, Limit, Cursor}`, paged since `3f181dc`,
+      newest first); create with
       the known scopes and wildcards, project and expiry; the secret in a
       copy-once dialog; delete.
 - [ ] Settings page: preferences in `AppUser` (page size, default project,
@@ -588,6 +679,113 @@ attention" rows.
 
 Verification: the image runs with only `TRUSTYCA_APP_API_URL` set and the
 smoke suite passes against it.
+
+## Phase 11: tiers, ceremonies and onboarding (L)
+
+Done (2026-12-17). Goal: an Owner of a new organization gets from nothing to a
+first certificate, with the keys of the root and of the L1 CA in tiers of
+their own, and no key operation without the approvals the organization asks
+for. The design is DESIGN.md sections 8.1, 8.3, 8.7, 8.9 and 8.10; the server
+side is `trustyca` `Documentation/design/authorities.md`.
+
+The phase was first planned as a wizard around `RegisterIssuer` and
+`ActivateIssuer` (moved here from `xpkitui`, its PLAN.md, M9.7, on 2026-12-15).
+The redesign of the server replaced that plan: the server has ceremonies with
+previews and approvals, a signing step for the request of another tier, a
+profile catalog, and no platform issuer. So the console got pages for these,
+and the wizard became a guide that reads the state and links to them.
+
+- [x] 11.1 The stubs of `trustyca` phases 11 to 18 (`make proto`), the new
+      methods in `CaService` with the deadline of a key operation where a key
+      or a rehearsal is involved, the display names of the new enums.
+- [x] 11.2 Ceremonies: the list `/ceremonies` and the review `/ceremonies/:id`
+      with the preview, the digest, the approvals, Approve and Reject with a
+      comment, Cancel, Execute (the label typed for a destruction), the result
+      of a signing step with its files and SHA-256, and the record to download.
+      The navigation entry.
+- [x] 11.3 `shared/pki/digest.ts`: the SHA-256 of the DER of a PEM block, the
+      text a person compares between two tiers, equal to the one of the server,
+      `trustycactl` and `xpkitui`; a digest read however it is written.
+- [x] 11.4 The Register stepper on `CreateCeremony{IssuerKey}`: no platform
+      parent, "in another tier" as the third way of signing, ML-DSA 44, 65 and
+      87, the provider from `GetKeyProviders`, a note for the approvers, the
+      links of the guide (`?type=`, `?signing=`).
+- [x] 11.5 The issuer page: the request packet of a Pending issuer with
+      `CsrSha256`; Activate through a ceremony, with the digest of the
+      certificate compared before anything is sent; Delete of a Pending issuer;
+      Destroy through a ceremony; Import with a provider URI through a
+      ceremony and with a PEM key directly; the page read again when it is
+      opened again.
+- [x] 11.6 Sign a CA request (`/issuers/:id/sign`): the signing step of a tier
+      that is an organization here, with the digest of the request compared and
+      sent as `RequestSha256`.
+- [x] 11.7 Upstream CAs: the status `External` in the list and its filter, the
+      page with two tabs, the CRL as the organization serves it, Import CRL,
+      Remove.
+- [x] 11.8 The profile catalog (`/profiles/catalog`) and the copy of a template
+      into the organization; the template of a profile on its page.
+- [x] 11.9 The Approvals tab of the organization: the policy of the
+      organization or a project, changed through a ceremony.
+- [x] 11.10 Onboarding: the form that creates an organization (the no-org page
+      and the selection page), and the setup guide `/issuers/setup` with its
+      model (`setup.model.ts`, without Angular, with its own tests).
+- [x] Tests: the models (the ceremony requests, the digests, the steps of the
+      guide for each state, the policy, the catalog) and the pages against the
+      fakes, which keep the rules of the server the pages rely on (the
+      approvals a policy asks for, one decision a person, the digest of a
+      request, a template without an issuer label); every gate of `can()`.
+
+After an independent review of the phase (2026-12-17) the pages changed where
+they disagreed with the server or lost an action:
+
+- The copy of a catalog template asks before it replaces a profile with the
+  same label in the scope, as the editor does (`replace-profile.ts`).
+- A change of the approval policy is executed by an Owner: Execute needs
+  `SetPolicy` too, and the page says who executes.
+- The setup guide reads the organization whatever project is selected, finds
+  the ceremonies that wait by status, tells an organization whose issuers are
+  all retired so, and its CLI hint names the project and the issuer when the
+  profile needs them.
+- Sign CA request offers the active CA profiles of the scope of the issuer
+  only; the signed files are named after the CA that was signed.
+- The confirmation of an activation says that the CRLs of the upstream CAs
+  are brought as files.
+- Archive, Destroy, Delete and Remove on the issuer page run one at a time,
+  and the digest of a pasted request or certificate is computed inside the
+  request, so a double submit does nothing.
+- A ceremony that expired under an open page offers nothing; a dialog closed
+  without a decision reads the ceremony again.
+- Labels, notes and comments are bounded in bytes of UTF-8, as on the server.
+- A key URI with a PIN is not sent, and `KeyURI` is redacted in the request
+  log.
+- An organization that was created and could not be opened is opened by the
+  second submit, not created again.
+- The fakes follow the server: the requester does not reject, a policy change
+  is refused to a caller that is no Owner and stays Approved, a CRL is of the
+  upstream CA whose key signed it, and a Viewer has no `GetKeyProviders`.
+
+Not built, on purpose:
+
+- A person whose roles are granted in a project only is offered no move on a
+  ceremony: the caller scope the console has is the one of the organization
+  (DESIGN.md section 8.10). The CLI serves them.
+- The first certificate in the console: the certificate pages are phase 6. The
+  guide shows the command of the CLI until then.
+- Sorting a dropped bundle into certificate, intermediates and root, and
+  reading what is in a certificate: the console has no X.509 decoder (DESIGN.md
+  section 8.9, S1). The preview of the ceremony is the reading of the server.
+- Registering the root above an activated issuer as a trust anchor
+  automatically: anchors stay explicit, on the Trust anchors page.
+
+Verification: the checks of the list below pass (424 tests). The same flow is
+exercised against a real server by `trustyca` itself, not through the browser:
+`make dev-ca` (three tiers in two organizations, with files between them) and
+`make docker-citest` (`test_tiers.sh`: two instances, the root on the offline
+one, ceremonies with two approvals, an upstream CRL). Still to do by hand in a
+browser against the dev `trustycasvc`: create an organization on a server with
+an empty `orgs.default_org_name`, follow the guide with two members and a
+policy of two approvals, sign the request with a second organization, and
+verify a certificate to its root with `openssl verify`.
 
 ## Verification checklist per phase
 
@@ -682,9 +880,29 @@ smoke suite passes against it.
   name the scope the form chose. The actions follow the server's
   transitions (Active to Archived to Destroyed): Archive is offered to an
   Active issuer, Destroy to an Archived one, Activate to a Pending one.
-- A tenant has no way to list the platform issuers (BE-10), so the stepper's
-  "platform issuer" option takes an issuer ID; the design's "by label" waits
-  for the server.
+- The Register stepper offers ML-DSA 44, 65 and 87 since phase 11 (`KeySpec`
+  takes `Algo: ML-DSA` since `5a0e107`).
+- `yaml` is the one dependency phase 5 adds: `etc/dev/profiles` is YAML with
+  comments, and a subset parser of our own would misread the next file. It loads
+  through a dynamic `import()` with the first YAML file, so no page pays for it.
+- A pattern of a profile is a Go regular expression, which JavaScript cannot judge
+  (`(?i)` at the start is valid RE2 and a `SyntaxError` in `RegExp`), so the editor
+  does not validate the patterns: the server's refusal names the one that failed.
+- An editor keeps `Usages` and `AllowedKeyAlgorithms` it does not know in an extra
+  option group: a `mat-select` drops a value without an option on the next change,
+  and a usage added to xpki must not vanish from a profile that is merely edited.
+- The console asks for every key operation as a ceremony, also under a policy
+  of one approval, where the server would take the direct call (phase 11). One
+  path means one set of pages, one record of who did what, and no page that
+  starts failing the day an Owner raises the number of approvals. The cost is
+  one more click, Execute, for an organization of one person. The exception is
+  the import of a key in PEM, which a ceremony never carries.
+- A digest is computed in the browser (`crypto.subtle`) only to show it and to
+  stop a text that is not the one the other tier showed. It is no security
+  boundary: the server compares `RequestSha256` and verifies an activation.
+- The state of an issuer page is provided at its route, so it outlives a
+  navigation away and back. `IssuerPage.select` reads the issuer again when the
+  same ID is selected, since a ceremony executed on another page changes it.
 - Group-level validators do not show in a Material field: `mat-error`
   renders only while the field's own control is invalid. The conditional
   requirements of the signing step and of the import key are set on the

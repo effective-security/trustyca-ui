@@ -17,6 +17,11 @@ export const CA_ROUTES: Routes = [
         loadComponent: () => import('../issuers/issuers').then((m) => m.Issuers),
       },
       {
+        path: 'issuers/setup',
+        title: 'Setup guide · Trusty CA',
+        loadComponent: () => import('../issuers/setup-guide').then((m) => m.SetupGuide),
+      },
+      {
         path: 'issuers/register',
         title: 'Register issuer · Trusty CA',
         loadComponent: () => import('../issuers/register-issuer').then((m) => m.RegisterIssuer),
@@ -50,7 +55,23 @@ export const CA_ROUTES: Routes = [
             loadComponent: () =>
               import('../issuers/issuer-configuration').then((m) => m.IssuerConfiguration),
           },
+          {
+            path: 'sign',
+            title: 'Sign CA request · Trusty CA',
+            loadComponent: () => import('../issuers/sign-request').then((m) => m.SignRequest),
+          },
         ],
+      },
+      {
+        path: 'ceremonies',
+        title: 'Ceremonies · Trusty CA',
+        loadComponent: () => import('../ceremonies/ceremonies').then((m) => m.Ceremonies),
+      },
+      {
+        path: 'ceremonies/:id',
+        title: 'Ceremony · Trusty CA',
+        loadComponent: () =>
+          import('../ceremonies/ceremony-details').then((m) => m.CeremonyDetails),
       },
       {
         path: 'certificates',
@@ -61,6 +82,26 @@ export const CA_ROUTES: Routes = [
         path: 'profiles',
         title: 'Profiles · Trusty CA',
         loadComponent: () => import('../profiles/profiles').then((m) => m.Profiles),
+      },
+      {
+        path: 'profiles/catalog',
+        title: 'Profile catalog · Trusty CA',
+        loadComponent: () => import('../profiles/profile-catalog').then((m) => m.ProfileCatalog),
+      },
+      {
+        path: 'profiles/register',
+        title: 'Register profile · Trusty CA',
+        loadComponent: () => import('../profiles/profile-editor').then((m) => m.ProfileEditor),
+      },
+      {
+        path: 'profiles/:id',
+        title: 'Profile · Trusty CA',
+        loadComponent: () => import('../profiles/profile-details').then((m) => m.ProfileDetails),
+      },
+      {
+        path: 'profiles/:id/edit',
+        title: 'Edit profile · Trusty CA',
+        loadComponent: () => import('../profiles/profile-editor').then((m) => m.ProfileEditor),
       },
       {
         path: 'roots',

@@ -9,7 +9,9 @@ import { TenantStore } from '../../core/tenant/tenant.store';
 /**
  * The issuer of the details page and its tabs, provided on the route of
  * the page: one GetIssuer per ID and org, replaced by the answer of a
- * change, reloaded on demand
+ * change, reloaded on demand. It says which actions the status and the
+ * caller scope allow; the key operations are ceremonies, so they need the
+ * method of the ceremony and the one of the operation.
  */
 @Injectable()
 export class IssuerPage {
@@ -39,11 +41,14 @@ export class IssuerPage {
     return err !== undefined && toUiError(err).kind === 'not-found';
   });
 
+  /** True for an upstream CA: the certificate alone, its key is in another tier */
+  readonly isExternal = computed(() => this.current()?.Status === IssuerStatus_Enum.External);
+
   /** The actions the status allows (the server's transitions: Active, Archived, Destroyed) */
   readonly canActivate = computed(
     () =>
       this.current()?.Status === IssuerStatus_Enum.Pending &&
-      this.auth.can('/pb.CA/ActivateIssuer'),
+      this.ceremony('/pb.CA/ActivateIssuer'),
   );
   readonly canArchive = computed(
     () =>
@@ -51,13 +56,36 @@ export class IssuerPage {
   );
   readonly canDestroy = computed(
     () =>
-      this.current()?.Status === IssuerStatus_Enum.Archived && this.auth.can('/pb.CA/UpdateIssuer'),
+      this.current()?.Status === IssuerStatus_Enum.Archived && this.ceremony('/pb.CA/UpdateIssuer'),
   );
+  /** The signing step of a tier: an Active issuer signs the request of a CA below it */
+  readonly canSign = computed(
+    () =>
+      this.current()?.Status === IssuerStatus_Enum.Active &&
+      this.ceremony('/pb.CA/SignIssuerCertificate'),
+  );
+  /** A Pending issuer is given up, an upstream CA nothing is under is removed */
+  readonly canDelete = computed(() => {
+    const status = this.current()?.Status;
+    return (
+      (status === IssuerStatus_Enum.Pending || status === IssuerStatus_Enum.External) &&
+      this.auth.can('/pb.CA/DeleteIssuer')
+    );
+  });
+  readonly canImportCrl = computed(() => this.isExternal() && this.auth.can('/pb.CA/ImportCrl'));
   readonly canConfigure = computed(() => this.auth.can('/pb.CA/UpdateIssuer'));
 
-  /** Shows the issuer of the route */
+  /**
+   * Shows the issuer of the route. The page state lives as long as the
+   * route configuration, so an issuer that is opened again is read again:
+   * a ceremony executed on another page may have changed it meanwhile.
+   */
   select(id: string): void {
-    this.id.set(id);
+    if (id && id === this.id()) {
+      this.issuer.reload();
+    } else {
+      this.id.set(id);
+    }
   }
 
   reload(): void {
@@ -76,6 +104,11 @@ export class IssuerPage {
    */
   scopeOf(issuer: Issuer): string {
     return issuer.ProjectID;
+  }
+
+  /** True when the caller may ask for a ceremony of the operation */
+  private ceremony(method: string): boolean {
+    return this.auth.can('/pb.CA/CreateCeremony') && this.auth.can(method);
   }
 
   private remember(issuer: Issuer): void {

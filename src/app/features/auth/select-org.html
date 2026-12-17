@@ -42,9 +42,19 @@
     </ul>
   }
 
+  @if (creating()) {
+    <div class="divider" role="separator">a new organization</div>
+    <app-create-org-form />
+  }
+
   <div class="actions">
     @if (loadError()) {
       <button mat-stroked-button type="button" (click)="orgs.reload()">Retry</button>
+    }
+    @if (!creating()) {
+      <button mat-stroked-button type="button" class="new-org-button" (click)="creating.set(true)">
+        New organization
+      </button>
     }
     <button mat-button type="button" (click)="session.signOut()">Sign out</button>
   </div>

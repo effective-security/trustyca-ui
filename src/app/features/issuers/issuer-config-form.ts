@@ -91,9 +91,10 @@ import { ISSUER_ID_PLACEHOLDER, IssuerConfigForm } from './issuer-config.model';
         autocomplete="off"
         spellcheck="false"
       />
-      <mat-hint
-        >The profile of a delegated OCSP responder; empty signs OCSP with the issuer key.</mat-hint
-      >
+      <mat-hint>The profile of the responder that signs OCSP; the issuer key does not.</mat-hint>
+      @if (form().controls.DelegatedOcspProfile.hasError('ocspResponder')) {
+        <mat-error>Required with an OCSP URL.</mat-error>
+      }
     </mat-form-field>
     <mat-form-field appearance="outline" class="wide">
       <mat-label>Allowed profiles</mat-label>

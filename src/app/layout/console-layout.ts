@@ -47,6 +47,12 @@ export const NAVIGATION: readonly NavGroup[] = [
     items: [
       { label: 'Dashboard', path: '/dashboard', icon: 'dashboard' },
       { label: 'Issuers', path: '/issuers', icon: 'layers' },
+      {
+        label: 'Ceremonies',
+        path: '/ceremonies',
+        icon: 'shield',
+        requires: '/pb.CA/ListCeremonies',
+      },
       { label: 'Certificates', path: '/certificates', icon: 'certificate' },
       { label: 'Profiles', path: '/profiles', icon: 'document' },
       { label: 'Trust anchors', path: '/roots', icon: 'anchor' },
@@ -198,6 +204,9 @@ export class ConsoleLayout {
 
   /** An entry is hidden only when the scope has loaded and denies its method */
   private visible(item: NavItem): boolean {
-    return !item.requires || !this.session.callerScope() || this.session.can(item.requires);
+    if (!item.requires || !this.session.callerScope()) return true;
+    return item.requires === '/pb.CA/ListCeremonies'
+      ? this.session.canListCeremonies()
+      : this.session.can(item.requires);
   }
 }

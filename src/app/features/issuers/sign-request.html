@@ -1,0 +1,132 @@
+@if (page.current(); as i) {
+  <form class="panel" [formGroup]="form" (ngSubmit)="sign()" aria-labelledby="sign-title">
+    <header class="panel-header">
+      <div>
+        <h2 id="sign-title">Sign a CA request</h2>
+        <p>
+          The signing step of a tier: {{ i.Label }} signs the certificate of a CA below it, for a
+          request that tier made with its own key. No key is made here.
+        </p>
+      </div>
+    </header>
+    @if (i.Status !== ACTIVE) {
+      <p class="panel-note not-active" role="alert">
+        Only an Active issuer signs. This one does not.
+      </p>
+    } @else {
+      <div class="panel-body ca-form">
+        <app-pem-input
+          class="request-input"
+          label="Signing request"
+          [control]="form.controls.request"
+          [required]="true"
+          [expected]="block"
+          hint="The request of the tier below: the file of its request step."
+        />
+        @if (digest()) {
+          <p class="request-digest">
+            <span>SHA-256 of this request</span><code>{{ group(digest()) }}</code>
+          </p>
+        }
+        <mat-form-field appearance="outline">
+          <mat-label>SHA-256 the requesting tier showed</mat-label>
+          <input
+            matInput
+            class="expected-digest"
+            formControlName="sha256"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <mat-hint
+            >The digest read to you at the request step. A different request is not sent, and the
+            server compares it again.</mat-hint
+          >
+          @if (form.controls.sha256.hasError('sha256')) {
+            <mat-error>A SHA-256 has 64 hex characters.</mat-error>
+          }
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>CA profile</mat-label>
+          <mat-select formControlName="profile" class="profile-select">
+            @for (p of profileOptions(); track p.Label) {
+              <mat-option [value]="p.Label"
+                >{{ p.Label
+                }}<small class="option-sub">{{ p.Description || 'CA profile' }}</small></mat-option
+              >
+            } @empty {
+              <mat-option value="" disabled>{{
+                profiles.error()
+                  ? 'Profiles unavailable'
+                  : !profiles.hasValue()
+                    ? 'Loading the profiles…'
+                    : 'No CA profile is bound to this issuer: adopt one from the catalog'
+              }}</mat-option>
+            }
+          </mat-select>
+          <mat-hint
+            >It sets the key usages, the path length and the validity of the certificate.</mat-hint
+          >
+          @if (form.controls.profile.hasError('required')) {
+            <mat-error>Choose the CA profile.</mat-error>
+          }
+        </mat-form-field>
+        @if (profiles.error()) {
+          <app-request-error
+            [error]="profiles.error()"
+            context="Could not load signing profiles"
+            [allowRetry]="true"
+            (retry)="profiles.reload()"
+          />
+        }
+        <div class="form-row">
+          <mat-form-field appearance="outline">
+            <mat-label>Valid until</mat-label>
+            <input matInput type="date" class="not-after" formControlName="notAfter" />
+            <mat-hint>Optional: a shorter validity than the profile gives.</mat-hint>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Certificate label</mat-label>
+            <input
+              matInput
+              class="certificate-label"
+              formControlName="label"
+              [maxlength]="maxLabel"
+              autocomplete="off"
+            />
+            <mat-hint>Optional: a name for the record of the certificate.</mat-hint>
+            @if (form.controls.label.hasError('maxBytes')) {
+              <mat-error>At most {{ maxLabel }} bytes: fewer characters outside ASCII.</mat-error>
+            }
+          </mat-form-field>
+        </div>
+        <mat-form-field appearance="outline">
+          <mat-label>Note for the approvers</mat-label>
+          <textarea
+            matInput
+            class="ceremony-note-input"
+            rows="2"
+            formControlName="note"
+            [maxlength]="maxNote"
+          ></textarea>
+          <mat-hint>Optional: kept with the ceremony and shown to who approves it.</mat-hint>
+          @if (form.controls.note.hasError('maxBytes')) {
+            <mat-error>At most {{ maxNote }} bytes: fewer characters outside ASCII.</mat-error>
+          }
+        </mat-form-field>
+        @if (mismatch()) {
+          <p class="digest-mismatch" role="alert">{{ mismatch() }}</p>
+        }
+        <app-request-error [error]="op.error()" context="Could not ask for the signature" />
+        @if (op.busy()) {
+          <mat-progress-bar mode="indeterminate" aria-label="Checking the request" />
+        }
+        <div class="form-actions">
+          <a mat-button routerLink="../overview" [class.disabled]="op.busy()">Cancel</a>
+          <button mat-flat-button type="submit" class="sign-button" [disabled]="op.busy()">
+            {{ op.busy() ? 'Checking…' : 'Request ceremony' }}
+          </button>
+        </div>
+      </div>
+    }
+  </form>
+}

@@ -1,0 +1,82 @@
+<a class="back-link" routerLink="/profiles"><app-icon name="arrowLeft" />All profiles</a>
+<app-page-heading
+  eyebrow="Profiles"
+  title="Profile catalog"
+  description="The templates of this deployment. A template signs nothing until it is copied into the organization."
+/>
+
+<section class="panel" aria-labelledby="catalog-title">
+  <header class="panel-header">
+    <div>
+      <h2 id="catalog-title">Templates</h2>
+      <p>
+        One template per kind of certificate: the CA profiles an issuer signs the tier below with,
+        and the end-entity profiles. The copy is yours to change.
+      </p>
+    </div>
+  </header>
+  @if (unavailable()) {
+    <app-ca-unavailable [error]="catalog.error()" (retry)="catalog.reload()" />
+  } @else if (catalog.error()) {
+    <div class="panel-body">
+      <app-request-error
+        [error]="catalog.error()"
+        context="Could not read the catalog"
+        (retry)="catalog.reload()"
+      />
+    </div>
+  } @else if (catalog.isLoading()) {
+    <p class="panel-note" role="status">Loading the catalog…</p>
+  } @else if (templates().length === 0) {
+    <app-empty-state
+      icon="layers"
+      title="This deployment has no profile catalog"
+      description="The operator sets it with ca.profile_catalog. Register a profile from a definition instead."
+    >
+      @if (canAdopt()) {
+        <a mat-stroked-button routerLink="/profiles/register">Register profile</a>
+      }
+    </app-empty-state>
+  } @else {
+    <ul class="template-list">
+      @for (t of templates(); track t.Label) {
+        <li class="template-row">
+          <div>
+            <h3 class="template-name">{{ t.Label }}</h3>
+            @if (t.Description) {
+              <p class="template-description">{{ t.Description }}</p>
+            }
+            <ul class="template-facts">
+              <li>{{ kind(t) }}</li>
+              @if (t.Expiry) {
+                <li>Valid {{ t.Expiry }}</li>
+              }
+              @if (t.Usages.length > 0) {
+                <li>{{ t.Usages.join(', ') }}</li>
+              }
+              @if (t.IssuerLabel) {
+                <li>{{ issuerText(t.IssuerLabel) }}</li>
+              }
+            </ul>
+            @if (copies(t); as rows) {
+              @if (rows.length > 0) {
+                <p class="template-adopted">
+                  Copied as
+                  @for (p of rows; track p.ID; let last = $last) {
+                    <a [routerLink]="['/profiles', p.ID]">{{ p.Label }}</a>
+                    ({{ p.ProjectID | scopeName }}){{ last ? '' : ', ' }}
+                  }
+                </p>
+              }
+            }
+          </div>
+          @if (canAdopt()) {
+            <button mat-stroked-button type="button" class="adopt-button" (click)="adopt(t)">
+              <app-icon name="copy" />Copy to the organization
+            </button>
+          }
+        </li>
+      }
+    </ul>
+  }
+</section>

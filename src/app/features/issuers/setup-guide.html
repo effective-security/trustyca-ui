@@ -1,0 +1,88 @@
+<a class="back-link" routerLink="/issuers"><app-icon name="arrowLeft" />All issuers</a>
+<app-page-heading
+  eyebrow="Issuers"
+  title="Setup guide"
+  description="From a new organization to its first certificate. Each step shows where it stands, whoever did it and with which tool."
+/>
+
+<section class="panel" aria-labelledby="setup-title">
+  <header class="panel-header">
+    <div>
+      <h2 id="setup-title">Steps</h2>
+      <p>
+        The key operations are ceremonies: asked for, approved by as many people as the policy says,
+        then executed. The root and the tiers above an issuing CA are usually kept elsewhere: a
+        request and a certificate travel between the tiers as files.
+      </p>
+    </div>
+    <button mat-stroked-button type="button" class="refresh-button" (click)="state.reload()">
+      <app-icon name="refresh" />Refresh
+    </button>
+  </header>
+  @if (unavailable()) {
+    <app-ca-unavailable [error]="state.error()" (retry)="state.reload()" />
+  } @else if (state.error()) {
+    <div class="panel-body">
+      <app-request-error
+        [error]="state.error()"
+        context="Could not read the organization"
+        (retry)="state.reload()"
+      />
+    </div>
+  } @else if (steps().length === 0) {
+    <p class="panel-note" role="status">Reading the organization…</p>
+  } @else {
+    @if (complete()) {
+      <p class="setup-done" role="status">
+        The organization is set up: it has an authority, profiles and its first certificate.
+      </p>
+    }
+    <ol class="setup-steps">
+      @for (step of steps(); track step.key) {
+        <li class="setup-step state-{{ step.state }} step-{{ step.key }}">
+          <span class="step-number" aria-hidden="true"></span>
+          <div class="step-heading">
+            <h3>{{ step.title }}</h3>
+            <app-status-chip [label]="stateLabels[step.state]" [tone]="stateTones[step.state]" />
+            @if (step.optional) {
+              <span class="step-optional">A choice: it may stay as it is</span>
+            }
+          </div>
+          <div class="step-body">
+            <p class="step-summary">{{ step.summary }}</p>
+            @if (step.notes.length > 0) {
+              <ul class="step-notes">
+                @for (note of step.notes; track $index) {
+                  <li>{{ note }}</li>
+                }
+              </ul>
+            }
+            @if (step.command) {
+              <code class="step-command">{{ step.command }}</code>
+            }
+            @if (actions(step); as links) {
+              @if (links.length > 0) {
+                <div class="step-actions">
+                  @for (a of links; track a.label; let first = $first) {
+                    @if (first && (step.state === 'current' || step.state === 'waiting')) {
+                      <a mat-flat-button [routerLink]="a.commands" [queryParams]="a.queryParams">{{
+                        a.label
+                      }}</a>
+                    } @else {
+                      <a
+                        mat-stroked-button
+                        [routerLink]="a.commands"
+                        [queryParams]="a.queryParams"
+                        >{{ a.label }}</a
+                      >
+                    }
+                  }
+                </div>
+              }
+            }
+          </div>
+        </li>
+      }
+    </ol>
+  }
+</section>

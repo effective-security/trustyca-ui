@@ -2,10 +2,14 @@
 import { IDP_Enum } from 'src/services/trustyca/protogen/auth';
 import { Role_Enum, RoleSource_Enum } from 'src/services/trustyca/protogen/orgs';
 import {
+  ApprovalDecision_Enum,
   AuthorityType_Enum,
+  CeremonyStatus_Enum,
+  CeremonyType_Enum,
   CertificateStatus_Enum,
   EncodingFormat_Enum,
   IssuerStatus_Enum,
+  KeyProviderKind_Enum,
   ReasonCode_Enum,
   Trust_Enum,
 } from 'src/services/trustyca/protogen/pkix';
@@ -202,6 +206,61 @@ export function parseRoleSource(val: string | RoleSource_Enum): RoleSource_Enum 
 }
 
 //
+// ApprovalDecision_Enum
+//
+
+export const ApprovalDecisionName: ITypeNameInterface = {
+  0: 'Unknown',
+  1: 'Approved',
+  2: 'Rejected',
+};
+
+export const ApprovalDecisionDisplayName: ITypeNameInterface = {
+  0: 'Unknown',
+  1: 'Approved',
+  2: 'Rejected',
+};
+
+export const ApprovalDecisionNameEnum: INameEnumInterface = {
+  Unknown: 0,
+  Approved: 1,
+  Rejected: 2,
+};
+
+export const ApprovalDecisionDisplayNameEnum: INameEnumInterface = {
+  Unknown: 0,
+  Approved: 1,
+  Rejected: 2,
+};
+
+export const ApprovalDecisionGroupEnum: INameEnumInterface = {};
+
+export function getApprovalDecisionName(opt: ApprovalDecision_Enum | string): string {
+  return ApprovalDecisionName[opt] || 'Unknown';
+}
+
+export function getApprovalDecisionDisplayName(opt: ApprovalDecision_Enum | string): string {
+  return ApprovalDecisionDisplayName[opt] || 'Unknown';
+}
+
+export function parseApprovalDecision(val: string | ApprovalDecision_Enum): ApprovalDecision_Enum {
+  if (typeof val === 'number') {
+    return val;
+  }
+  // Try to parse as number first (for string representations like "0", "2", etc.)
+  const numVal = parseInt(val, 10);
+  if (!isNaN(numVal) && ApprovalDecisionName[numVal] !== undefined) {
+    return numVal;
+  }
+  return (
+    ApprovalDecisionNameEnum[val] ||
+    ApprovalDecisionDisplayNameEnum[val] ||
+    ApprovalDecisionGroupEnum[val] ||
+    0
+  );
+}
+
+//
 // AuthorityType_Enum
 //
 
@@ -265,6 +324,149 @@ export function parseAuthorityType(val: string | AuthorityType_Enum): AuthorityT
     AuthorityTypeDisplayNameEnum[val] ||
     AuthorityTypeGroupEnum[val] ||
     0
+  );
+}
+
+//
+// CeremonyStatus_Enum
+//
+
+export const CeremonyStatusName: ITypeNameInterface = {
+  0: 'Unknown',
+  1: 'Pending',
+  2: 'Approved',
+  3: 'Rejected',
+  4: 'Canceled',
+  5: 'Expired',
+  6: 'Executed',
+  7: 'Failed',
+};
+
+export const CeremonyStatusDisplayName: ITypeNameInterface = {
+  0: 'Unknown',
+  1: 'Pending',
+  2: 'Approved',
+  3: 'Rejected',
+  4: 'Canceled',
+  5: 'Expired',
+  6: 'Executed',
+  7: 'Failed',
+};
+
+export const CeremonyStatusNameEnum: INameEnumInterface = {
+  Unknown: 0,
+  Pending: 1,
+  Approved: 2,
+  Rejected: 3,
+  Canceled: 4,
+  Expired: 5,
+  Executed: 6,
+  Failed: 7,
+};
+
+export const CeremonyStatusDisplayNameEnum: INameEnumInterface = {
+  Unknown: 0,
+  Pending: 1,
+  Approved: 2,
+  Rejected: 3,
+  Canceled: 4,
+  Expired: 5,
+  Executed: 6,
+  Failed: 7,
+};
+
+export const CeremonyStatusGroupEnum: INameEnumInterface = {};
+
+export function getCeremonyStatusName(opt: CeremonyStatus_Enum | string): string {
+  return CeremonyStatusName[opt] || 'Unknown';
+}
+
+export function getCeremonyStatusDisplayName(opt: CeremonyStatus_Enum | string): string {
+  return CeremonyStatusDisplayName[opt] || 'Unknown';
+}
+
+export function parseCeremonyStatus(val: string | CeremonyStatus_Enum): CeremonyStatus_Enum {
+  if (typeof val === 'number') {
+    return val;
+  }
+  // Try to parse as number first (for string representations like "0", "2", etc.)
+  const numVal = parseInt(val, 10);
+  if (!isNaN(numVal) && CeremonyStatusName[numVal] !== undefined) {
+    return numVal;
+  }
+  return (
+    CeremonyStatusNameEnum[val] ||
+    CeremonyStatusDisplayNameEnum[val] ||
+    CeremonyStatusGroupEnum[val] ||
+    0
+  );
+}
+
+//
+// CeremonyType_Enum
+//
+
+export const CeremonyTypeName: ITypeNameInterface = {
+  0: 'Unknown',
+  1: 'IssuerKey',
+  2: 'IssuerCertificate',
+  3: 'IssuerActivation',
+  4: 'IssuerImport',
+  5: 'IssuerDestruction',
+  6: 'PolicyChange',
+};
+
+export const CeremonyTypeDisplayName: ITypeNameInterface = {
+  0: 'Unknown',
+  1: 'Issuer Key',
+  2: 'Issuer Certificate',
+  3: 'Issuer Activation',
+  4: 'Issuer Import',
+  5: 'Issuer Destruction',
+  6: 'Policy Change',
+};
+
+export const CeremonyTypeNameEnum: INameEnumInterface = {
+  Unknown: 0,
+  IssuerKey: 1,
+  IssuerCertificate: 2,
+  IssuerActivation: 3,
+  IssuerImport: 4,
+  IssuerDestruction: 5,
+  PolicyChange: 6,
+};
+
+export const CeremonyTypeDisplayNameEnum: INameEnumInterface = {
+  Unknown: 0,
+  'Issuer Key': 1,
+  'Issuer Certificate': 2,
+  'Issuer Activation': 3,
+  'Issuer Import': 4,
+  'Issuer Destruction': 5,
+  'Policy Change': 6,
+};
+
+export const CeremonyTypeGroupEnum: INameEnumInterface = {};
+
+export function getCeremonyTypeName(opt: CeremonyType_Enum | string): string {
+  return CeremonyTypeName[opt] || 'Unknown';
+}
+
+export function getCeremonyTypeDisplayName(opt: CeremonyType_Enum | string): string {
+  return CeremonyTypeDisplayName[opt] || 'Unknown';
+}
+
+export function parseCeremonyType(val: string | CeremonyType_Enum): CeremonyType_Enum {
+  if (typeof val === 'number') {
+    return val;
+  }
+  // Try to parse as number first (for string representations like "0", "2", etc.)
+  const numVal = parseInt(val, 10);
+  if (!isNaN(numVal) && CeremonyTypeName[numVal] !== undefined) {
+    return numVal;
+  }
+  return (
+    CeremonyTypeNameEnum[val] || CeremonyTypeDisplayNameEnum[val] || CeremonyTypeGroupEnum[val] || 0
   );
 }
 
@@ -394,6 +596,7 @@ export const IssuerStatusName: ITypeNameInterface = {
   2: 'Active',
   3: 'Archived',
   4: 'Destroyed',
+  5: 'External',
 };
 
 export const IssuerStatusDisplayName: ITypeNameInterface = {
@@ -402,6 +605,7 @@ export const IssuerStatusDisplayName: ITypeNameInterface = {
   2: 'Active',
   3: 'Archived',
   4: 'Destroyed',
+  5: 'External',
 };
 
 export const IssuerStatusNameEnum: INameEnumInterface = {
@@ -410,6 +614,7 @@ export const IssuerStatusNameEnum: INameEnumInterface = {
   Active: 2,
   Archived: 3,
   Destroyed: 4,
+  External: 5,
 };
 
 export const IssuerStatusDisplayNameEnum: INameEnumInterface = {
@@ -418,6 +623,7 @@ export const IssuerStatusDisplayNameEnum: INameEnumInterface = {
   Active: 2,
   Archived: 3,
   Destroyed: 4,
+  External: 5,
 };
 
 export const IssuerStatusGroupEnum: INameEnumInterface = {};
@@ -441,6 +647,65 @@ export function parseIssuerStatus(val: string | IssuerStatus_Enum): IssuerStatus
   }
   return (
     IssuerStatusNameEnum[val] || IssuerStatusDisplayNameEnum[val] || IssuerStatusGroupEnum[val] || 0
+  );
+}
+
+//
+// KeyProviderKind_Enum
+//
+
+export const KeyProviderKindName: ITypeNameInterface = {
+  0: 'Unknown',
+  1: 'KMS',
+  2: 'PKCS11',
+  3: 'Software',
+};
+
+export const KeyProviderKindDisplayName: ITypeNameInterface = {
+  0: 'Unknown',
+  1: 'KMS',
+  2: 'PKCS#11',
+  3: 'Software',
+};
+
+export const KeyProviderKindNameEnum: INameEnumInterface = {
+  Unknown: 0,
+  KMS: 1,
+  PKCS11: 2,
+  Software: 3,
+};
+
+export const KeyProviderKindDisplayNameEnum: INameEnumInterface = {
+  Unknown: 0,
+  KMS: 1,
+  'PKCS#11': 2,
+  Software: 3,
+};
+
+export const KeyProviderKindGroupEnum: INameEnumInterface = {};
+
+export function getKeyProviderKindName(opt: KeyProviderKind_Enum | string): string {
+  return KeyProviderKindName[opt] || 'Unknown';
+}
+
+export function getKeyProviderKindDisplayName(opt: KeyProviderKind_Enum | string): string {
+  return KeyProviderKindDisplayName[opt] || 'Unknown';
+}
+
+export function parseKeyProviderKind(val: string | KeyProviderKind_Enum): KeyProviderKind_Enum {
+  if (typeof val === 'number') {
+    return val;
+  }
+  // Try to parse as number first (for string representations like "0", "2", etc.)
+  const numVal = parseInt(val, 10);
+  if (!isNaN(numVal) && KeyProviderKindName[numVal] !== undefined) {
+    return numVal;
+  }
+  return (
+    KeyProviderKindNameEnum[val] ||
+    KeyProviderKindDisplayNameEnum[val] ||
+    KeyProviderKindGroupEnum[val] ||
+    0
   );
 }
 
@@ -614,6 +879,14 @@ export const EventTypeName: ITypeNameInterface = {
   106: 'CertificateRevoked',
   107: 'CrlPublished',
   108: 'RootRegistered',
+  109: 'IssuerDeleted',
+  110: 'CeremonyCreated',
+  111: 'CeremonyApproved',
+  112: 'CeremonyRejected',
+  113: 'CeremonyExecuted',
+  114: 'CeremonyCanceled',
+  115: 'PolicyChanged',
+  116: 'CrlImported',
 };
 
 export const EventTypeDisplayName: ITypeNameInterface = {
@@ -654,6 +927,14 @@ export const EventTypeDisplayName: ITypeNameInterface = {
   106: 'Certificate Revoked',
   107: 'Crl Published',
   108: 'Root Registered',
+  109: 'Issuer Deleted',
+  110: 'Ceremony Created',
+  111: 'Ceremony Approved',
+  112: 'Ceremony Rejected',
+  113: 'Ceremony Executed',
+  114: 'Ceremony Canceled',
+  115: 'Policy Changed',
+  116: 'Crl Imported',
 };
 
 export const EventTypeNameEnum: INameEnumInterface = {
@@ -694,6 +975,14 @@ export const EventTypeNameEnum: INameEnumInterface = {
   CertificateRevoked: 106,
   CrlPublished: 107,
   RootRegistered: 108,
+  IssuerDeleted: 109,
+  CeremonyCreated: 110,
+  CeremonyApproved: 111,
+  CeremonyRejected: 112,
+  CeremonyExecuted: 113,
+  CeremonyCanceled: 114,
+  PolicyChanged: 115,
+  CrlImported: 116,
 };
 
 export const EventTypeDisplayNameEnum: INameEnumInterface = {
@@ -734,6 +1023,14 @@ export const EventTypeDisplayNameEnum: INameEnumInterface = {
   'Certificate Revoked': 106,
   'Crl Published': 107,
   'Root Registered': 108,
+  'Issuer Deleted': 109,
+  'Ceremony Created': 110,
+  'Ceremony Approved': 111,
+  'Ceremony Rejected': 112,
+  'Ceremony Executed': 113,
+  'Ceremony Canceled': 114,
+  'Policy Changed': 115,
+  'Crl Imported': 116,
 };
 
 export const EventTypeGroupEnum: INameEnumInterface = {};

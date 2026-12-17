@@ -1,3 +1,4 @@
+import type { PartialMessage } from '@protobuf-ts/runtime';
 import { ChangeDetectionStrategy, Component, effect, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -8,6 +9,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
+import { ImportIssuerRequest } from 'src/services/trustyca/protogen/ca';
 import { AuthorityType_Enum } from 'src/services/trustyca/protogen/pkix';
 import { CA_SERVICE } from '../../core/api/tokens';
 import { TenantStore } from '../../core/tenant/tenant.store';
@@ -15,10 +17,11 @@ import { Operation } from '../../shared/ca-state/operation';
 import { RequestError } from '../../shared/ca-state/request-error';
 import { PemInput } from '../../shared/forms/pem-input';
 import { textControl } from '../../shared/forms/controls';
-import { pem } from '../../shared/forms/validators';
+import { keyUriWithoutPin, maxBytes, pem } from '../../shared/forms/validators';
 import { Icon } from '../../shared/icon/icon';
 import { NotifyService } from '../../shared/notify/notify';
 import { PageHeading } from '../../shared/page-heading/page-heading';
+import { ceremonyLink } from '../ceremonies/ceremony.model';
 import { IssuerConfigFormFields } from './issuer-config-form';
 import { issuerConfigForm, valuesToConfig } from './issuer-config.model';
 import { ISSUER_TYPES } from './register-issuer.model';
@@ -31,8 +34,11 @@ const PRIVATE_KEY = pem({ typeSuffix: 'PRIVATE KEY' });
 /**
  * ImportIssuer (DESIGN.md section 8.1): an existing CA with its certificate,
  * its chain and its key, as a reference into a crypto provider or as PEM
- * that the server stores wrapped. The key PEM is sent once and never kept
- * by the console.
+ * that the server stores wrapped. A key by its URI is imported in a
+ * ceremony, which the page asks for and opens. A key in PEM is never put
+ * in a ceremony: it is for development, is imported at once while the
+ * policy asks for one approval, is sent once and is never kept by the
+ * console.
  */
 @Component({
   selector: 'app-import-issuer',
@@ -64,11 +70,7 @@ export class ImportIssuer {
   protected readonly op = new Operation();
   protected readonly form = new FormGroup({
     projectId: textControl(this.tenant.projectId()),
-    label: textControl('', [
-      Validators.required,
-      Validators.maxLength(64),
-      Validators.pattern(/^\S+$/),
-    ]),
+    label: textControl('', [Validators.required, maxBytes(64), Validators.pattern(/^\S+$/)]),
     type: new FormControl<AuthorityType_Enum>(AuthorityType_Enum.Issuing, {
       nonNullable: true,
       validators: [Validators.min(1)],
@@ -77,7 +79,7 @@ export class ImportIssuer {
     intermediates: textControl('', [pem({ type: 'CERTIFICATE', multiple: true })]),
     root: textControl('', [pem({ type: 'CERTIFICATE' })]),
     keyMode: new FormControl<KeyMode>('uri', { nonNullable: true }),
-    keyUri: textControl('', [Validators.required]),
+    keyUri: textControl('', [Validators.required, keyUriWithoutPin()]),
     keyPem: textControl('', [PRIVATE_KEY]),
   });
   protected readonly configForm = issuerConfigForm();
@@ -90,7 +92,7 @@ export class ImportIssuer {
     effect(() => {
       const mode = this.keyMode();
       const { keyUri, keyPem } = this.form.controls;
-      keyUri.setValidators(mode === 'uri' ? [Validators.required] : []);
+      keyUri.setValidators(mode === 'uri' ? [Validators.required, keyUriWithoutPin()] : []);
       keyPem.setValidators(mode === 'pem' ? [Validators.required, PRIVATE_KEY] : [PRIVATE_KEY]);
       keyUri.updateValueAndValidity();
       keyPem.updateValueAndValidity();
@@ -104,19 +106,28 @@ export class ImportIssuer {
       return;
     }
     const v = this.form.getRawValue();
-    const issuer = await this.op.run(() =>
-      this.ca.importIssuer({
-        ProjectID: v.projectId,
-        Label: v.label.trim(),
-        Type: v.type,
-        Certificate: v.certificate.trim(),
-        Intermediates: v.intermediates.trim(),
-        Root: v.root.trim(),
-        KeyURI: v.keyMode === 'uri' ? v.keyUri.trim() : '',
-        KeyPem: v.keyMode === 'pem' ? v.keyPem.trim() : '',
-        Config: valuesToConfig(this.configForm.getRawValue()),
-      }),
-    );
+    const request: PartialMessage<ImportIssuerRequest> = {
+      ProjectID: v.projectId,
+      Label: v.label.trim(),
+      Type: v.type,
+      Certificate: v.certificate.trim(),
+      Intermediates: v.intermediates.trim(),
+      Root: v.root.trim(),
+      KeyURI: v.keyMode === 'uri' ? v.keyUri.trim() : '',
+      KeyPem: v.keyMode === 'pem' ? v.keyPem.trim() : '',
+      Config: valuesToConfig(this.configForm.getRawValue()),
+    };
+    if (v.keyMode === 'uri') {
+      const ceremony = await this.op.run(() =>
+        this.ca.createCeremony({ ProjectID: v.projectId, IssuerImport: request }),
+      );
+      if (ceremony) {
+        const link = ceremonyLink(ceremony);
+        await this.router.navigate([...link.commands], { queryParams: link.queryParams });
+      }
+      return;
+    }
+    const issuer = await this.op.run(() => this.ca.importIssuer(request));
     // the key material is sent once: it does not stay in the form
     this.form.controls.keyPem.setValue('');
     if (issuer) {

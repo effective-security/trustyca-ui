@@ -40,6 +40,9 @@ describe('CaService', () => {
     await ca.getSummary({});
     expect(transport.last('GetSummary')?.input).toMatchObject({ ProjectID: 'p1' });
     expect(transport.last('GetSummary')?.options.timeout).toBeUndefined();
+
+    await ca.listCeremonies({ Limit: 25 });
+    expect(transport.last('ListCeremonies')?.input).toMatchObject({ ProjectID: 'p1', Limit: 25 });
   });
 
   it('leaves the scope of a create, revoke or lookup to the page', async () => {
@@ -48,7 +51,20 @@ describe('CaService', () => {
     await ca.signCertificate({ Profile: 'server' });
     await ca.revokeCertificate({ ID: 'c1' });
     await ca.getIssuer({ ID: 'i1' });
-    for (const m of ['RegisterIssuer', 'SignCertificate', 'RevokeCertificate', 'GetIssuer']) {
+    await ca.createCeremony({ Label: 'root' });
+    await ca.getPolicy({});
+    await ca.getKeyProviders({});
+    await ca.deleteIssuer({ ID: 'i1' });
+    for (const m of [
+      'RegisterIssuer',
+      'SignCertificate',
+      'RevokeCertificate',
+      'GetIssuer',
+      'CreateCeremony',
+      'GetPolicy',
+      'GetKeyProviders',
+      'DeleteIssuer',
+    ]) {
       expect(transport.last(m)?.input).toMatchObject({ ProjectID: '' });
     }
   });
@@ -60,6 +76,10 @@ describe('CaService', () => {
     await ca.updateIssuer({});
     await ca.signCertificate({});
     await ca.publishCrls({});
+    await ca.signIssuerCertificate({});
+    await ca.deleteIssuer({});
+    await ca.createCeremony({});
+    await ca.executeCeremony({});
     for (const m of [
       'RegisterIssuer',
       'ImportIssuer',
@@ -67,11 +87,19 @@ describe('CaService', () => {
       'UpdateIssuer',
       'SignCertificate',
       'PublishCrls',
+      'SignIssuerCertificate',
+      'DeleteIssuer',
+      'CreateCeremony',
+      'ExecuteCeremony',
     ]) {
       expect(transport.last(m)?.options.timeout).toBe(KEY_OPERATION_TIMEOUT);
     }
     await ca.listIssuers({});
-    expect(transport.last('ListIssuers')?.options.timeout).toBeUndefined();
+    await ca.approveCeremony({});
+    await ca.importCrl({});
+    for (const m of ['ListIssuers', 'ApproveCeremony', 'ImportCrl']) {
+      expect(transport.last(m)?.options.timeout).toBeUndefined();
+    }
   });
 
   it('reports an unreachable CA as CaUnavailableError and passes other failures through', async () => {
@@ -97,6 +125,15 @@ describe('CaService', () => {
     await ca.getCertificate({});
     await ca.updateCertificateLabel({});
     await ca.getCRL({});
+    await ca.getProfileTemplates();
+    await ca.getKeyProviders({});
+    await ca.importCrl({ Crl: 'pem' });
+    await ca.getPolicy({});
+    await ca.setPolicy({ Approvals: 2 });
+    await ca.approveCeremony({ ID: 'c1', Digest: 'd1' });
+    await ca.rejectCeremony({ ID: 'c1' });
+    await ca.cancelCeremony({ ID: 'c1' });
+    await ca.getCeremony({ ID: 'c1' });
     expect(new Set(transport.calls.map((c) => c.service))).toEqual(new Set(['pb.CA']));
     expect(transport.calls.map((c) => c.method)).toEqual([
       'RegisterRoot',
@@ -107,6 +144,18 @@ describe('CaService', () => {
       'GetCertificate',
       'UpdateCertificateLabel',
       'GetCRL',
+      'GetProfileTemplates',
+      'GetKeyProviders',
+      'ImportCrl',
+      'GetPolicy',
+      'SetPolicy',
+      'ApproveCeremony',
+      'RejectCeremony',
+      'CancelCeremony',
+      'GetCeremony',
     ]);
+    expect(transport.last('ImportCrl')?.input).toMatchObject({ Crl: 'pem' });
+    expect(transport.last('SetPolicy')?.input).toMatchObject({ Approvals: 2 });
+    expect(transport.last('ApproveCeremony')?.input).toMatchObject({ ID: 'c1', Digest: 'd1' });
   });
 });

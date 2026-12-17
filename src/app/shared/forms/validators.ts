@@ -32,6 +32,40 @@ function text(control: AbstractControl): string | undefined {
   return typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined;
 }
 
+const utf8 = new TextEncoder();
+
+/** The number of bytes of the text in UTF-8, which is what the server counts */
+export function utf8Length(value: string): number {
+  return utf8.encode(value).length;
+}
+
+/**
+ * Valid when the trimmed text is at most `max` bytes of UTF-8; error
+ * `maxBytes`. The limits of the server are byte lengths, so a text of
+ * `max` characters is too long once it has a character outside ASCII.
+ */
+export function maxBytes(max: number): ValidatorFn {
+  return (control): ValidationErrors | null => {
+    const actual = utf8Length(text(control) ?? '');
+    return actual <= max ? null : { maxBytes: { max, actual } };
+  };
+}
+
+/** A PIN attribute of a key URI, as RFC 7512 names them: in the path or in the query */
+const KEY_URI_PIN = /(^|[:;?&])pin-(value|source)=/i;
+
+/**
+ * Valid when the key URI carries no PIN; error `keyUriPin`. The URI is
+ * stored as the key of the issuer, read by the approvers of its ceremony
+ * and returned by the API, and the server refuses one with a PIN.
+ */
+export function keyUriWithoutPin(): ValidatorFn {
+  return (control): ValidationErrors | null => {
+    const v = text(control);
+    return v === undefined || !KEY_URI_PIN.test(v) ? null : { keyUriPin: true };
+  };
+}
+
 /** Valid when empty or a Go duration; error `goDuration` */
 export function goDuration(): ValidatorFn {
   return (control): ValidationErrors | null => {

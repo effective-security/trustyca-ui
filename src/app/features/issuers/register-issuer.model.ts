@@ -1,22 +1,32 @@
 import type { PartialMessage } from '@protobuf-ts/runtime';
-import { RegisterIssuerRequest } from 'src/services/trustyca/protogen/ca';
+import { CreateCeremonyRequest, RegisterIssuerRequest } from 'src/services/trustyca/protogen/ca';
 import { AuthorityType_Enum, X509Subject } from 'src/services/trustyca/protogen/pkix';
 import { IssuerConfigValues, valuesToConfig } from './issuer-config.model';
 
 /**
  * How the certificate of a new issuer is signed (DESIGN.md section 8.1):
- * by its own key (a Root), by an Active issuer of the scope, by a platform
- * issuer the operator named, or outside the CA (a Pending issuer with a CSR)
+ * by its own key (a Root), by an Active issuer of the scope, or in another
+ * tier (a Pending issuer with a signing request, the request step of a
+ * ceremony between tiers)
  */
-export type SigningMode = 'self' | 'parent' | 'platform' | 'external';
+export type SigningMode = 'self' | 'parent' | 'external';
 
-export type KeyAlgo = 'ECDSA' | 'RSA';
+export type KeyAlgo = 'ECDSA' | 'RSA' | 'ML-DSA';
 
-/** The sizes the server accepts per algorithm (`internal/ca/keys.go`) */
+/**
+ * The sizes the server accepts per algorithm (`internal/ca/keys.go`): the
+ * curve, the modulus in bits, or the parameter set of ML-DSA (FIPS 204)
+ */
 export const KEY_SIZES: Record<KeyAlgo, readonly number[]> = {
   ECDSA: [256, 384],
   RSA: [2048, 3072, 4096],
+  'ML-DSA': [44, 65, 87],
 };
+
+export const KEY_ALGOS: readonly KeyAlgo[] = ['ECDSA', 'RSA', 'ML-DSA'];
+
+/** The longest note the server keeps with a ceremony */
+export const MAX_CEREMONY_NOTE = 1024;
 
 /** The key the server generates when the request names none */
 export const DEFAULT_KEY = { algo: 'ECDSA' as KeyAlgo, size: 256 };
@@ -52,7 +62,7 @@ export const ISSUER_TYPES: readonly IssuerTypeOption[] = [
   {
     value: AuthorityType_Enum.ShakenDelegated,
     label: 'SHAKEN delegated',
-    description: 'A STIR/SHAKEN delegated authority, signed by a platform SHAKEN CA.',
+    description: 'A STIR/SHAKEN delegated authority, signed by a SHAKEN CA.',
   },
 ];
 
@@ -81,16 +91,24 @@ export interface RegisterIssuerValues {
   readonly signing: SigningMode;
   /** The Active issuer of the scope that signs, for 'parent' */
   readonly parentId: string;
-  /** The platform issuer an operator named, for 'platform' */
-  readonly platformParentId: string;
   /** The CA profile the signer uses; required unless the signing is external */
   readonly profile: string;
   readonly config: IssuerConfigValues;
+  /** What the approvers of the ceremony should know; optional */
+  readonly note: string;
 }
 
 /** The signing modes a type allows: a Root signs itself, the others are signed */
 export function signingModes(type: AuthorityType_Enum): SigningMode[] {
-  return type === AuthorityType_Enum.Root ? ['self'] : ['parent', 'platform', 'external'];
+  return type === AuthorityType_Enum.Root ? ['self'] : ['parent', 'external'];
+}
+
+/** The signing mode a link asks for ('?signing=external'), when the type allows it */
+export function requestedSigning(
+  value: string | null | undefined,
+  type: AuthorityType_Enum,
+): SigningMode | undefined {
+  return signingModes(type).find((mode) => mode === value);
 }
 
 /** The lines of a text, trimmed, without the empty ones */
@@ -139,9 +157,6 @@ export function validateRegistration(values: RegisterIssuerValues): string[] {
   if (values.signing === 'parent' && !values.parentId) {
     problems.push('Choose the parent issuer.');
   }
-  if (values.signing === 'platform' && !values.platformParentId.trim()) {
-    problems.push('Enter the ID of the platform issuer.');
-  }
   if (values.signing !== 'external' && !values.profile.trim()) {
     problems.push('The CA profile the signer uses is required.');
   }
@@ -188,12 +203,7 @@ export function subjectText(subject: SubjectValues): string {
 export function buildRegisterIssuerRequest(
   values: RegisterIssuerValues,
 ): PartialMessage<RegisterIssuerRequest> {
-  const parentId =
-    values.signing === 'parent'
-      ? values.parentId
-      : values.signing === 'platform'
-        ? values.platformParentId.trim()
-        : '';
+  const parentId = values.signing === 'parent' ? values.parentId : '';
   return {
     ProjectID: values.projectId,
     Label: values.label.trim(),
@@ -209,7 +219,30 @@ export function buildRegisterIssuerRequest(
   };
 }
 
-/** 'ECDSA P-256', 'RSA 3072' */
+/**
+ * The ceremony of the registration (DESIGN.md section 8.10): the console
+ * never calls RegisterIssuer itself, so that the page is the same under
+ * every approval policy. The scope of the ceremony is the one of the new
+ * issuer.
+ */
+export function buildIssuerKeyCeremony(
+  values: RegisterIssuerValues,
+): PartialMessage<CreateCeremonyRequest> {
+  return {
+    ProjectID: values.projectId,
+    Description: values.note.trim(),
+    IssuerKey: buildRegisterIssuerRequest(values),
+  };
+}
+
+/** 'ECDSA P-256', 'RSA 3072', 'ML-DSA-65' */
 export function keyLabel(algo: KeyAlgo, size: number): string {
-  return algo === 'ECDSA' ? `ECDSA P-${size}` : `RSA ${size}`;
+  switch (algo) {
+    case 'ECDSA':
+      return `ECDSA P-${size}`;
+    case 'ML-DSA':
+      return `ML-DSA-${size}`;
+    default:
+      return `RSA ${size}`;
+  }
 }

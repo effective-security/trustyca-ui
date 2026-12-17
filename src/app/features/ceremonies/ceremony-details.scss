@@ -1,0 +1,72 @@
+:host {
+  display: grid;
+  gap: 20px;
+}
+.ceremony-note {
+  margin: 0;
+}
+.result-link {
+  margin-left: 6px;
+  font-weight: 600;
+}
+.digest-line {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 16px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.digest-line code {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fcfdfb;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--ink, inherit);
+  overflow-wrap: anywhere;
+}
+.approval-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.approval {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  font-size: 12px;
+}
+.approval-who {
+  font-weight: 600;
+}
+.approval-when,
+.approval-none {
+  color: var(--muted);
+}
+.approval-comment {
+  flex-basis: 100%;
+  padding-left: 2px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.signed-files {
+  display: grid;
+  gap: 14px;
+}
+.request-text {
+  margin: 0;
+  padding: 16px 24px 20px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ceremony-description {
+  border-top: 1px solid var(--border);
+}

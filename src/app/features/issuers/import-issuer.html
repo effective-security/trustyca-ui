@@ -40,6 +40,8 @@
           <mat-error>A label is required.</mat-error>
         } @else if (form.controls.label.hasError('pattern')) {
           <mat-error>A label has no spaces.</mat-error>
+        } @else if (form.controls.label.hasError('maxBytes')) {
+          <mat-error>At most 64 bytes: fewer characters outside ASCII.</mat-error>
         }
       </mat-form-field>
     </div>
@@ -107,17 +109,28 @@
           spellcheck="false"
           placeholder="pkcs11:token=...;object=..."
         />
-        <mat-hint>A key the server's providers hold: pkcs11:, awskms://, gcpkms://.</mat-hint>
+        <mat-hint
+          >A key a provider of the deployment holds, made with xpkitui or hsm-tool: pkcs11:,
+          awskms://, gcpkms://. Imported in a ceremony, where its approvers read it: no PIN in
+          it.</mat-hint
+        >
         @if (form.controls.keyUri.hasError('required')) {
           <mat-error>The key URI is required.</mat-error>
+        } @else if (form.controls.keyUri.hasError('keyUriPin')) {
+          <mat-error
+            >Remove pin-value and pin-source: the provider has its own credentials, and the URI is
+            stored and shown.</mat-error
+          >
         }
       </mat-form-field>
     } @else {
       <div class="sensitive-note" role="note">
         <app-icon name="lock" />
         <p>
-          The key is sent once over the session and stored wrapped by the data protection provider
-          of the server. The console keeps no copy: it leaves this form when the request is sent.
+          For development. The key is sent once over the session and stored wrapped by the data
+          protection provider of the server. The console keeps no copy: it leaves this form when the
+          request is sent. A key in PEM is never put in a ceremony, so the issuer is imported at
+          once, and only while the approval policy asks for one approval.
         </p>
       </div>
       <app-pem-input
@@ -146,7 +159,15 @@
     <div class="form-actions">
       <a mat-button routerLink="/issuers" [class.disabled]="op.busy()">Cancel</a>
       <button mat-flat-button type="submit" class="import-button" [disabled]="op.busy()">
-        {{ op.busy() ? 'Importing…' : 'Import issuer' }}
+        {{
+          op.busy()
+            ? keyMode() === 'uri'
+              ? 'Checking…'
+              : 'Importing…'
+            : keyMode() === 'uri'
+              ? 'Request ceremony'
+              : 'Import issuer'
+        }}
       </button>
     </div>
   </div>

@@ -1,0 +1,88 @@
+<app-page-heading title="Profiles" description="The templates every certificate is issued from.">
+  <a mat-stroked-button routerLink="/profiles/catalog" class="catalog-link">
+    <app-icon name="layers" />Catalog
+  </a>
+  @if (canRegister()) {
+    <a mat-flat-button routerLink="/profiles/register" class="register-link">
+      <app-icon name="plus" />Register profile
+    </a>
+  }
+</app-page-heading>
+
+<section class="panel" aria-labelledby="profiles-title">
+  <header class="panel-header">
+    <div>
+      <h2 id="profiles-title">Certificate profiles</h2>
+      <p>
+        Key usages, extensions, validity and policies per kind of certificate in {{ scopeText() }}.
+      </p>
+    </div>
+  </header>
+  <div class="filter-row">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Issuer</mat-label>
+      <mat-select
+        [value]="issuerLabel()"
+        (valueChange)="issuerLabel.set($event)"
+        class="issuer-filter"
+      >
+        <mat-option value="">All issuers</mat-option>
+        <mat-option [value]="anyIssuer">{{ anyIssuerText }}</mat-option>
+        @for (label of issuerLabels(); track label) {
+          <mat-option [value]="label">{{ label }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    @if (filtered()) {
+      <button mat-button type="button" class="clear-filters" (click)="issuerLabel.set('')">
+        Clear filters
+      </button>
+    }
+  </div>
+  @if (unavailable()) {
+    <app-ca-unavailable [error]="profiles.error()" (retry)="profiles.reload()" />
+  } @else {
+    <app-data-table
+      label="Profiles"
+      [paged]="profiles"
+      [(pageSize)]="pageSize"
+      [rowId]="rowId"
+      [clickable]="true"
+      emptyIcon="document"
+      [emptyTitle]="filtered() ? 'No profile matches the filter' : 'No profiles yet'"
+      [emptyDescription]="
+        filtered()
+          ? 'Clear the filter to see every profile of the scope.'
+          : 'Register the first profile, or import one from a YAML or JSON file.'
+      "
+      (rowClick)="open($event)"
+    >
+      @if (canRegister() && !filtered()) {
+        <a tableEmptyAction mat-stroked-button routerLink="/profiles/register"
+          >Register profile <app-icon name="arrow"
+        /></a>
+      }
+      <ng-container *appColumn="'Label' of profiles; header: 'Profile'; primary: true; let p"
+        >{{ p.Label }}<small class="row-sub">{{ p.Description }}</small>
+      </ng-container>
+      <ng-container *appColumn="'Issuer' of profiles; header: 'Issuer'; width: '160px'; let p">{{
+        issuerText(p.IssuerLabel)
+      }}</ng-container>
+      <ng-container *appColumn="'Expiry' of profiles; header: 'Expiry'; width: '90px'; let p"
+        ><span class="row-mono">{{ p.Expiry }}</span></ng-container
+      >
+      <ng-container *appColumn="'Usages' of profiles; header: 'Usages'; let p"
+        ><span class="row-muted">{{ p.Usages.join(', ') }}</span></ng-container
+      >
+      <ng-container *appColumn="'Scope' of profiles; header: 'Scope'; width: '150px'; let p"
+        ><span class="row-muted">{{ p.ProjectID | scopeName }}</span></ng-container
+      >
+      <ng-container *appColumn="'Status' of profiles; header: 'Status'; width: '110px'; let p">
+        <app-status-chip
+          [label]="p.Status | enumName: 'ItemStatus'"
+          [tone]="statusTone(p.Status)"
+        />
+      </ng-container>
+    </app-data-table>
+  }
+</section>

@@ -121,6 +121,7 @@ describe('Console navigation', () => {
     expect(labels()).toEqual([
       'Dashboard',
       'Issuers',
+      'Ceremonies',
       'Certificates',
       'Profiles',
       'Trust anchors',
@@ -137,7 +138,17 @@ describe('Console navigation', () => {
     signIn(api.user, 'org2', 'Viewer');
     await flush(harness);
     expect(labels()).not.toContain('Organization');
+    expect(labels()).not.toContain('Ceremonies');
     expect(shell.querySelector('.preview-badge')?.textContent).toContain('Viewer');
+  });
+
+  it.each(['Viewer', 'Security'])('shows ceremonies for a project-only %s', async (role) => {
+    signIn(api.user);
+    api.auth.scope = { ...callerScope(Role_Enum.None, []), ProjectRoles: { p1: role } };
+    const h = await RouterTestingHarness.create('/dashboard');
+    await flush(h);
+    const shell = h.fixture.nativeElement as HTMLElement;
+    expect(shell.querySelector('.nav-link[href="/ceremonies"]')).not.toBeNull();
   });
 
   it('switches the org from the sidebar menu', async () => {
