@@ -10,6 +10,7 @@ import {
   IssuerStatus_Enum,
   X509Extension,
 } from 'src/services/trustyca/protogen/pkix';
+import { ItemStatus_Enum } from 'src/services/trustyca/protogen/types';
 import { ICaService } from 'src/services/trustyca/rpc/CaService';
 import { loadAllPages } from '../../core/api/paged-resource';
 import { textControl } from '../../shared/forms/controls';
@@ -402,19 +403,39 @@ export function profileForm(values: ProfileValues = profileToValues()): ProfileF
   return form;
 }
 
-/* Resolve the signing scope before testing the profile binding or status.
+/* Resolve the signing scope before testing the issuer or profile binding or status.
  * A project definition shadows the org definition even if it is unusable. */
-export function profilesInScope(
-  rows: readonly CertProfile[],
+export function byLabelInScope<T extends { ProjectID: string; Label: string }>(
+  rows: readonly T[],
   projectId: string,
-): Map<string, CertProfile> {
-  const profiles = new Map<string, CertProfile>();
+): Map<string, T> {
+  const scoped = new Map<string, T>();
   for (const row of rows) {
-    if (row.ProjectID === projectId || (!row.ProjectID && !profiles.has(row.Label))) {
-      profiles.set(row.Label, row);
+    if (row.ProjectID === projectId || (!row.ProjectID && !scoped.has(row.Label))) {
+      scoped.set(row.Label, row);
     }
   }
-  return profiles;
+  return scoped;
+}
+
+// A self-signed root has no parent binding. For a parent, resolve in the
+// signer's scope even if the new issuer belongs to a different project.
+export function caProfiles(
+  rows: readonly CertProfile[],
+  projectId: string,
+  parent?: Issuer,
+): CertProfile[] {
+  const scoped = byLabelInScope(rows, parent?.ProjectID ?? projectId);
+  return [...scoped.values()]
+    .filter(
+      (p) =>
+        p.Status === ItemStatus_Enum.Active &&
+        p.CAConstraint?.IsCA &&
+        (!parent ||
+          p.IssuerLabel === parent.Label ||
+          (p.IssuerLabel === ANY_ISSUER && parent.Config?.AllowedProfiles.includes(p.Label))),
+    )
+    .sort((a, b) => a.Label.localeCompare(b.Label));
 }
 
 /** True when the profile can be used with the issuer as far as their scopes go */

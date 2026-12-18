@@ -43,7 +43,7 @@
   } @else if (current(); as p) {
     @if (editing()) {
       <form class="policy-form" [formGroup]="form" (ngSubmit)="save()">
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Approvals</mat-label>
           <input
             matInput
@@ -62,7 +62,7 @@
             <mat-error>A whole number from 1 to {{ maxApprovals }}.</mat-error>
           }
         </mat-form-field>
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>A ceremony waits, in days</mat-label>
           <input
             matInput
@@ -78,7 +78,7 @@
             <mat-error>From 1 hour to {{ maxDays }} days.</mat-error>
           }
         </mat-form-field>
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Note for the approvers</mat-label>
           <textarea
             matInput

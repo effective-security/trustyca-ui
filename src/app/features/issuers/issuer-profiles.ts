@@ -7,7 +7,7 @@ import { AuthStore } from '../../core/auth/auth.store';
 import { CaUnavailable } from '../../shared/ca-state/ca-unavailable';
 import { RequestError } from '../../shared/ca-state/request-error';
 import { Icon } from '../../shared/icon/icon';
-import { ANY_ISSUER, loadProfiles, profilesInScope, scopesMeet } from '../profiles/profile.model';
+import { ANY_ISSUER, loadProfiles, byLabelInScope, scopesMeet } from '../profiles/profile.model';
 import { IssuerPage } from './issuer-page';
 
 /**
@@ -190,7 +190,7 @@ export class IssuerProfiles {
     const issuer = this.page.current();
     const rows = this.profiles.hasValue() ? this.profiles.value().allowed : [];
     if (!issuer) return [];
-    const scoped = profilesInScope(rows, issuer.ProjectID);
+    const scoped = byLabelInScope(rows, issuer.ProjectID);
     return this.allowedLabels().map((label) => {
       const profile = scoped.get(label);
       return {

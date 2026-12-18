@@ -56,19 +56,16 @@ npm start
 
 Open <http://localhost:4200>. The login page lists the providers of the server.
 Type `local+user1@trustyca.io` and choose **Continue with a local account** (or
-**Continue**) to sign in as `user1@trustyca.io`; the server creates the user and
-its default org on the first login. The token lives in session storage, or in
-local storage with **Remember me**. **Sign out** in the profile menu revokes it.
+**Continue**) to sign in as `user1@trustyca.io`. The server accepts pending invitations
+and selects the first accessible organization. With no memberships, create an
+organization and your first project. An invitation-only deployment may deny
+sign-in. **Remember me** keeps the bearer token in local storage instead of
+session storage. **Sign out** revokes it.
 
-A new organization has no certification authority. **Issuers**, **Setup guide**
-(`/issuers/setup`) lists the steps to the first certificate and where each
-stands: the approval policy, the CA (requested here and signed by the tier that
-has the parent key, or a root of the organization, or an import), and the
-profiles copied from the catalog of the deployment. `make dev-ca` in `trustyca`
-does the same steps from the command line, with the orgs `dev-root` (the root
-and the L1 CA) and `dev` (the issuing CA and its profiles). A server with an
-empty `orgs.default_org_name`, as in production, creates no organization at
-sign-in: the console then offers to create one.
+Open **Issuers → Setup guide** (`/issuers/setup`) and select the project for
+each tier. The guide reads the effective approval policy, issuers, ceremonies,
+profiles and certificate counts. See [the three-tier walkthrough](Documentation/DESIGN.md#89-tiers-onboarding-and-the-setup-guide)
+and `../trustyca/Documentation/LOCAL_TESTING.md` for the customer CLI steps.
 
 ### 3. The console, cookie session
 
@@ -130,7 +127,7 @@ src/app/
     auth/             landing, org selection, no-org and no-role notices, auth layout
     login/            providers, email sign-in, remember me
     ca/               lazy routes of the CA pages, with the CA services
-    org/              organization page: General, Projects (Members and API keys later)
+    org/              organization page: General, Projects, Members, Approvals (API keys later)
     dashboard/ issuers/ certificates/ profiles/ roots/ revocation/ lookup/ account/ settings/
   shared/             brand, SVG icons, page heading, empty state, data table, status chip,
                       PEM viewer, key-value list, confirm dialog, notify (snackbar), pipes, validators

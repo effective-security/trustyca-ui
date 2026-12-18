@@ -25,21 +25,22 @@ describe('issuer configuration model', () => {
 
   it('round-trips a configuration through the form values', () => {
     const values = configToValues(config);
-    expect(values.AllowedProfiles).toBe('tenant_ca, server');
+    expect(values.AllowedProfiles).toEqual(['tenant_ca', 'server']);
     expect(values.OmitDisabledExtensions).toBe(true);
     expect(valuesToConfig(values)).toEqual(config);
   });
 
-  it('trims the fields and splits the labels on commas, spaces and lines', () => {
+  it('trims fields and sends selected labels once', () => {
     const built = valuesToConfig({
       ...configToValues(undefined),
       AiaURL: '  http://aia/:ISSUER_ID ',
       CrlExpiry: ' 24h',
-      AllowedProfiles: 'a, b\nc  d,a',
+      AllowedProfiles: ['a', 'b', 'c', 'd', 'a'],
     });
     expect(built.AiaURL).toBe('http://aia/:ISSUER_ID');
     expect(built.CrlExpiry).toBe('24h');
     expect(built.AllowedProfiles).toEqual(['a', 'b', 'c', 'd']);
+    expect(parseLabels('a, b\nc  d,a')).toEqual(['a', 'b', 'c', 'd']);
     expect(parseLabels('')).toEqual([]);
     expect(parseLabels(null)).toEqual([]);
   });

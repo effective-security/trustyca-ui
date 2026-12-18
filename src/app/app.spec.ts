@@ -1,4 +1,6 @@
 import { TestBed } from '@angular/core/testing';
+import { MatFormField } from '@angular/material/form-field';
+import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Token, UserInfo } from 'src/models/Auth';
@@ -44,6 +46,31 @@ describe('Console navigation', () => {
   });
 
   afterEach(() => clearStorage());
+
+  it.each(['/auth/noorg', '/org/approvals'])(
+    'lets wrapped hints and errors grow with the fields on %s',
+    async (path) => {
+      if (path === '/auth/noorg') {
+        signIn(api.user, '');
+        api.orgs.orgs = [];
+      } else {
+        signIn(api.user);
+      }
+      const harness = await RouterTestingHarness.create(path);
+      await flush(harness);
+      if (path === '/org/approvals') {
+        harness.routeNativeElement?.querySelector<HTMLButtonElement>('.edit-button')?.click();
+        await flush(harness);
+      }
+      const fields = harness.fixture.debugElement
+        .queryAll(By.directive(MatFormField))
+        .filter((field) => field.query(By.css('mat-hint')));
+      expect(fields.length).toBeGreaterThanOrEqual(2);
+      for (const field of fields) {
+        expect(field.injector.get(MatFormField).subscriptSizing).toBe('dynamic');
+      }
+    },
+  );
 
   it('redirects a protected deep link to the login and remembers the destination', async () => {
     const harness = await RouterTestingHarness.create('/issuers');

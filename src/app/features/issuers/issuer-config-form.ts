@@ -1,8 +1,13 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
+import { ItemStatus_Enum } from 'src/services/trustyca/protogen/types';
+import { RequestError } from '../../shared/ca-state/request-error';
+import { ANY_ISSUER, byLabelInScope } from '../profiles/profile.model';
+import { IssuerProfileOptions } from './issuer-profile-options';
 import { ISSUER_ID_PLACEHOLDER, IssuerConfigForm } from './issuer-config.model';
 
 /**
@@ -13,14 +18,22 @@ import { ISSUER_ID_PLACEHOLDER, IssuerConfigForm } from './issuer-config.model';
  */
 @Component({
   selector: 'app-issuer-config-form',
-  imports: [ReactiveFormsModule, MatCheckboxModule, MatFormFieldModule, MatInputModule],
+  imports: [
+    ReactiveFormsModule,
+    MatCheckboxModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+    RequestError,
+  ],
   template: `<div class="config-form" [formGroup]="form()">
     <p class="config-note">
-      Every field is optional: the server applies its defaults to an empty one. The URL templates
-      name the issuer with <code>{{ placeholder }}</code
-      >, replaced by its key identifier.
+      Enter public URLs that certificate verifiers can reach. Use <code>{{ placeholder }}</code> for
+      the issuer key identifier in URLs. Before setting an OCSP URL, copy the responder profile from
+      the catalog. For the ocsp template, enter its label in Delegated OCSP profile and select it in
+      Allowed profiles.
     </p>
-    <mat-form-field appearance="outline" class="wide">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="wide">
       <mat-label>AIA issuer URL</mat-label>
       <input
         matInput
@@ -33,7 +46,7 @@ import { ISSUER_ID_PLACEHOLDER, IssuerConfigForm } from './issuer-config.model';
         <mat-error>An http or https URL.</mat-error>
       }
     </mat-form-field>
-    <mat-form-field appearance="outline" class="wide">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="wide">
       <mat-label>OCSP URL</mat-label>
       <input
         matInput
@@ -46,7 +59,7 @@ import { ISSUER_ID_PLACEHOLDER, IssuerConfigForm } from './issuer-config.model';
         <mat-error>An http or https URL.</mat-error>
       }
     </mat-form-field>
-    <mat-form-field appearance="outline" class="wide">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="wide">
       <mat-label>CRL distribution point URL</mat-label>
       <input
         matInput
@@ -59,7 +72,7 @@ import { ISSUER_ID_PLACEHOLDER, IssuerConfigForm } from './issuer-config.model';
         <mat-error>An http or https URL.</mat-error>
       }
     </mat-form-field>
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>CRL expiry</mat-label>
       <input matInput formControlName="CrlExpiry" placeholder="48h" autocomplete="off" />
       <mat-hint>How long a CRL is valid.</mat-hint>
@@ -67,7 +80,7 @@ import { ISSUER_ID_PLACEHOLDER, IssuerConfigForm } from './issuer-config.model';
         <mat-error>A duration such as 48h or 30m.</mat-error>
       }
     </mat-form-field>
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>CRL renewal</mat-label>
       <input matInput formControlName="CrlRenewal" placeholder="12h" autocomplete="off" />
       <mat-hint>How long before its next update a CRL is renewed.</mat-hint>
@@ -75,7 +88,7 @@ import { ISSUER_ID_PLACEHOLDER, IssuerConfigForm } from './issuer-config.model';
         <mat-error>A duration such as 12h.</mat-error>
       }
     </mat-form-field>
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>OCSP expiry</mat-label>
       <input matInput formControlName="OcspExpiry" placeholder="1h" autocomplete="off" />
       <mat-hint>How long an OCSP response is valid.</mat-hint>
@@ -83,7 +96,7 @@ import { ISSUER_ID_PLACEHOLDER, IssuerConfigForm } from './issuer-config.model';
         <mat-error>A duration such as 1h.</mat-error>
       }
     </mat-form-field>
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>Delegated OCSP profile</mat-label>
       <input
         matInput
@@ -96,14 +109,35 @@ import { ISSUER_ID_PLACEHOLDER, IssuerConfigForm } from './issuer-config.model';
         <mat-error>Required with an OCSP URL.</mat-error>
       }
     </mat-form-field>
-    <mat-form-field appearance="outline" class="wide">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="wide">
       <mat-label>Allowed profiles</mat-label>
-      <input matInput formControlName="AllowedProfiles" autocomplete="off" spellcheck="false" />
+      <mat-select formControlName="AllowedProfiles" multiple class="allowed-select">
+        @for (label of allowed(); track label) {
+          <mat-option [value]="label">{{ label }}</mat-option>
+        }
+        @for (label of retained(); track label) {
+          <mat-option [value]="label">{{ label }} (previously configured)</mat-option>
+        }
+        @if (!allowed().length && !retained().length) {
+          <mat-option disabled>{{
+            profiles.isLoading() ? 'Loading profiles…' : 'No wildcard profiles in this scope'
+          }}</mat-option>
+        }
+      </mat-select>
       <mat-hint
-        >Labels separated by commas. Required for the profiles bound to any issuer (issuer label
-        *).</mat-hint
+        >Choose profiles with issuer label *. Profiles bound directly to this issuer need no
+        selection.</mat-hint
       >
     </mat-form-field>
+    @if (profiles.error(); as error) {
+      <app-request-error
+        class="wide"
+        [error]="error"
+        context="Could not load allowed profiles"
+        [allowRetry]="true"
+        (retry)="profiles.reload()"
+      />
+    }
     <mat-checkbox formControlName="OmitDisabledExtensions" class="wide"
       >Drop the extensions a profile does not allow instead of refusing the request</mat-checkbox
     >
@@ -144,5 +178,22 @@ import { ISSUER_ID_PLACEHOLDER, IssuerConfigForm } from './issuer-config.model';
 })
 export class IssuerConfigFormFields {
   readonly form = input.required<IssuerConfigForm>();
+  readonly projectId = input.required<string>();
+  private readonly catalog = inject(IssuerProfileOptions);
+  protected readonly profiles = this.catalog.profiles;
+  protected readonly allowed = computed(() =>
+    [...byLabelInScope(this.catalog.rows(), this.projectId()).values()]
+      .filter((p) => p.Status === ItemStatus_Enum.Active && p.IssuerLabel === ANY_ISSUER)
+      .map((p) => p.Label)
+      .sort(),
+  );
+
+  // Material drops selected values without a matching option on the next change.
+  protected retained(): string[] {
+    return this.form().controls.AllowedProfiles.value.filter(
+      (label) => !this.allowed().includes(label),
+    );
+  }
+
   protected readonly placeholder = ISSUER_ID_PLACEHOLDER;
 }

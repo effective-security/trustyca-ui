@@ -17,7 +17,6 @@ import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
 import { merge } from 'rxjs';
 import { IssuerStatus_Enum } from 'src/services/trustyca/protogen/pkix';
-import { ItemStatus_Enum } from 'src/services/trustyca/protogen/types';
 import { CA_SERVICE } from '../../core/api/tokens';
 import { Operation } from '../../shared/ca-state/operation';
 import { RequestError } from '../../shared/ca-state/request-error';
@@ -26,7 +25,7 @@ import { PemInput } from '../../shared/forms/pem-input';
 import { maxBytes, pem } from '../../shared/forms/validators';
 import { digestProblem, groupDigest, pemSha256 } from '../../shared/pki/digest';
 import { ceremonyLink } from '../ceremonies/ceremony.model';
-import { ANY_ISSUER, loadProfiles, profilesInScope } from '../profiles/profile.model';
+import { caProfiles, loadProfiles } from '../profiles/profile.model';
 import { sha256Digest } from './digest-validator';
 import { IssuerPage } from './issuer-page';
 import { MAX_CEREMONY_NOTE } from './register-issuer.model';
@@ -104,16 +103,7 @@ export class SignRequest {
   protected readonly profileOptions = computed(() => {
     const issuer = this.page.current();
     if (!issuer || !this.profiles.hasValue()) return [];
-    const scoped = profilesInScope(this.profiles.value(), issuer.ProjectID);
-    return [...scoped.values()]
-      .filter(
-        (p) =>
-          p.CAConstraint?.IsCA &&
-          p.Status !== ItemStatus_Enum.Inactive &&
-          (p.IssuerLabel === issuer.Label ||
-            (p.IssuerLabel === ANY_ISSUER && issuer.Config?.AllowedProfiles.includes(p.Label))),
-      )
-      .sort((a, b) => a.Label.localeCompare(b.Label));
+    return caProfiles(this.profiles.value(), issuer.ProjectID, issuer);
   });
 
   constructor() {

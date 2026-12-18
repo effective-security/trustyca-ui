@@ -40,9 +40,10 @@ import { IssuerPage } from './issuer-page';
             class="csr-viewer"
           />
           <p class="csr-how">
-            Signed by an issuer of an organization here with Sign CA request on its page, by another
-            instance with <code>trustycactl ca issuer sign</code>, or by an offline CA in a signing
-            session of <code>xpkitui</code>.
+            In the parent organization and project, open the signing issuer and choose Sign CA
+            request, or use <code>trustyca ca issuer sign</code>. For an offline CA, use
+            <code>xpkitui</code>. Return to this project to compare the certificate digest and
+            activate the issuer.
           </p>
         </div>
       </section>

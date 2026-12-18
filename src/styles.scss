@@ -60,6 +60,14 @@ h3,
 p {
   overflow-wrap: break-word;
 }
+// Leave room for the next floating label even when a field has no hint.
+form mat-form-field {
+  margin-block-end: 8px;
+}
+mat-hint,
+mat-error {
+  overflow-wrap: anywhere;
+}
 ::selection {
   background: #d5e6cd;
   color: #173e2d;

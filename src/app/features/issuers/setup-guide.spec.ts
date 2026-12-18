@@ -86,6 +86,7 @@ describe('Setup guide', () => {
     expect(texts(el, '.step-optional').length).toBe(2);
     expect(links(el, 'authority')).toEqual([
       ['Request an issuing CA', '/issuers/register?type=Issuing&signing=external'],
+      ['Request an intermediate CA', '/issuers/register?type=Intermediate&signing=external'],
       ['Create a root', '/issuers/register?type=Root'],
       ['Import a CA', '/issuers/import'],
     ]);
@@ -93,9 +94,7 @@ describe('Setup guide', () => {
       ['Approvals', '/org/approvals'],
       ['Members', '/org/members'],
     ]);
-    expect(el.querySelector('.step-certificate .step-command')?.textContent).toBe(
-      'trustyca cert sign --profile <profile> --csr server.csr --out server.pem',
-    );
+    expect(el.querySelector('.step-command')).toBeNull();
     expect(el.querySelector('.setup-done')).toBeNull();
     // the ceremonies that wait, by status: found however many have ended since
     expect(api.ca.listCeremonies.mock.calls.map(([req]) => req)).toEqual([
@@ -172,20 +171,37 @@ describe('Setup guide', () => {
       'external has its key and waits for its certificate.',
     ]);
     expect(texts(el, '.step-profiles .step-summary')).toEqual([
-      '3 profiles to issue certificates with: server, client, payments-ca.',
+      '2 profiles to issue certificates with: server, client.',
     ]);
     expect(texts(el, '.step-certificate .step-summary')).toEqual(['5 certificates issued.']);
     expect(el.querySelector('.step-command')).toBeNull();
   });
 
-  it('reads the organization, whatever project is selected', async () => {
-    TestBed.inject(TenantStore).selectProject('p1');
+  it('switches tiers without carrying over a sibling project’s authority or approval count', async () => {
+    const tenant = TestBed.inject(TenantStore);
+    tenant.selectProject('p1');
+    api.ca.profiles = [];
+    api.ca.issuers = api.ca.issuers.filter((i) => i.ProjectID === 'p1');
     const h = await open('/issuers/setup');
+    const el = page(h);
+    expect(chips(el)[3]).toBe('Done');
+    expect(el.textContent).toContain('Subordinate CA profiles');
+    expect(api.ca.getSummary).toHaveBeenCalledWith({ ProjectID: 'p1' });
+    expect(api.ca.getPolicy).toHaveBeenCalledWith({ ProjectID: 'p1' });
+    api.ca.policy = { ...api.ca.policy, Approvals: 2 };
+    await api.ca.createCeremony({ ProjectID: 'p2', IssuerKey: { ProjectID: 'p2', Label: 'l1' } });
+    tenant.selectProject('p2');
     await flush(h);
-    // the counts and the policy of the organization, not those of the project
-    expect(api.ca.getSummary).toHaveBeenCalledWith({ ProjectID: '' });
-    expect(api.ca.getPolicy).toHaveBeenCalledWith({ ProjectID: '' });
-    expect(api.ca.listCeremonies).toHaveBeenCalledWith(expect.objectContaining({ ProjectID: '' }));
+    expect(api.ca.listCeremonies).toHaveBeenCalledWith(
+      expect.objectContaining({ ProjectID: 'p2' }),
+    );
+    expect(chips(el)[3]).toBe('Waiting');
+    expect(el.textContent).toContain('waits for approvals (1 of 2)');
+    expect(links(el, 'authority')[0]).toEqual(['Open the ceremony', '/ceremonies/cm10?project=p2']);
+    click(el, '.step-authority .step-actions a');
+    await flush(h);
+    expect(url()).toBe('/ceremonies/cm10?project=p2');
+    expect(api.ca.executeCeremony).not.toHaveBeenCalled();
   });
 
   it('shows a Viewer the steps without the links it may not follow', async () => {

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -22,7 +22,7 @@ export const SETUP_ROUTE = '/issuers/setup';
 /**
  * The first step of the onboarding (DESIGN.md section 8.9): RegisterOrg
  * with a name and a description. The caller becomes the Owner of the new
- * organization; the session switches to it and opens the setup guide. A
+ * organization. First-time users create a project before CA setup. A
  * deployment starts without an organization, so this is what the first
  * person who signs in sees; a person with organizations makes another one
  * the same way, for example one per environment. An organization that was
@@ -33,7 +33,7 @@ export const SETUP_ROUTE = '/issuers/setup';
   selector: 'app-create-org-form',
   imports: [ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, RequestError],
   template: `<form class="auth-form create-org" [formGroup]="form" (ngSubmit)="create()">
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>Organization name</mat-label>
       <input matInput class="org-name" formControlName="name" autocomplete="organization" />
       <mat-hint>For example the company and the environment: mycompany-prod.</mat-hint>
@@ -43,7 +43,7 @@ export const SETUP_ROUTE = '/issuers/setup';
         <mat-error>At most {{ maxName }} bytes. Some characters use multiple bytes.</mat-error>
       }
     </mat-form-field>
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>Description</mat-label>
       <input matInput class="org-description" formControlName="description" autocomplete="off" />
       <mat-hint>Optional.</mat-hint>
@@ -69,6 +69,7 @@ export const SETUP_ROUTE = '/issuers/setup';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CreateOrgForm {
+  readonly firstOrg = input(false);
   private readonly orgs = inject(ORGS_SERVICE);
   private readonly session = inject(AuthStore);
   private readonly router = inject(Router);
@@ -88,6 +89,14 @@ export class CreateOrgForm {
       this.form.markAllAsTouched();
       return;
     }
+    if (this.firstOrg() && !this.created() && this.op.error()) {
+      // Registration may have succeeded even if its response was lost.
+      const route = await this.session.noOrgRoute();
+      if (route !== '/auth/noorg') {
+        await this.router.navigateByUrl(route, { replaceUrl: true });
+        return;
+      }
+    }
     // the two steps fail apart: a second submit opens what the first one made
     const org =
       this.created() ??
@@ -100,13 +109,19 @@ export class CreateOrgForm {
     if (!org) {
       return;
     }
+    if (this.firstOrg()) {
+      this.session.startProjectSetup(org.ID);
+    }
     this.created.set(org);
     this.form.disable({ emitEvent: false });
     const route = await this.op.run(() => this.session.switchOrg(org.ID));
     if (route) {
-      await this.router.navigateByUrl(route === NO_ROLE_ROUTE ? route : SETUP_ROUTE, {
-        replaceUrl: true,
-      });
+      await this.router.navigateByUrl(
+        this.firstOrg() || route === NO_ROLE_ROUTE ? route : SETUP_ROUTE,
+        {
+          replaceUrl: true,
+        },
+      );
     }
   }
 }

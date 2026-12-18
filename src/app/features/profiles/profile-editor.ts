@@ -12,6 +12,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -52,6 +53,7 @@ import { profileInScope, replaceProfileConfirm } from './replace-profile';
  */
 @Component({
   selector: 'app-profile-editor',
+  host: { '[class.in-dialog]': '!!dialog' },
   imports: [
     ReactiveFormsModule,
     MatButtonModule,
@@ -68,6 +70,12 @@ import { profileInScope, replaceProfileConfirm } from './replace-profile';
   templateUrl: './profile-editor.html',
   styleUrl: '../ca/ca-pages.scss',
   styles: `
+    :host(.in-dialog) {
+      display: grid;
+      padding: 24px;
+      overflow: auto;
+      grid-template-columns: minmax(0, 1fr);
+    }
     .file-input {
       display: none;
     }
@@ -105,14 +113,21 @@ export class ProfileEditor {
   protected readonly op = new Operation();
   protected readonly importFailure = signal('');
 
-  private readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id') ?? '')), {
-    initialValue: '',
-  });
+  protected readonly dialog = inject(MatDialogRef<ProfileEditor, CertProfile>, { optional: true });
+  private readonly data = inject<{ id: string; projectId: string; issuerLabel: string }>(
+    MAT_DIALOG_DATA,
+    { optional: true },
+  );
+  private readonly id = this.data
+    ? signal(this.data.id)
+    : toSignal(this.route.paramMap.pipe(map((p) => p.get('id') ?? '')), {
+        initialValue: '',
+      });
   private readonly query = toSignal(this.route.queryParamMap, { requireSync: true });
   /** The profile the form replaces; the new one starts from a copy otherwise */
   protected readonly editing = computed(() => this.id() !== '');
   protected readonly source = resource({
-    params: () => this.id() || this.query().get('from') || undefined,
+    params: () => this.id() || (!this.data && this.query().get('from')) || undefined,
     loader: ({ params }) => this.ca.getProfile({ ID: params }),
   });
   protected readonly sourceError = computed(() => this.source.error());
@@ -122,8 +137,8 @@ export class ProfileEditor {
 
   protected readonly form = profileForm({
     ...profileToValues(),
-    ProjectID: this.tenant.projectId(),
-    IssuerLabel: this.query().get('issuer') ?? '',
+    ProjectID: this.data?.projectId ?? this.tenant.projectId(),
+    IssuerLabel: this.data?.issuerLabel ?? this.query().get('issuer') ?? '',
   });
   /** The values as signals, for what the template derives from them */
   private readonly values = signal<ProfileValues>(this.form.getRawValue());
@@ -167,6 +182,9 @@ export class ProfileEditor {
   protected readonly ready = computed(() => !this.editing() || this.loaded() !== undefined);
 
   constructor() {
+    effect(() => {
+      if (this.dialog) this.dialog.disableClose = this.op.busy();
+    });
     this.form.valueChanges.subscribe(() => this.values.set(this.form.getRawValue()));
     if (this.id() !== '') {
       // the label and the scope name the row a save replaces
@@ -232,7 +250,8 @@ export class ProfileEditor {
           ? `Profile ${saved.Label} saved. ${SIGNING_CACHE_NOTE}`
           : `Profile ${saved.Label} registered`,
       );
-      await this.router.navigate(['/profiles', saved.ID]);
+      if (this.dialog) this.dialog.close(saved);
+      else await this.router.navigate(['/profiles', saved.ID]);
     }
   }
 

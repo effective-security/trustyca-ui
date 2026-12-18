@@ -167,14 +167,17 @@ const STATE_TONES: Record<StepState, StatusTone> = {
 export class SetupGuide {
   private readonly ca = inject(CA_SERVICE);
   private readonly session = inject(AuthStore);
-  private readonly tenant = inject(TenantStore);
+  protected readonly tenant = inject(TenantStore);
   protected readonly stateLabels = STATE_LABELS;
   protected readonly stateTones = STATE_TONES;
 
   /** What the guide reads of the CA, in one round; a read the caller scope denies is left out */
   protected readonly state = resource({
-    params: () => this.session.orgId() || undefined,
-    loader: async () => {
+    params: () =>
+      this.session.orgId()
+        ? { orgId: this.session.orgId(), ProjectID: this.tenant.projectId() }
+        : undefined,
+    loader: async ({ params: { ProjectID } }) => {
       const [issuers, profiles, ceremonies, policy, summary] = await Promise.all([
         loadIssuers(this.ca),
         loadProfiles(this.ca, { ProjectID: '' }),
@@ -184,7 +187,7 @@ export class SetupGuide {
               WAITING.map((Status) =>
                 loadAllPages(async (Cursor) => {
                   const page = await this.ca.listCeremonies({
-                    ProjectID: '',
+                    ProjectID,
                     Status,
                     Limit: CEREMONY_LIMIT,
                     Cursor,
@@ -194,11 +197,11 @@ export class SetupGuide {
               ),
             )
           : [],
-        // the guide is of the organization, whatever project is selected
-        this.session.can('/pb.CA/GetPolicy') ? this.ca.getPolicy({ ProjectID: '' }) : undefined,
-        this.session.can('/pb.CA/GetSummary') ? this.ca.getSummary({ ProjectID: '' }) : undefined,
+        this.session.can('/pb.CA/GetPolicy') ? this.ca.getPolicy({ ProjectID }) : undefined,
+        this.session.can('/pb.CA/GetSummary') ? this.ca.getSummary({ ProjectID }) : undefined,
       ]);
       return {
+        projectId: ProjectID,
         issuers,
         profiles,
         ceremonies: ceremonies.flat(),

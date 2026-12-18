@@ -63,7 +63,7 @@ const MAX_COMMENT = 1024;
             for a changed request.
           </p>
         }
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Comment</mat-label>
           <textarea
             matInput

@@ -3,6 +3,7 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { maxBytes } from '../../shared/forms/validators';
 import { Router } from '@angular/router';
 import { ItemStatus_Enum } from 'src/services/trustyca/protogen/types';
 import { toUiError } from '../../core/api/errors';
@@ -48,7 +49,7 @@ export class OrgGeneral {
   protected readonly form = new FormGroup({
     Name: new FormControl('', {
       nonNullable: true,
-      validators: [Validators.required, Validators.maxLength(120)],
+      validators: [Validators.required, Validators.pattern(/\S/), maxBytes(64)],
     }),
     Description: new FormControl('', {
       nonNullable: true,

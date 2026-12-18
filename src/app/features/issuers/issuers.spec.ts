@@ -94,6 +94,7 @@ describe('Issuers', () => {
     const field = await loader.getHarness(MatSelectHarness.with({ selector }));
     await field.open();
     await field.clickOptions({ text: new RegExp('^' + option) });
+    if (await field.isMultiple()) await field.close();
     await flush(harness);
   };
 
@@ -285,7 +286,7 @@ describe('Issuers', () => {
       );
       // the digest the signing tier shows before it approves
       expect(el.querySelector('.csr-digest code')?.textContent).toBe(groupDigest(REQUEST_SHA256));
-      expect(el.querySelector('.csr-how')?.textContent).toContain('trustycactl ca issuer sign');
+      expect(el.querySelector('.csr-how')?.textContent).toContain('trustyca ca issuer sign');
       expect(el.querySelector('.archive-button')).toBeNull();
       expect(el.querySelector('.sign-link')).toBeNull();
       click(el, '.activate-button');
@@ -540,7 +541,36 @@ describe('Issuers', () => {
       });
     });
 
+    it('preserves unavailable allowed labels while adding a wildcard profile', async () => {
+      api.ca.profiles = [
+        profile({ Label: 'web', IssuerLabel: '*' }),
+        profile({ ID: 'bound', Label: 'bound' }),
+      ];
+      const h = await open('/issuers/i1/configuration');
+      click(page(h), '.edit-button');
+      await flush(h);
+      const field = await TestbedHarnessEnvironment.loader(h.fixture).getHarness(
+        MatSelectHarness.with({ selector: '.allowed-select' }),
+      );
+      expect(await field.isMultiple()).toBe(true);
+      await field.open();
+      expect(await Promise.all((await field.getOptions()).map((o) => o.getText()))).toEqual([
+        'web',
+        'tenant_ca (previously configured)',
+      ]);
+      await field.clickOptions({ text: 'web' });
+      await field.close();
+      submit(page(h).querySelector('form.config-panel'));
+      await flush(h);
+      expect(api.ca.updateIssuer).toHaveBeenCalledWith(
+        expect.objectContaining({
+          Config: expect.objectContaining({ AllowedProfiles: ['web', 'tenant_ca'] }),
+        }),
+      );
+    });
+
     it('edits the configuration with UpdateIssuer{Config} and shows a conflict inline', async () => {
+      api.ca.profiles.push(profile({ ID: 'web', Label: 'web', IssuerLabel: '*' }));
       const h = await open('/issuers/i1/configuration');
       const el = page(h);
       expect(texts(el, '.kv-list dd')).toContain('48h');
@@ -550,21 +580,21 @@ describe('Issuers', () => {
       const crl = el.querySelector<HTMLInputElement>('input[formControlName="CrlExpiry"]');
       expect(crl?.value).toBe('48h');
       setValue(crl, '72h');
-      setValue(el.querySelector('input[formControlName="AllowedProfiles"]'), 'tenant_ca, server');
+      await select(h, '.allowed-select', 'web');
       submit(el.querySelector('form.config-panel'));
       await flush(h);
       expect(api.ca.updateIssuer).toHaveBeenCalledWith({
         ID: 'i1',
         Config: expect.objectContaining({
           CrlExpiry: '72h',
-          AllowedProfiles: ['tenant_ca', 'server'],
+          AllowedProfiles: ['tenant_ca', 'web'],
           AiaURL: 'http://localhost:8888/v1/cert/:ISSUER_ID',
         }),
         ProjectID: '',
       });
       expect(el.querySelector('form.config-panel')).toBeNull();
       expect(texts(el, '.kv-list dd')).toContain('72h');
-      expect(texts(el, '.kv-list dd')).toContain('tenant_ca, server');
+      expect(texts(el, '.kv-list dd')).toContain('tenant_ca, web');
 
       api.ca.updateIssuer.mockRejectedValueOnce(
         new RpcError('conflict: profile "nope" does not exist', 'FAILED_PRECONDITION'),
@@ -614,6 +644,20 @@ describe('Issuers', () => {
   });
 
   describe('register', () => {
+    beforeEach(() => {
+      api.ca.profiles.push(
+        profile({
+          ID: 'root-profile',
+          Label: 'root_ca',
+          IssuerLabel: '*',
+          CAConstraint: { IsCA: true },
+        }),
+      );
+      api.ca.profiles = api.ca.profiles.map((p) =>
+        p.Label === 'payments-ca' ? profile({ ...p, CAConstraint: { IsCA: true } }) : p,
+      );
+    });
+
     /** The label of the open step */
     const step = (h: RouterTestingHarness) =>
       page(h).querySelector('app-stepper .step.active .step-label')?.textContent?.trim();
@@ -622,6 +666,148 @@ describe('Issuers', () => {
       click(page(h), '.step-next');
       await flush(h);
     };
+
+    const rootSigning = async () => {
+      const h = await open('/issuers/register?type=Root');
+      setValue(page(h).querySelector('input[formControlName="label"]'), 'new-root');
+      await next(h);
+      await next(h);
+      setValue(page(h).querySelector('input[formControlName="CommonName"]'), 'New Root');
+      await next(h);
+      await next(h);
+      expect(step(h)).toBe('Signing');
+      return h;
+    };
+
+    it('retries profile loading and resolves project overrides before filtering CA profiles', async () => {
+      api.user.setProjectId('p1');
+      api.ca.profiles.push(
+        profile({
+          ID: 'disabled',
+          ProjectID: 'p1',
+          Label: 'root_ca',
+          Status: ItemStatus_Enum.Inactive,
+          CAConstraint: { IsCA: true },
+        }),
+      );
+      api.ca.listProfiles.mockRejectedValueOnce(unavailable());
+      const h = await rootSigning();
+      expect(page(h).textContent).toContain('Could not load CA profiles');
+      click(page(h), '.retry-button');
+      await flush(h);
+      const field = await TestbedHarnessEnvironment.loader(h.fixture).getHarness(
+        MatSelectHarness.with({ selector: '.profile-select' }),
+      );
+      await field.open();
+      expect(await Promise.all((await field.getOptions()).map((o) => o.getText()))).toEqual([
+        expect.stringContaining('payments-ca'),
+        expect.stringContaining('tenant_ca'),
+      ]);
+      await field.close();
+    });
+
+    it('copies and edits profiles without abandoning the root draft', async () => {
+      api.user.setProjectId('p1');
+      api.ca.profiles = [];
+      const h = await rootSigning();
+      const el = page(h);
+      expect(el.textContent).toContain('No active CA profile');
+      click(el, '.copy-profile');
+      await flush(h);
+      click(document, '.mat-mdc-menu-item');
+      await until(h, () => !!document.querySelector('.adopt-submit'));
+      expect(document.querySelector<HTMLInputElement>('.issuer-input')?.value).toBe('*');
+      click(document, '.adopt-submit');
+      await flush(h);
+      expect(api.ca.registerProfile).toHaveBeenCalledWith(
+        expect.objectContaining({ ProjectID: 'p1', Template: 'issuing_ca' }),
+      );
+      expect(step(h)).toBe('Signing');
+      await select(h, '.profile-select', 'issuing_ca');
+      click(el, '.edit-profile');
+      await flush(h);
+      click(document, '.mat-mdc-menu-item');
+      await until(h, () => !!document.querySelector('app-profile-editor .save-button'));
+      setValue(
+        document.querySelector('app-profile-editor input[formControlName="Description"]'),
+        'Updated in wizard',
+      );
+      click(document, 'app-profile-editor .save-button');
+      await flush(h);
+      expect(api.ca.profiles[0].Description).toBe('Updated in wizard');
+      expect(step(h)).toBe('Signing');
+      await next(h);
+      await select(h, '.allowed-select', 'issuing_ca');
+      await next(h);
+      expect(texts(el, '.review .kv-list dd')).toEqual(
+        expect.arrayContaining(['new-root', 'CN=New Root', 'issuing_ca']),
+      );
+    });
+
+    it('opens a new profile in the signer scope and allows returning to the draft', async () => {
+      const h = await rootSigning();
+      click(page(h), '.new-profile');
+      await until(h, () => !!document.querySelector('app-profile-editor .save-button'));
+      expect(
+        document.querySelector<HTMLInputElement>(
+          'app-profile-editor input[formControlName="IssuerLabel"]',
+        )?.value,
+      ).toBe('*');
+      click(document, 'app-profile-editor .form-actions button');
+      await flush(h);
+      expect(document.querySelector('app-profile-editor')).toBeNull();
+      expect(api.ca.registerProfile).not.toHaveBeenCalled();
+      expect(step(h)).toBe('Signing');
+    });
+
+    it('registers a new CA profile and selects it in the same wizard', async () => {
+      const h = await rootSigning();
+      click(page(h), '.new-profile');
+      await until(h, () => !!document.querySelector('app-profile-editor .save-button'));
+      const editor = document.querySelector('app-profile-editor');
+      setValue(editor?.querySelector('input[formControlName="Label"]'), 'my_root');
+      setValue(editor?.querySelector('input[formControlName="Expiry"]'), '87600h');
+      click(editor, '.ca-check input');
+      const usages = await TestbedHarnessEnvironment.documentRootLoader(h.fixture).getHarness(
+        MatSelectHarness.with({ selector: '.usages-select' }),
+      );
+      await usages.open();
+      await usages.clickOptions({ text: 'cert sign' });
+      await usages.clickOptions({ text: 'crl sign' });
+      // MatSelectHarness.close() clicks the first backdrop, which belongs to the dialog.
+      click(document, '.cdk-overlay-transparent-backdrop');
+      await flush(h);
+      expect(await usages.isOpen()).toBe(false);
+      click(editor, '.save-button');
+      await flush(h);
+      expect(texts(editor, 'mat-error,.request-error')).toEqual([]);
+      expect(api.ca.registerProfile).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ProjectID: '',
+          Profile: expect.objectContaining({
+            Label: 'my_root',
+            IssuerLabel: '*',
+            CAConstraint: expect.objectContaining({ IsCA: true }),
+          }),
+        }),
+      );
+      await select(h, '.profile-select', 'my_root');
+      await next(h);
+      expect(step(h)).toBe('Configuration');
+    });
+
+    it('keeps profile management hidden without RegisterProfile', async () => {
+      api.auth.scope = callerScope(
+        Role_Enum.Admin,
+        OWNER_METHODS.filter((m) => m !== '/pb.CA/RegisterProfile'),
+      );
+      const h = await rootSigning();
+      expect(page(h).querySelector('.new-profile,.edit-profile,.copy-profile')).toBeNull();
+      expect(api.ca.getProfileTemplates).not.toHaveBeenCalled();
+      await select(h, '.profile-select', 'root_ca');
+      await next(h);
+      expect(step(h)).toBe('Configuration');
+    });
 
     it('offers the parents of every page of ListIssuers', async () => {
       api.ca.listIssuers.mockImplementation(async (req) =>
@@ -682,7 +868,7 @@ describe('Issuers', () => {
         'The CA profile is required.',
       ]);
       await select(h, '.parent-select', 'issuing');
-      setValue(el.querySelector('input[formControlName="profile"]'), 'tenant_ca');
+      await select(h, '.profile-select', 'tenant_ca');
       await next(h);
       expect(step(h)).toBe('Configuration');
       expect(el.querySelector<HTMLInputElement>('input[formControlName="AiaURL"]')?.value).toBe(
@@ -798,7 +984,7 @@ describe('Issuers', () => {
       await sizes.clickOptions({ text: 'ML-DSA-65' });
       await flush(h);
       await next(h);
-      setValue(el.querySelector('input[formControlName="profile"]'), 'root_ca');
+      await select(h, '.profile-select', 'root_ca');
       await next(h);
       await next(h);
       const summary = texts(el, '.review .kv-list dd');
@@ -863,7 +1049,7 @@ describe('Issuers', () => {
         'In another tier',
       ]);
       expect(el.querySelector('.parent-select')).toBeNull();
-      expect(el.querySelector('input[formControlName="profile"]')).toBeNull();
+      expect(el.querySelector('[formControlName="profile"]')).toBeNull();
       await next(h);
       await next(h);
       expect(step(h)).toBe('Review');
@@ -914,12 +1100,10 @@ describe('Issuers', () => {
       await next(h);
       expect(step(h)).toBe('Signing');
       expect(el.querySelector('mat-radio-group[formControlName="signing"]')).toBeNull();
-      expect(el.querySelector('.root-note')?.textContent).toContain(
-        'A Root signs its own certificate',
-      );
+      expect(el.querySelector('.root-note')?.textContent).toContain('root_ca from the catalog');
       await next(h);
       expect(step(h)).toBe('Signing');
-      setValue(el.querySelector('input[formControlName="profile"]'), 'root_ca');
+      await select(h, '.profile-select', 'root_ca');
       await next(h);
       await next(h);
       expect(texts(el, '.review .kv-list dd')).toContain('Self-signed with the CA profile root_ca');
@@ -971,7 +1155,7 @@ describe('Issuers', () => {
       ]);
       await parents.clickOptions({ text: /payments-root/ });
       await flush(h);
-      setValue(el.querySelector('input[formControlName="profile"]'), 'payments-ca');
+      await select(h, '.profile-select', 'payments-ca');
       await next(h);
       await next(h);
       click(el, '.register-button');

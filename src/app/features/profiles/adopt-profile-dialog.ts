@@ -36,6 +36,8 @@ import { profileInScope, replaceProfileConfirm } from './replace-profile';
 
 export interface AdoptProfileData {
   readonly template: CertProfile;
+  readonly projectId?: string;
+  readonly issuerLabel?: string;
 }
 
 /** The longest label of a profile */
@@ -70,7 +72,7 @@ const MAX_LABEL = 64;
           belongs to the organization: it is edited as any profile, and a later change of the
           catalog does not reach it.
         </p>
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Scope</mat-label>
           <mat-select formControlName="projectId" class="scope-select">
             @if (tenant.hasOrgWideRole()) {
@@ -82,7 +84,7 @@ const MAX_LABEL = 64;
           </mat-select>
           <mat-hint>An org-wide profile is inherited by every project.</mat-hint>
         </mat-form-field>
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Label</mat-label>
           <input
             matInput
@@ -101,7 +103,7 @@ const MAX_LABEL = 64;
             <mat-error>At most {{ maxLabel }} bytes: fewer characters outside ASCII.</mat-error>
           }
         </mat-form-field>
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Issuer</mat-label>
           <input
             matInput
@@ -128,7 +130,7 @@ const MAX_LABEL = 64;
             <mat-error>An issuer label, or *, is required.</mat-error>
           }
         </mat-form-field>
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Description</mat-label>
           <input
             matInput
@@ -139,7 +141,7 @@ const MAX_LABEL = 64;
           />
           <mat-hint>Optional: empty keeps the description of the template.</mat-hint>
         </mat-form-field>
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Expiry</mat-label>
           <input
             matInput
@@ -194,13 +196,15 @@ export class AdoptProfileDialog {
   protected readonly isCA = this.data.template.CAConstraint?.IsCA === true;
 
   protected readonly form = new FormGroup({
-    projectId: textControl(this.tenant.projectId()),
+    projectId: textControl(this.data.projectId ?? this.tenant.projectId()),
     label: textControl(this.data.template.Label, [
       Validators.required,
       maxBytes(MAX_LABEL),
       Validators.pattern(/^\S+$/),
     ]),
-    issuerLabel: textControl(this.data.template.IssuerLabel, [Validators.required]),
+    issuerLabel: textControl(this.data.template.IssuerLabel || this.data.issuerLabel || '', [
+      Validators.required,
+    ]),
     description: textControl(''),
     expiry: textControl('', [goDuration()]),
   });
@@ -231,9 +235,10 @@ export class AdoptProfileDialog {
     dialog: MatDialog,
     injector: Injector,
     template: CertProfile,
+    defaults?: Omit<AdoptProfileData, 'template'>,
   ): Promise<CertProfile | undefined> {
     const ref = dialog.open<AdoptProfileDialog, AdoptProfileData, CertProfile>(AdoptProfileDialog, {
-      ...wideDialog<AdoptProfileData>({ template }),
+      ...wideDialog<AdoptProfileData>({ template, ...defaults }),
       injector,
     });
     return firstValueFrom(ref.afterClosed());

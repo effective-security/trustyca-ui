@@ -1,10 +1,9 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
 import { Project } from 'src/services/trustyca/protogen/orgs';
+import { ProjectFields, projectForm } from './project-fields';
 import { toUiError } from '../../core/api/errors';
 import { ORGS_SERVICE } from '../../core/api/tokens';
 
@@ -21,49 +20,13 @@ export interface ProjectDialogData {
  */
 @Component({
   selector: 'app-project-dialog',
-  imports: [
-    ReactiveFormsModule,
-    MatButtonModule,
-    MatDialogModule,
-    MatFormFieldModule,
-    MatInputModule,
-  ],
+  imports: [ReactiveFormsModule, MatButtonModule, MatDialogModule, ProjectFields],
   template: `<h2 mat-dialog-title>
       {{ data.mode === 'create' ? 'Register project' : 'Edit project' }}
     </h2>
     <form [formGroup]="form" (ngSubmit)="save()">
       <mat-dialog-content class="project-form">
-        <mat-form-field appearance="outline">
-          <mat-label>Alias</mat-label>
-          <input
-            matInput
-            formControlName="Alias"
-            required
-            maxlength="64"
-            autocomplete="off"
-            spellcheck="false"
-            [readonly]="data.mode === 'edit'"
-          />
-          @if (data.mode === 'create') {
-            <mat-hint>A short identifier for the CLI and the API; it cannot change later.</mat-hint>
-          }
-          @if (form.controls.Alias.hasError('required')) {
-            <mat-error>An alias is required.</mat-error>
-          } @else if (form.controls.Alias.hasError('pattern')) {
-            <mat-error>An alias has no spaces.</mat-error>
-          }
-        </mat-form-field>
-        <mat-form-field appearance="outline">
-          <mat-label>Name</mat-label>
-          <input matInput formControlName="Name" required maxlength="120" />
-          @if (form.controls.Name.hasError('required')) {
-            <mat-error>A name is required.</mat-error>
-          }
-        </mat-form-field>
-        <mat-form-field appearance="outline">
-          <mat-label>Description</mat-label>
-          <textarea matInput formControlName="Description" rows="3" maxlength="1000"></textarea>
-        </mat-form-field>
+        <app-project-fields [form]="form" [editing]="data.mode === 'edit'" />
         @if (failure()) {
           <p class="form-error" role="alert">{{ failure() }}</p>
         }
@@ -95,20 +58,7 @@ export class ProjectDialog {
   private readonly orgs = inject(ORGS_SERVICE);
   protected readonly saving = signal(false);
   protected readonly failure = signal('');
-  protected readonly form = new FormGroup({
-    Alias: new FormControl(this.data.project?.Alias ?? '', {
-      nonNullable: true,
-      validators: [Validators.required, Validators.maxLength(64), Validators.pattern(/^\S+$/)],
-    }),
-    Name: new FormControl(this.data.project?.Name ?? '', {
-      nonNullable: true,
-      validators: [Validators.required, Validators.maxLength(120)],
-    }),
-    Description: new FormControl(this.data.project?.Description ?? '', {
-      nonNullable: true,
-      validators: [Validators.maxLength(1000)],
-    }),
-  });
+  protected readonly form = projectForm(this.data.project);
 
   protected async save(): Promise<void> {
     if (this.form.invalid) {
