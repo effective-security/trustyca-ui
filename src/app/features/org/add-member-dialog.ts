@@ -14,6 +14,7 @@ import { Operation } from '../../shared/ca-state/operation';
 import { RequestError } from '../../shared/ca-state/request-error';
 import { textControl } from '../../shared/forms/controls';
 import { EnumNamePipe } from '../../shared/pipes/enum-name.pipe';
+import { grantableRoles } from './members.model';
 
 @Component({
   selector: 'app-add-member-dialog',
@@ -94,20 +95,10 @@ export class AddMemberDialog {
   private readonly projectId = toSignal(this.form.controls.ProjectID.valueChanges, {
     initialValue: this.form.controls.ProjectID.value,
   });
-  protected readonly roles = computed(() => {
-    const roles = [
-      Role_Enum.Viewer,
-      Role_Enum.User,
-      Role_Enum.Support,
-      Role_Enum.Security,
-      Role_Enum.Admin,
-    ];
-    if (!this.projectId() && this.tenant.hasOrgWideRole()) {
-      roles.push(Role_Enum.Billing);
-      if (this.session.callerScope()?.Role === Role_Enum.Owner) roles.push(Role_Enum.Owner);
-    }
-    return roles;
-  });
+  /** The roles the caller grants at the chosen scope (members.model.ts) */
+  protected readonly roles = computed(() =>
+    grantableRoles(this.session.callerScope(), this.projectId()),
+  );
 
   constructor() {
     effect(() => {

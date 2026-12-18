@@ -28,17 +28,23 @@ export function normalUrlTemplate(template: string): string {
 }
 
 /**
- * One address as the console reads it. The lists decide, as in the check
- * of the server: a list of allowed templates restricts, a default alone
- * suggests. The mode restates them, so one this console does not know
- * changes nothing here.
+ * One address as the console reads it. The mode Restricted of the server
+ * stands, whatever its list: with no template in it the server accepts no
+ * address at all. A list restricts under any other mode too, which is what
+ * the check of the server does and what an answer with a mode this console
+ * does not know falls back on; without a list a default suggests. The
+ * default of a restricted address is offered only when the list holds it,
+ * so nothing is filled in that would then be refused.
  */
 function urlPolicy(entry: IssuerURLTemplates | undefined): IssuerURLTemplates {
   const allowed = [...new Set((entry?.Allowed ?? []).map(normalUrlTemplate).filter(Boolean))];
-  const offer = normalUrlTemplate(entry?.Default ?? '');
+  let offer = normalUrlTemplate(entry?.Default ?? '');
   let mode = IssuerURLMode_Enum.Unconfigured;
-  if (allowed.length > 0) {
+  if (entry?.Mode === IssuerURLMode_Enum.Restricted || allowed.length > 0) {
     mode = IssuerURLMode_Enum.Restricted;
+    if (!allowed.includes(offer)) {
+      offer = '';
+    }
   } else if (offer) {
     mode = IssuerURLMode_Enum.Suggested;
   }
@@ -57,15 +63,19 @@ export function urlPolicies(urls: IssuerURLs | undefined): IssuerUrlPolicies {
 /** A server that offers nothing and accepts any address: one older than the call */
 export const NO_URL_POLICIES: IssuerUrlPolicies = urlPolicies(undefined);
 
-/** True when the server accepts the listed templates only */
+/**
+ * True when the server accepts the listed templates only, or no address:
+ * by its mode, and by a list under a mode that does not say so
+ */
 export function isRestricted(policy: IssuerURLTemplates | undefined): boolean {
-  return !!policy && policy.Allowed.length > 0;
+  return !!policy && (policy.Mode === IssuerURLMode_Enum.Restricted || policy.Allowed.length > 0);
 }
 
 /**
  * True when the server takes the template for the address: no address at
- * all, any template without a list, a listed one, or the one the issuer
- * has (`kept`, for an update), which the server lets it keep.
+ * all, any template of an address that is not restricted, a listed one, or
+ * the one the issuer has (`kept`, for an update), which the server lets it
+ * keep. A restricted address without a list takes none but the one kept.
  */
 export function urlAccepted(
   policy: IssuerURLTemplates | undefined,
@@ -104,7 +114,7 @@ export function urlHost(template: string): string | undefined {
 /**
  * The public host the server suggests for the address, when the template
  * names another one: the server accepts it, and the person is told. Nothing
- * for an address with a list, where the list decides.
+ * for a restricted address, where the list decides.
  */
 export function suggestedHost(
   policy: IssuerURLTemplates | undefined,
@@ -126,8 +136,8 @@ export interface UrlOption {
 }
 
 /**
- * The choices of an address with a list: the listed templates in the order
- * of the server, then the address the issuer has and the one in the form
+ * The choices of a restricted address: the listed templates in the order
+ * of the server (none, when it accepts no address), then the address the issuer has and the one in the form
  * when the list does not hold them, each with what the server does with it.
  */
 export function urlOptions(policy: IssuerURLTemplates, value: string, kept = ''): UrlOption[] {

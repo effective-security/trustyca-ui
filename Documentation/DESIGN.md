@@ -450,8 +450,12 @@ are asked for as ceremonies (section 8.10) and the page opens the ceremony.
   responder leaves `ocsp` unconfigured. The Configuration tab fills
   nothing: the address of the issuer is shown, and under a list it may stay
   (the server lets an update keep it) but cannot be chosen again once
-  changed. The two spellings of the placeholder are one template. The
-  lists decide, not `Mode`, as in the check of the server. A lookup that
+  changed. The two spellings of the placeholder are one template. `Restricted`
+  stands whatever its list: without a template in it the field offers
+  "none" only and refuses any address, except the one the issuer has. A
+  list restricts under any other mode too, as the check of the server does,
+  which is also what a mode this console does not know falls back on. A
+  lookup that
   fails otherwise is shown with a retry while the fields stay usable: the
   server checks what is sent.
 - **Import** (`ImportIssuer`): label, type, certificate, intermediates and
@@ -605,10 +609,29 @@ Tabs under `/org`:
   invitation expiry. `GetMembers{ProjectID}` lists direct project grants
   when a project is selected. All projects includes org-wide grants.
   `AddMember{Email, Role, ProjectID}` returns a membership or an invitation.
-  Changing a role, removing a member and deleting an invite are planned.
   Only an Owner can grant Owner. Projects exclude Owner
   and Billing. The last org Owner cannot be removed or demoted. An invite
   does not count towards the approval threshold until accepted at login.
+
+  A row is changed at its own scope, the `ProjectID` of the grant, never the
+  toolbar selection: a person may hold a role in the org and another in a
+  project, and each is a grant of its own.
+
+  | Action | Row | Call |
+  | ------ | --- | ---- |
+  | Change role | A member | A dialog with the roles the caller grants at the scope, the current one chosen; `ChangeMemberRole{UserID, Role, ProjectID}`. The refusal of the server stays in the dialog |
+  | Remove | A member | A confirmation that names the role and the scope and says the other grants stay; `DeleteMember{UserID, ProjectID}` |
+  | Delete invitation | An invitation | A confirmation; `DeleteInvite{Email, ProjectID}` |
+
+  The actions follow the rules of the server (`members.model.ts`): the
+  caller changes or removes a grant whose role it may grant at that scope,
+  so an Admin does not reach an Owner, and Add member offers the same roles.
+  The only Owner of the org has no action and says why. The grant of the
+  person signed in has none either: another Admin changes it, so nobody
+  locks themselves out and the caller scope of the session stays true. One
+  request runs at a time, and the list is read again after each, also after
+  a refusal, which often means the list had changed. `can()` is the verdict
+  at org scope, so an Admin of a project only does not see the actions yet.
 - **API keys** (planned): `ListAPIKeys{ProjectID?, Status, Limit, Cursor}`, create (label, scopes
   from the known list `org:read`, `project:read`, `ca:read`, `ca:write`,
   `certs:read`, `certs:issue`, `certs:revoke`, wildcards; project; expiry,

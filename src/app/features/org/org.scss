@@ -59,6 +59,15 @@
   color: var(--muted);
   font-family: var(--mono);
 }
+.self-tag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--muted);
+  background: #eef2ea;
+}
 .row-muted {
   color: var(--muted);
 }

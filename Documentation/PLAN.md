@@ -636,7 +636,16 @@ only `pb.Orgs`, so it can run in parallel with phases 4 to 7.
 - [x] List memberships and invitations by scope and role. Add a member
       by email, role and scope. Show grant errors inline. Test existing
       members, new invitations, role restrictions and read-only access.
-- [ ] Change roles, remove members and delete invitations.
+- [x] Change roles, remove members and delete invitations (DESIGN.md
+      §8.7). Each row acts at its own scope: `ChangeMemberRole{UserID, Role,
+      ProjectID}` in a dialog that keeps the refusal of the server,
+      `DeleteMember{UserID, ProjectID}` and `DeleteInvite{Email, ProjectID}`
+      after a confirmation. `members.model.ts` holds the rules of the server
+      without Angular (`grantableRoles`, `isLastOwner`, `canManage`), and Add
+      member takes its roles from it. The own grant and the last Owner have
+      no action. Tested with the fake service, which keeps the last Owner as
+      the server does (474 tests on 2026-12-18). Not yet run against the dev
+      `trustycasvc`.
 - [ ] API keys tab: list with status, scopes, expiry and usage
       (`ListAPIKeys{ProjectID, Status, Limit, Cursor}`, paged since `3f181dc`,
       newest first); create with

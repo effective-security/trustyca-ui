@@ -14,8 +14,8 @@ import {
 
 /**
  * One public address of an issuer (DESIGN.md section 8.1) under what the
- * server says of it: a choice among the templates it accepts when it lists
- * them, a text with the template it suggests one click away when it names
+ * server says of it: a choice among the templates it accepts when it
+ * restricts them (none but "no address" when it lists none), a text with the template it suggests one click away when it names
  * one, and a plain text when it says nothing or did not answer. The value
  * is never changed here but by the person.
  */
@@ -45,7 +45,11 @@ import {
             chosen.</mat-hint
           >
         } @else {
-          <mat-hint class="url-hint">The server accepts these addresses only.</mat-hint>
+          <mat-hint class="url-hint">{{
+            policy()?.Allowed.length
+              ? 'The server accepts these addresses only.'
+              : 'The server accepts no address here.'
+          }}</mat-hint>
         }
         @if (control().hasError('urlNotAllowed')) {
           <mat-error>{{ refused }}</mat-error>
@@ -135,7 +139,7 @@ export class IssuerUrlField {
     this.changes();
     return this.control().value;
   });
-  /** The choices, when the server lists the templates it accepts */
+  /** The choices, when the server restricts the address to the templates it lists */
   protected readonly listed = computed(() => {
     const policy = this.policy();
     return policy && isRestricted(policy)

@@ -18,6 +18,7 @@ import {
   AddMemberResponse,
   DeleteProjectRequest,
   MembersResponse,
+  Membership,
   EventsResponse,
   GetProjectRequest,
   ListProjectsRequest,
@@ -83,6 +84,9 @@ export const OWNER_METHODS = [
   '/pb.Orgs/DeleteProject',
   '/pb.Orgs/GetMembers',
   '/pb.Orgs/AddMember',
+  '/pb.Orgs/ChangeMemberRole',
+  '/pb.Orgs/DeleteMember',
+  '/pb.Orgs/DeleteInvite',
   '/pb.Orgs/ListAPIKeys',
   '/pb.Orgs/ListEvents',
   '/pb.CA/ListIssuers',
@@ -299,6 +303,43 @@ export class FakeOrgsService implements Partial<IOrgsService> {
     if (result.Membership) this.members.Memberships.push(result.Membership);
     if (result.Invite) this.members.Invites.push(result.Invite);
     return result;
+  });
+
+  /** The grant of a user at a scope; NOT_FOUND as the server answers for none */
+  private grant(userId: string | undefined, projectId: string | undefined): Membership {
+    const found = this.members.Memberships.find(
+      (m) => m.UserID === userId && m.ProjectID === (projectId ?? ''),
+    );
+    if (!found) {
+      throw new RpcError('unable to find member', 'NOT_FOUND');
+    }
+    return found;
+  }
+  /** The server neither removes nor demotes the last Owner of the org */
+  private keepOwner(member: Membership): void {
+    const owns = (m: Membership) => !m.ProjectID && m.Role === Role_Enum.Owner;
+    if (owns(member) && this.members.Memberships.filter(owns).length <= 1) {
+      throw new RpcError('the org must keep at least one owner', 'FAILED_PRECONDITION');
+    }
+  }
+  changeMemberRole = vi.fn<IOrgsService['changeMemberRole']>(async (req) => {
+    const member = this.grant(req.UserID, req.ProjectID);
+    if (member.Role !== req.Role) {
+      this.keepOwner(member);
+    }
+    const changed = Membership.create({ ...member, Role: req.Role });
+    this.members.Memberships = this.members.Memberships.map((m) => (m === member ? changed : m));
+    return changed;
+  });
+  deleteMember = vi.fn<IOrgsService['deleteMember']>(async (req) => {
+    const member = this.grant(req.UserID, req.ProjectID);
+    this.keepOwner(member);
+    this.members.Memberships = this.members.Memberships.filter((m) => m !== member);
+  });
+  deleteInvite = vi.fn<IOrgsService['deleteInvite']>(async (req) => {
+    this.members.Invites = this.members.Invites.filter(
+      (i) => !(i.Email === req.Email && i.ProjectID === (req.ProjectID ?? '')),
+    );
   });
 
   private nextProjectId = 10;
