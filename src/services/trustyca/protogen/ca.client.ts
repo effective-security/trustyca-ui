@@ -51,6 +51,8 @@ import type { RegisterRootRequest } from "./ca";
 import type { IssuersResponse } from "./ca";
 import type { ListIssuersRequest } from "./ca";
 import type { GetIssuerRequest } from "./ca";
+import type { ServerMetadata } from "./ca";
+import type { GetServerMetadataRequest } from "./ca";
 import type { KeyProvidersResponse } from "./ca";
 import type { GetKeyProvidersRequest } from "./ca";
 import type { Empty } from "./google/protobuf/empty";
@@ -160,6 +162,19 @@ export interface ICAClient {
      * @generated from protobuf rpc: GetKeyProviders
      */
     getKeyProviders(input: GetKeyProvidersRequest, options?: RpcOptions): UnaryCall<GetKeyProvidersRequest, KeyProvidersResponse>;
+    /**
+     * GetServerMetadata returns what the deployment tells the people who
+     * set up an issuer: the public addresses its operator configured for
+     * the certificates of an issuer to point at (the AIA issuer certificate,
+     * the OCSP responder and the CRL distribution point), each with the URL
+     * templates RegisterIssuer, ImportIssuer and UpdateIssuer accept and the
+     * one to offer first. The answer is the configuration of the server
+     * (ca.issuer_urls), the same for every org: nothing of it is derived
+     * from the request or from the addresses the server listens on.
+     *
+     * @generated from protobuf rpc: GetServerMetadata
+     */
+    getServerMetadata(input: GetServerMetadataRequest, options?: RpcOptions): UnaryCall<GetServerMetadataRequest, ServerMetadata>;
     /**
      * GetIssuer returns the issuer by ID, label or IKID
      *
@@ -525,12 +540,28 @@ export class CAClient implements ICAClient, ServiceInfo {
         return stackIntercept<GetKeyProvidersRequest, KeyProvidersResponse>("unary", this._transport, method, opt, input);
     }
     /**
+     * GetServerMetadata returns what the deployment tells the people who
+     * set up an issuer: the public addresses its operator configured for
+     * the certificates of an issuer to point at (the AIA issuer certificate,
+     * the OCSP responder and the CRL distribution point), each with the URL
+     * templates RegisterIssuer, ImportIssuer and UpdateIssuer accept and the
+     * one to offer first. The answer is the configuration of the server
+     * (ca.issuer_urls), the same for every org: nothing of it is derived
+     * from the request or from the addresses the server listens on.
+     *
+     * @generated from protobuf rpc: GetServerMetadata
+     */
+    getServerMetadata(input: GetServerMetadataRequest, options?: RpcOptions): UnaryCall<GetServerMetadataRequest, ServerMetadata> {
+        const method = this.methods[7], opt = this._transport.mergeOptions(options);
+        return stackIntercept<GetServerMetadataRequest, ServerMetadata>("unary", this._transport, method, opt, input);
+    }
+    /**
      * GetIssuer returns the issuer by ID, label or IKID
      *
      * @generated from protobuf rpc: GetIssuer
      */
     getIssuer(input: GetIssuerRequest, options?: RpcOptions): UnaryCall<GetIssuerRequest, Issuer> {
-        const method = this.methods[7], opt = this._transport.mergeOptions(options);
+        const method = this.methods[8], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetIssuerRequest, Issuer>("unary", this._transport, method, opt, input);
     }
     /**
@@ -539,7 +570,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: ListIssuers
      */
     listIssuers(input: ListIssuersRequest, options?: RpcOptions): UnaryCall<ListIssuersRequest, IssuersResponse> {
-        const method = this.methods[8], opt = this._transport.mergeOptions(options);
+        const method = this.methods[9], opt = this._transport.mergeOptions(options);
         return stackIntercept<ListIssuersRequest, IssuersResponse>("unary", this._transport, method, opt, input);
     }
     // 
@@ -553,7 +584,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: RegisterRoot
      */
     registerRoot(input: RegisterRootRequest, options?: RpcOptions): UnaryCall<RegisterRootRequest, RootCertificate> {
-        const method = this.methods[9], opt = this._transport.mergeOptions(options);
+        const method = this.methods[10], opt = this._transport.mergeOptions(options);
         return stackIntercept<RegisterRootRequest, RootCertificate>("unary", this._transport, method, opt, input);
     }
     /**
@@ -562,7 +593,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: ListRoots
      */
     listRoots(input: ListRootsRequest, options?: RpcOptions): UnaryCall<ListRootsRequest, RootsResponse> {
-        const method = this.methods[10], opt = this._transport.mergeOptions(options);
+        const method = this.methods[11], opt = this._transport.mergeOptions(options);
         return stackIntercept<ListRootsRequest, RootsResponse>("unary", this._transport, method, opt, input);
     }
     // 
@@ -576,7 +607,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: RegisterProfile
      */
     registerProfile(input: RegisterProfileRequest, options?: RpcOptions): UnaryCall<RegisterProfileRequest, CertProfile> {
-        const method = this.methods[11], opt = this._transport.mergeOptions(options);
+        const method = this.methods[12], opt = this._transport.mergeOptions(options);
         return stackIntercept<RegisterProfileRequest, CertProfile>("unary", this._transport, method, opt, input);
     }
     /**
@@ -588,7 +619,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: GetProfileTemplates
      */
     getProfileTemplates(input: GetProfileTemplatesRequest, options?: RpcOptions): UnaryCall<GetProfileTemplatesRequest, ProfileTemplatesResponse> {
-        const method = this.methods[12], opt = this._transport.mergeOptions(options);
+        const method = this.methods[13], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetProfileTemplatesRequest, ProfileTemplatesResponse>("unary", this._transport, method, opt, input);
     }
     /**
@@ -597,7 +628,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: GetProfile
      */
     getProfile(input: GetProfileRequest, options?: RpcOptions): UnaryCall<GetProfileRequest, CertProfile> {
-        const method = this.methods[13], opt = this._transport.mergeOptions(options);
+        const method = this.methods[14], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetProfileRequest, CertProfile>("unary", this._transport, method, opt, input);
     }
     /**
@@ -606,7 +637,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: ListProfiles
      */
     listProfiles(input: ListProfilesRequest, options?: RpcOptions): UnaryCall<ListProfilesRequest, ProfilesResponse> {
-        const method = this.methods[14], opt = this._transport.mergeOptions(options);
+        const method = this.methods[15], opt = this._transport.mergeOptions(options);
         return stackIntercept<ListProfilesRequest, ProfilesResponse>("unary", this._transport, method, opt, input);
     }
     /**
@@ -615,7 +646,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: DeleteProfile
      */
     deleteProfile(input: DeleteProfileRequest, options?: RpcOptions): UnaryCall<DeleteProfileRequest, Empty> {
-        const method = this.methods[15], opt = this._transport.mergeOptions(options);
+        const method = this.methods[16], opt = this._transport.mergeOptions(options);
         return stackIntercept<DeleteProfileRequest, Empty>("unary", this._transport, method, opt, input);
     }
     // 
@@ -630,7 +661,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: SignCertificate
      */
     signCertificate(input: SignCertificateRequest, options?: RpcOptions): UnaryCall<SignCertificateRequest, CertificateResponse> {
-        const method = this.methods[16], opt = this._transport.mergeOptions(options);
+        const method = this.methods[17], opt = this._transport.mergeOptions(options);
         return stackIntercept<SignCertificateRequest, CertificateResponse>("unary", this._transport, method, opt, input);
     }
     /**
@@ -640,7 +671,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: GetCertificate
      */
     getCertificate(input: GetCertificateRequest, options?: RpcOptions): UnaryCall<GetCertificateRequest, CertificateResponse> {
-        const method = this.methods[17], opt = this._transport.mergeOptions(options);
+        const method = this.methods[18], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetCertificateRequest, CertificateResponse>("unary", this._transport, method, opt, input);
     }
     /**
@@ -649,7 +680,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: ListCertificates
      */
     listCertificates(input: ListCertificatesRequest, options?: RpcOptions): UnaryCall<ListCertificatesRequest, CertificatesResponse> {
-        const method = this.methods[18], opt = this._transport.mergeOptions(options);
+        const method = this.methods[19], opt = this._transport.mergeOptions(options);
         return stackIntercept<ListCertificatesRequest, CertificatesResponse>("unary", this._transport, method, opt, input);
     }
     /**
@@ -658,7 +689,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: UpdateCertificateLabel
      */
     updateCertificateLabel(input: UpdateCertificateLabelRequest, options?: RpcOptions): UnaryCall<UpdateCertificateLabelRequest, CertificateResponse> {
-        const method = this.methods[19], opt = this._transport.mergeOptions(options);
+        const method = this.methods[20], opt = this._transport.mergeOptions(options);
         return stackIntercept<UpdateCertificateLabelRequest, CertificateResponse>("unary", this._transport, method, opt, input);
     }
     /**
@@ -667,7 +698,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: RevokeCertificate
      */
     revokeCertificate(input: RevokeCertificateRequest, options?: RpcOptions): UnaryCall<RevokeCertificateRequest, RevokedCertificateResponse> {
-        const method = this.methods[20], opt = this._transport.mergeOptions(options);
+        const method = this.methods[21], opt = this._transport.mergeOptions(options);
         return stackIntercept<RevokeCertificateRequest, RevokedCertificateResponse>("unary", this._transport, method, opt, input);
     }
     /**
@@ -676,7 +707,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: ListRevokedCertificates
      */
     listRevokedCertificates(input: ListRevokedCertificatesRequest, options?: RpcOptions): UnaryCall<ListRevokedCertificatesRequest, RevokedCertificatesResponse> {
-        const method = this.methods[21], opt = this._transport.mergeOptions(options);
+        const method = this.methods[22], opt = this._transport.mergeOptions(options);
         return stackIntercept<ListRevokedCertificatesRequest, RevokedCertificatesResponse>("unary", this._transport, method, opt, input);
     }
     // 
@@ -689,7 +720,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: GetCRL
      */
     getCRL(input: GetCrlRequest, options?: RpcOptions): UnaryCall<GetCrlRequest, CrlResponse> {
-        const method = this.methods[22], opt = this._transport.mergeOptions(options);
+        const method = this.methods[23], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetCrlRequest, CrlResponse>("unary", this._transport, method, opt, input);
     }
     /**
@@ -702,7 +733,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: PublishCrls
      */
     publishCrls(input: PublishCrlsRequest, options?: RpcOptions): UnaryCall<PublishCrlsRequest, CrlsResponse> {
-        const method = this.methods[23], opt = this._transport.mergeOptions(options);
+        const method = this.methods[24], opt = this._transport.mergeOptions(options);
         return stackIntercept<PublishCrlsRequest, CrlsResponse>("unary", this._transport, method, opt, input);
     }
     /**
@@ -717,7 +748,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: ImportCrl
      */
     importCrl(input: ImportCrlRequest, options?: RpcOptions): UnaryCall<ImportCrlRequest, CrlResponse> {
-        const method = this.methods[24], opt = this._transport.mergeOptions(options);
+        const method = this.methods[25], opt = this._transport.mergeOptions(options);
         return stackIntercept<ImportCrlRequest, CrlResponse>("unary", this._transport, method, opt, input);
     }
     /**
@@ -727,7 +758,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: SignOCSP
      */
     signOCSP(input: OCSPRequest, options?: RpcOptions): UnaryCall<OCSPRequest, OCSPResponse> {
-        const method = this.methods[25], opt = this._transport.mergeOptions(options);
+        const method = this.methods[26], opt = this._transport.mergeOptions(options);
         return stackIntercept<OCSPRequest, OCSPResponse>("unary", this._transport, method, opt, input);
     }
     // 
@@ -742,7 +773,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: GetPolicy
      */
     getPolicy(input: GetPolicyRequest, options?: RpcOptions): UnaryCall<GetPolicyRequest, ApprovalPolicy> {
-        const method = this.methods[26], opt = this._transport.mergeOptions(options);
+        const method = this.methods[27], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetPolicyRequest, ApprovalPolicy>("unary", this._transport, method, opt, input);
     }
     /**
@@ -756,7 +787,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: SetPolicy
      */
     setPolicy(input: SetPolicyRequest, options?: RpcOptions): UnaryCall<SetPolicyRequest, ApprovalPolicy> {
-        const method = this.methods[27], opt = this._transport.mergeOptions(options);
+        const method = this.methods[28], opt = this._transport.mergeOptions(options);
         return stackIntercept<SetPolicyRequest, ApprovalPolicy>("unary", this._transport, method, opt, input);
     }
     /**
@@ -769,7 +800,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: CreateCeremony
      */
     createCeremony(input: CreateCeremonyRequest, options?: RpcOptions): UnaryCall<CreateCeremonyRequest, Ceremony> {
-        const method = this.methods[28], opt = this._transport.mergeOptions(options);
+        const method = this.methods[29], opt = this._transport.mergeOptions(options);
         return stackIntercept<CreateCeremonyRequest, Ceremony>("unary", this._transport, method, opt, input);
     }
     /**
@@ -781,7 +812,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: ApproveCeremony
      */
     approveCeremony(input: ApproveCeremonyRequest, options?: RpcOptions): UnaryCall<ApproveCeremonyRequest, Ceremony> {
-        const method = this.methods[29], opt = this._transport.mergeOptions(options);
+        const method = this.methods[30], opt = this._transport.mergeOptions(options);
         return stackIntercept<ApproveCeremonyRequest, Ceremony>("unary", this._transport, method, opt, input);
     }
     /**
@@ -791,7 +822,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: RejectCeremony
      */
     rejectCeremony(input: RejectCeremonyRequest, options?: RpcOptions): UnaryCall<RejectCeremonyRequest, Ceremony> {
-        const method = this.methods[30], opt = this._transport.mergeOptions(options);
+        const method = this.methods[31], opt = this._transport.mergeOptions(options);
         return stackIntercept<RejectCeremonyRequest, Ceremony>("unary", this._transport, method, opt, input);
     }
     /**
@@ -800,7 +831,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: CancelCeremony
      */
     cancelCeremony(input: CancelCeremonyRequest, options?: RpcOptions): UnaryCall<CancelCeremonyRequest, Ceremony> {
-        const method = this.methods[31], opt = this._transport.mergeOptions(options);
+        const method = this.methods[32], opt = this._transport.mergeOptions(options);
         return stackIntercept<CancelCeremonyRequest, Ceremony>("unary", this._transport, method, opt, input);
     }
     /**
@@ -812,7 +843,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: ExecuteCeremony
      */
     executeCeremony(input: ExecuteCeremonyRequest, options?: RpcOptions): UnaryCall<ExecuteCeremonyRequest, ExecuteCeremonyResponse> {
-        const method = this.methods[32], opt = this._transport.mergeOptions(options);
+        const method = this.methods[33], opt = this._transport.mergeOptions(options);
         return stackIntercept<ExecuteCeremonyRequest, ExecuteCeremonyResponse>("unary", this._transport, method, opt, input);
     }
     /**
@@ -822,7 +853,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: GetCeremony
      */
     getCeremony(input: GetCeremonyRequest, options?: RpcOptions): UnaryCall<GetCeremonyRequest, Ceremony> {
-        const method = this.methods[33], opt = this._transport.mergeOptions(options);
+        const method = this.methods[34], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetCeremonyRequest, Ceremony>("unary", this._transport, method, opt, input);
     }
     /**
@@ -833,7 +864,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: ListCeremonies
      */
     listCeremonies(input: ListCeremoniesRequest, options?: RpcOptions): UnaryCall<ListCeremoniesRequest, CeremoniesResponse> {
-        const method = this.methods[34], opt = this._transport.mergeOptions(options);
+        const method = this.methods[35], opt = this._transport.mergeOptions(options);
         return stackIntercept<ListCeremoniesRequest, CeremoniesResponse>("unary", this._transport, method, opt, input);
     }
     // 
@@ -850,7 +881,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: GetSummary
      */
     getSummary(input: GetSummaryRequest, options?: RpcOptions): UnaryCall<GetSummaryRequest, SummaryResponse> {
-        const method = this.methods[35], opt = this._transport.mergeOptions(options);
+        const method = this.methods[36], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetSummaryRequest, SummaryResponse>("unary", this._transport, method, opt, input);
     }
 }

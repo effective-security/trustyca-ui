@@ -29,6 +29,7 @@ import {
   GetPolicyRequest,
   GetProfileRequest,
   GetProfileTemplatesRequest,
+  GetServerMetadataRequest,
   GetSummaryRequest,
   ImportCrlRequest,
   ImportIssuerRequest,
@@ -52,6 +53,7 @@ import {
   RevokedCertificateResponse,
   RevokedCertificatesResponse,
   RootsResponse,
+  ServerMetadata,
   SetPolicyRequest,
   SignCertificateRequest,
   SignIssuerCertificateRequest,
@@ -96,6 +98,12 @@ export interface ICaService {
   deleteIssuer(req: PartialMessage<DeleteIssuerRequest>): Promise<void>;
   /** The key providers a new issuer of the type may use, by name */
   getKeyProviders(req: PartialMessage<GetKeyProvidersRequest>): Promise<KeyProvidersResponse>;
+  /**
+   * What the deployment tells the people who set up an issuer: the public
+   * addresses its operator configured. A server older than the call
+   * answers UNIMPLEMENTED.
+   */
+  getServerMetadata(req?: PartialMessage<GetServerMetadataRequest>): Promise<ServerMetadata>;
   getIssuer(req: PartialMessage<GetIssuerRequest>): Promise<Issuer>;
   listIssuers(req: PartialMessage<ListIssuersRequest>): Promise<IssuersResponse>;
   registerRoot(req: PartialMessage<RegisterRootRequest>): Promise<RootCertificate>;
@@ -207,6 +215,12 @@ export class CaService implements ICaService {
   getKeyProviders(req: PartialMessage<GetKeyProvidersRequest>): Promise<KeyProvidersResponse> {
     return this.call('getKeyProviders', GetKeyProvidersRequest.create(req), (i, o) =>
       this.$rpc.getKeyProviders(i, o),
+    );
+  }
+
+  getServerMetadata(req: PartialMessage<GetServerMetadataRequest> = {}): Promise<ServerMetadata> {
+    return this.call('getServerMetadata', GetServerMetadataRequest.create(req), (i, o) =>
+      this.$rpc.getServerMetadata(i, o),
     );
   }
 

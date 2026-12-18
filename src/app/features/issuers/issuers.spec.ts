@@ -12,6 +12,7 @@ import {
   Issuer,
   IssuerConfig,
   IssuerStatus_Enum,
+  IssuerURLs,
 } from 'src/services/trustyca/protogen/pkix';
 import { ItemStatus_Enum } from 'src/services/trustyca/protogen/types';
 import { CaUnavailableError } from 'src/services/trustyca/rpc/errors';
@@ -36,8 +37,16 @@ import {
   signIn,
   TestApi,
   upstreamIssuer,
+  urlTemplates,
   VIEWER_METHODS,
 } from '../../testing/test-api';
+
+/** The public host of the deployment: neither the console nor the API is served there */
+const PKI_AIA = 'http://pki.acme.test/v1/cert/:ISSUER_ID';
+const PKI_OCSP = 'http://pki.acme.test/v1/ocspi/:ISSUER_ID';
+const PKI_CRL = 'http://pki.acme.test/v1/crl/:ISSUER_ID';
+/** A second listener the operator allows for the issuer certificate */
+const ALT_AIA = 'https://pki-b.acme.test/v1/cert/:ISSUER_ID';
 
 const unavailable = () =>
   new CaUnavailableError(new RpcError('CA is not available', 'UNAVAILABLE'));
@@ -87,6 +96,12 @@ describe('Issuers', () => {
     }
   };
   const submit = (form: Element | null | undefined) => form?.dispatchEvent(new Event('submit'));
+  /** The value of one of the URL fields ('.aia-url', '.ocsp-url', '.crl-url'), text or choice */
+  const address = (el: HTMLElement, field: string) =>
+    el.querySelector<HTMLInputElement>(`${field} input`)?.value ??
+    el.querySelector(`${field} .mat-mdc-select-value`)?.textContent?.trim();
+  const hint = (el: HTMLElement, field: string) =>
+    el.querySelector(`${field} .url-hint`)?.textContent?.replace(/\s+/g, ' ').trim();
   const click = (root: ParentNode | null | undefined, selector: string) =>
     root?.querySelector<HTMLElement>(selector)?.click();
   const select = async (harness: RouterTestingHarness, selector: string, option: string) => {
@@ -617,6 +632,69 @@ describe('Issuers', () => {
       expect(el.querySelector('form.config-panel')).not.toBeNull();
     });
 
+    it('lets an issuer keep an address the server no longer lists, and change it to a listed one', async () => {
+      api.ca.issuerUrls = IssuerURLs.create({
+        AiaURL: urlTemplates(PKI_AIA, [PKI_AIA, ALT_AIA]),
+        OcspURL: urlTemplates(),
+        CrlURL: urlTemplates(PKI_CRL),
+      });
+      const h = await open('/issuers/i1/configuration');
+      const el = page(h);
+      click(el, '.edit-button');
+      await flush(h);
+      // the issuer was registered before the list: its address is in place and may stay
+      expect(address(el, '.aia-url')).toBe(ISSUER_CONFIG.AiaURL);
+      expect(hint(el, '.aia-url')).toContain('no longer lists this address');
+      // an address of the issuer is never replaced by the one the server suggests
+      expect(address(el, '.crl-url')).toBe(ISSUER_CONFIG.CrlURL);
+      expect(hint(el, '.crl-url')).toContain(
+        'Not the public host the server suggests (pki.acme.test).',
+      );
+      expect(address(el, '.ocsp-url')).toBe(ISSUER_CONFIG.OcspURL);
+      expect(hint(el, '.ocsp-url')).toBeUndefined();
+      setValue(el.querySelector('input[formControlName="CrlExpiry"]'), '72h');
+      submit(el.querySelector('form.config-panel'));
+      await flush(h);
+      expect(api.ca.updateIssuer).toHaveBeenLastCalledWith({
+        ID: 'i1',
+        Config: expect.objectContaining({
+          AiaURL: ISSUER_CONFIG.AiaURL,
+          CrlURL: ISSUER_CONFIG.CrlURL,
+          CrlExpiry: '72h',
+        }),
+        ProjectID: '',
+      });
+
+      click(el, '.edit-button');
+      await flush(h);
+      await select(h, '.aia-url .url-select', ALT_AIA);
+      expect(hint(el, '.aia-url')).toBe('The server accepts these addresses only.');
+      click(el, '.crl-url .use-offer');
+      await flush(h);
+      expect(hint(el, '.crl-url')).toBe('Suggested by the server.');
+      submit(el.querySelector('form.config-panel'));
+      await flush(h);
+      expect(api.ca.updateIssuer).toHaveBeenLastCalledWith({
+        ID: 'i1',
+        Config: expect.objectContaining({ AiaURL: ALT_AIA, CrlURL: PKI_CRL }),
+        ProjectID: '',
+      });
+      // once changed, the address outside the list cannot be chosen again
+      click(el, '.edit-button');
+      await flush(h);
+      const loader = TestbedHarnessEnvironment.loader(h.fixture);
+      const list = await loader.getHarness(
+        MatSelectHarness.with({ selector: '.aia-url .url-select' }),
+      );
+      await list.open();
+      const options = await Promise.all((await list.getOptions()).map((o) => o.getText()));
+      expect(options).toEqual([
+        'None: the certificates carry no address',
+        `${PKI_AIA} Suggested by the server`,
+        ALT_AIA,
+      ]);
+    });
+
     it('shows a Viewer the configuration without Edit, and a missing issuer as not found', async () => {
       api.auth.scope = callerScope(Role_Enum.Viewer, VIEWER_METHODS);
       signIn(api.user, 'org1', 'Viewer');
@@ -871,9 +949,11 @@ describe('Issuers', () => {
       await select(h, '.profile-select', 'tenant_ca');
       await next(h);
       expect(step(h)).toBe('Configuration');
-      expect(el.querySelector<HTMLInputElement>('input[formControlName="AiaURL"]')?.value).toBe(
+      expect(el.querySelector<HTMLInputElement>('.aia-url input')?.value).toBe(
         'http://localhost:8888/v1/cert/:ISSUER_ID',
       );
+      // the server configured no address: nothing is offered next to the parent's
+      expect(el.querySelector('.url-hint')).toBeNull();
       expect(el.querySelector('.copy-config')?.textContent).toContain('Copy from issuing');
       setValue(el.querySelector('input[formControlName="CrlExpiry"]'), '24h');
       await next(h);
@@ -924,6 +1004,176 @@ describe('Issuers', () => {
       const made = api.ca.issuers.find((i) => i.Label === 'issuing2');
       expect(made?.Status).toBe(IssuerStatus_Enum.Active);
       expect(el.querySelector('.result-link')?.getAttribute('href')).toBe(`/issuers/${made?.ID}`);
+    });
+
+    describe('public addresses', () => {
+      /** The Configuration step of a root that signs itself */
+      const rootConfiguration = async () => {
+        const h = await rootSigning();
+        await select(h, '.profile-select', 'root_ca');
+        await next(h);
+        expect(step(h)).toBe('Configuration');
+        return h;
+      };
+      /** The Configuration step of an issuer under the issuing CA of the org */
+      const childConfiguration = async () => {
+        const h = await open('/issuers/register');
+        setValue(page(h).querySelector('input[formControlName="label"]'), 'issuing2');
+        await next(h);
+        await next(h);
+        setValue(page(h).querySelector('input[formControlName="CommonName"]'), 'Issuing 2');
+        await next(h);
+        await next(h);
+        await select(h, '.parent-select', 'issuing');
+        await select(h, '.profile-select', 'tenant_ca');
+        await next(h);
+        expect(step(h)).toBe('Configuration');
+        return h;
+      };
+      const requested = () =>
+        api.ca.createCeremony.mock.lastCall?.[0].IssuerKey?.Config as IssuerConfig | undefined;
+
+      it('fills the addresses of a new root with the ones the server suggests, on its public host', async () => {
+        api.ca.issuerUrls = IssuerURLs.create({
+          AiaURL: urlTemplates(PKI_AIA),
+          OcspURL: urlTemplates(PKI_OCSP),
+          CrlURL: urlTemplates(PKI_CRL),
+        });
+        const h = await rootConfiguration();
+        const el = page(h);
+        expect(api.ca.getServerMetadata).toHaveBeenCalledTimes(1);
+        // the addresses are the ones of the answer, never the origin of the console
+        expect(address(el, '.aia-url')).toBe(PKI_AIA);
+        expect(address(el, '.ocsp-url')).toBe(PKI_OCSP);
+        expect(address(el, '.crl-url')).toBe(PKI_CRL);
+        expect(address(el, '.aia-url')).not.toContain(location.host);
+        expect(hint(el, '.aia-url')).toBe('Suggested by the server.');
+        expect(el.querySelector('.url-select')).toBeNull();
+        // the responder the OCSP URL needs is asked for at once
+        expect(texts(el, 'mat-error')).toEqual(['Required with an OCSP URL.']);
+        await next(h);
+        expect(step(h)).toBe('Configuration');
+
+        // any other address is accepted, and the one of another host is pointed out
+        setValue(
+          el.querySelector('.aia-url input'),
+          'https://console.acme.test/v1/cert/:ISSUER_ID',
+        );
+        await flush(h);
+        expect(hint(el, '.aia-url')).toBe(
+          `Not the public host the server suggests (pki.acme.test). The server suggests ${PKI_AIA} Use it`,
+        );
+        click(el, '.aia-url .use-offer');
+        await flush(h);
+        expect(address(el, '.aia-url')).toBe(PKI_AIA);
+        setValue(el.querySelector('input[formControlName="DelegatedOcspProfile"]'), 'ocsp');
+        await next(h);
+        expect(step(h)).toBe('Review');
+        click(el, '.register-button');
+        await flush(h);
+        expect(requested()).toMatchObject({
+          AiaURL: PKI_AIA,
+          OcspURL: PKI_OCSP,
+          CrlURL: PKI_CRL,
+          DelegatedOcspProfile: 'ocsp',
+        });
+      });
+
+      it('offers no OCSP URL where the deployment has no responder, and keeps an address the person emptied', async () => {
+        api.ca.issuerUrls = IssuerURLs.create({
+          AiaURL: urlTemplates(PKI_AIA),
+          OcspURL: urlTemplates(),
+          CrlURL: urlTemplates(PKI_CRL),
+        });
+        const h = await rootConfiguration();
+        const el = page(h);
+        expect(address(el, '.ocsp-url')).toBe('');
+        expect(hint(el, '.ocsp-url')).toBeUndefined();
+        expect(texts(el, 'mat-error')).toEqual([]);
+        setValue(el.querySelector('.crl-url input'), '');
+        await flush(h);
+        expect(hint(el, '.crl-url')).toBe(`The server suggests ${PKI_CRL} Use it`);
+        await next(h);
+        expect(step(h)).toBe('Review');
+        const settings = texts(el, '.config-details .kv-list dd');
+        expect(settings.slice(0, 3)).toEqual([
+          PKI_AIA,
+          'None: the certificates carry no address',
+          'None: the certificates carry no address',
+        ]);
+        click(el, '.register-button');
+        await flush(h);
+        expect(requested()).toMatchObject({
+          AiaURL: PKI_AIA,
+          OcspURL: '',
+          CrlURL: '',
+          DelegatedOcspProfile: '',
+        });
+      });
+
+      it('keeps the addresses of the parent and fills the one it has not', async () => {
+        api.ca.issuers = api.ca.issuers.map((i) =>
+          i.ID === 'i1'
+            ? Issuer.create({ ...i, Config: IssuerConfig.create({ ...ISSUER_CONFIG, CrlURL: '' }) })
+            : i,
+        );
+        api.ca.issuerUrls = IssuerURLs.create({
+          AiaURL: urlTemplates(PKI_AIA),
+          OcspURL: urlTemplates(PKI_OCSP),
+          CrlURL: urlTemplates(PKI_CRL),
+        });
+        const h = await childConfiguration();
+        const el = page(h);
+        expect(address(el, '.aia-url')).toBe(ISSUER_CONFIG.AiaURL);
+        expect(hint(el, '.aia-url')).toContain(
+          'Not the public host the server suggests (pki.acme.test).',
+        );
+        expect(address(el, '.ocsp-url')).toBe(ISSUER_CONFIG.OcspURL);
+        expect(address(el, '.crl-url')).toBe(PKI_CRL);
+        expect(hint(el, '.crl-url')).toBe('Suggested by the server.');
+        // the copy is the parent as it is: its missing address stays missing
+        click(el, '.copy-config');
+        await flush(h);
+        expect(address(el, '.aia-url')).toBe(ISSUER_CONFIG.AiaURL);
+        expect(address(el, '.crl-url')).toBe('');
+      });
+
+      it('offers the listed addresses only, and refuses the one of a parent outside the list', async () => {
+        api.ca.issuerUrls = IssuerURLs.create({
+          AiaURL: urlTemplates(PKI_AIA, [PKI_AIA, ALT_AIA]),
+          OcspURL: urlTemplates(),
+          CrlURL: urlTemplates('', [PKI_CRL]),
+        });
+        const h = await childConfiguration();
+        const el = page(h);
+        // inherited from a parent registered before the list: shown, not replaced
+        expect(address(el, '.aia-url')).toBe(ISSUER_CONFIG.AiaURL);
+        expect(hint(el, '.aia-url')).toBe(
+          'The server does not accept this address: choose another, or none.',
+        );
+        expect(address(el, '.crl-url')).toBe(ISSUER_CONFIG.CrlURL);
+        // an address without a list takes what the parent has
+        expect(el.querySelector('.ocsp-url .url-select')).toBeNull();
+        expect(address(el, '.ocsp-url')).toBe(ISSUER_CONFIG.OcspURL);
+        await next(h);
+        expect(step(h)).toBe('Configuration');
+        expect(texts(el, '.aia-url mat-error')).toEqual([
+          'The server does not accept this address: choose another, or none.',
+        ]);
+
+        await select(h, '.aia-url .url-select', ALT_AIA);
+        await select(h, '.crl-url .url-select', 'None');
+        expect(hint(el, '.aia-url')).toBe('The server accepts these addresses only.');
+        await next(h);
+        expect(step(h)).toBe('Review');
+        click(el, '.register-button');
+        await flush(h);
+        expect(requested()).toMatchObject({
+          AiaURL: ALT_AIA,
+          OcspURL: ISSUER_CONFIG.OcspURL,
+          CrlURL: '',
+        });
+      });
     });
 
     it('requires a successful provider lookup before continuing', async () => {
@@ -1214,6 +1464,69 @@ describe('Issuers', () => {
       });
       expect(url()).toBe('/issuers/i10/overview');
       expect(el.querySelector('h1')?.textContent).toBe('imported');
+    });
+
+    it('takes the addresses by hand from a server that has no metadata', async () => {
+      api.ca.getServerMetadata.mockRejectedValueOnce(
+        new RpcError('unknown method GetServerMetadata for service pb.CA', 'UNIMPLEMENTED'),
+      );
+      const h = await open('/issuers/import');
+      const el = page(h);
+      expect(api.ca.getServerMetadata).toHaveBeenCalledTimes(1);
+      // an older deployment is no failure: the fields are the ones it always had
+      expect(el.querySelector('.urls-error')).toBeNull();
+      expect(el.querySelector('.url-hint')).toBeNull();
+      expect(el.querySelector('.url-select')).toBeNull();
+      expect(address(el, '.aia-url')).toBe('');
+      setValue(el.querySelector('input[formControlName="label"]'), 'imported');
+      setValue(el.querySelector('.certificate-input textarea'), CERT_PEM);
+      el.querySelector<HTMLInputElement>('mat-radio-button[value="pem"] input')?.click();
+      await flush(h);
+      setValue(el.querySelector('.key-input textarea'), KEY_PEM);
+      setValue(el.querySelector('.aia-url input'), 'ca.acme.test/cert');
+      submit(el.querySelector('form.panel'));
+      await flush(h);
+      expect(texts(el, '.aia-url mat-error')).toEqual(['An http or https URL.']);
+      expect(api.ca.importIssuer).not.toHaveBeenCalled();
+      setValue(el.querySelector('.aia-url input'), 'http://ca.acme.test/cert/:ISSUER_ID');
+      submit(el.querySelector('form.panel'));
+      await flush(h);
+      expect(api.ca.importIssuer).toHaveBeenCalledWith(
+        expect.objectContaining({
+          Config: expect.objectContaining({
+            AiaURL: 'http://ca.acme.test/cert/:ISSUER_ID',
+            OcspURL: '',
+            CrlURL: '',
+          }),
+        }),
+      );
+    });
+
+    it('says when the server did not answer for its addresses, and fills only what nobody entered', async () => {
+      api.ca.issuerUrls = IssuerURLs.create({
+        AiaURL: urlTemplates(PKI_AIA),
+        OcspURL: urlTemplates(),
+        CrlURL: urlTemplates(PKI_CRL),
+      });
+      api.ca.getServerMetadata.mockRejectedValueOnce(unavailable());
+      const h = await open('/issuers/import');
+      const el = page(h);
+      expect(el.querySelector('.urls-error')?.textContent).toContain(
+        'Could not ask the server for its public addresses',
+      );
+      // the form stays usable: the server checks what is sent
+      expect(address(el, '.crl-url')).toBe('');
+      setValue(el.querySelector('.aia-url input'), 'http://ca.acme.test/cert/:ISSUER_ID');
+      click(el, '.urls-error .retry-button');
+      await flush(h);
+      expect(api.ca.getServerMetadata).toHaveBeenCalledTimes(2);
+      expect(el.querySelector('.urls-error')).toBeNull();
+      expect(address(el, '.aia-url')).toBe('http://ca.acme.test/cert/:ISSUER_ID');
+      expect(hint(el, '.aia-url')).toContain(
+        'Not the public host the server suggests (pki.acme.test).',
+      );
+      expect(address(el, '.crl-url')).toBe(PKI_CRL);
+      expect(address(el, '.ocsp-url')).toBe('');
     });
 
     it('imports a key by its URI in a ceremony and keeps the refusal of the server on the form', async () => {

@@ -389,7 +389,10 @@ are asked for as ceremonies (section 8.10) and the page opens the ceremony.
     `:ISSUER_ID` or `${ISSUER_ID}`, CRL expiry and renewal, OCSP expiry, delegated OCSP
     profile, required with an OCSP URL since the issuer key signs no OCSP
     response, allowed profiles, omit disabled extensions), saved with
-    `UpdateIssuer{Config}`.
+    `UpdateIssuer{Config}`. The URL fields follow the public addresses of
+    the server (below); an address the issuer has stays until the person
+    changes it. An empty URL reads "None: the certificates carry no
+    address", since the server applies no default in its place.
   - Actions, each for the status that allows it:
 
     | Action | Status | Call |
@@ -424,8 +427,33 @@ are asked for as ceremonies (section 8.10) and the page opens the ceremony.
   can add, edit or copy a template in a dialog and keep their draft.
   Configuration lists active wildcard profiles in the new issuer's scope
   for multiple selection. It retains previously configured labels even when
-  unavailable. Public URLs are manual until BE-15. Never infer them from
-  the console host or overwrite a value the operator entered or inherited.
+  unavailable.
+- **Public addresses** (`GetServerMetadata`, BE-15): the Register stepper,
+  the Import form and the Configuration tab ask the server once for
+  `IssuerURLs` and show each of `AiaURL`, `OcspURL` and `CrlURL` by what the
+  operator configured for it. The addresses are that answer and nothing
+  else: never infer one from the console host or the API origin, which an
+  administrative host or an offline tier would get wrong, and never
+  overwrite a value the operator entered or inherited.
+
+  | The server | The field | A new issuer (Register, Import) |
+  | ---------- | --------- | ------------------------------- |
+  | lists `Allowed` templates (`Restricted`) | A choice: none, the listed templates with the default marked, and the address in place when the list does not hold it | Starts from `Default`, when there is one. An address outside the list is refused before the request is sent (`urlNotAllowed`) |
+  | names a `Default` only (`Suggested`) | A text; the default is one click away ("Use it"), and a template on another host than the default is pointed out | Starts from `Default`; any other address is accepted |
+  | says nothing (`Unconfigured`), or is older than the call (`UNIMPLEMENTED`) | A text, as before | Starts empty |
+
+  Only an address nobody entered is filled: in Register the configuration
+  is the parent's while the form is untouched, and the default fills what
+  the parent has not; "Copy from" copies the parent as it is. An address
+  the person emptied stays empty. A default OCSP URL asks for the delegated
+  responder profile at once, as a typed one does; a deployment without a
+  responder leaves `ocsp` unconfigured. The Configuration tab fills
+  nothing: the address of the issuer is shown, and under a list it may stay
+  (the server lets an update keep it) but cannot be chosen again once
+  changed. The two spellings of the placeholder are one template. The
+  lists decide, not `Mode`, as in the check of the server. A lookup that
+  fails otherwise is shown with a retry while the fields stay usable: the
+  server checks what is sent.
 - **Import** (`ImportIssuer`): label, type, certificate, intermediates and
   root PEM paste or file drop, configuration, and the key. A key by the URI of
   a provider (made with `xpkitui` or `hsm-tool`) is imported in a ceremony
@@ -1155,7 +1183,7 @@ which the copied folders already use.
 | BE-12 | Done in `trustyca` (RM-011): `CA.GetKeyProviders{ProjectID, Type}` names the key providers of the deployment an issuer of the type may use, with their kind and description and nothing of their configuration | done |
 | BE-13 | Done in `trustyca` (RM-011): `CA.DeleteIssuer` gives up a `Pending` issuer with its key and frees its label, and removes an upstream CA | done |
 | BE-14 | Done in `trustyca` (`authorities.md`, phases 11 to 18): ceremonies and the approval policy (`CreateCeremony`, `ApproveCeremony`, `RejectCeremony`, `CancelCeremony`, `ExecuteCeremony`, `GetCeremony`, `ListCeremonies`, `GetPolicy`, `SetPolicy`), the signing step of a tier (`SignIssuerCertificate`, `Issuer.CsrSha256`), the profile catalog (`GetProfileTemplates`, `RegisterProfile{Template}`, `CertProfile.Template`), and upstream CAs with their CRLs (the issuer status `External`, `ImportCrl`) | sections 8.1, 8.3, 8.7, 8.9, 8.10 |
-| BE-15 | Open in trustyca RM-015. Provide operator-approved public URL templates and defaults for AIA, OCSP and CDP via tenant server metadata. | Issuer URL defaults |
+| BE-15 | Done in `trustyca` (RM-015): `CA.GetServerMetadata` returns `IssuerURLs`, the public addresses the operator configured (`ca.issuer_urls`) for `AiaURL`, `OcspURL` and `CrlURL`, each with a default template, the allowed list and a mode; a list is enforced where the settings of an issuer are written | section 8.1 |
 
 The console does not need the JSON route of `pb.CA` on the `wfe` that the
 backend plan lists as a follow-up for the Web UI (section 2.1).

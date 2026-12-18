@@ -4,17 +4,22 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { IssuerConfig } from 'src/services/trustyca/protogen/pkix';
 import { ItemStatus_Enum } from 'src/services/trustyca/protogen/types';
 import { RequestError } from '../../shared/ca-state/request-error';
 import { ANY_ISSUER, byLabelInScope } from '../profiles/profile.model';
 import { IssuerProfileOptions } from './issuer-profile-options';
 import { ISSUER_ID_PLACEHOLDER, IssuerConfigForm } from './issuer-config.model';
+import { IssuerUrlField } from './issuer-url-field';
+import { IssuerUrlOptions } from './issuer-url-options';
 
 /**
  * The fields of an IssuerConfig (DESIGN.md section 8.1): the URL templates
- * of AIA, OCSP and CRL, the CRL and OCSP timings, the delegated OCSP
- * profile, the allowed profiles and the extension policy. The register
- * stepper, the import form and the Configuration tab share it.
+ * of AIA, OCSP and CRL under what the server offers and accepts for them,
+ * the CRL and OCSP timings, the delegated OCSP profile, the allowed profiles
+ * and the extension policy. The register stepper, the import form and the
+ * Configuration tab share it; each provides IssuerProfileOptions and
+ * IssuerUrlOptions and attaches its form to the latter.
  */
 @Component({
   selector: 'app-issuer-config-form',
@@ -24,54 +29,50 @@ import { ISSUER_ID_PLACEHOLDER, IssuerConfigForm } from './issuer-config.model';
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    IssuerUrlField,
     RequestError,
   ],
   template: `<div class="config-form" [formGroup]="form()">
     <p class="config-note">
-      Enter public URLs that certificate verifiers can reach. Use <code>{{ placeholder }}</code> for
-      the issuer key identifier in URLs. Before setting an OCSP URL, copy the responder profile from
-      the catalog. For the ocsp template, enter its label in Delegated OCSP profile and select it in
-      Allowed profiles.
+      The certificates the issuer signs carry these public URLs, which their verifiers must reach.
+      The server names the addresses its operator configured; <code>{{ placeholder }}</code> stands
+      for the issuer key identifier. An OCSP URL needs a responder: copy the ocsp profile from the
+      catalog, enter its label in Delegated OCSP profile and select it in Allowed profiles, or leave
+      the OCSP URL empty.
     </p>
-    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="wide">
-      <mat-label>AIA issuer URL</mat-label>
-      <input
-        matInput
-        formControlName="AiaURL"
-        placeholder="https://ca.example.com/v1/cert/:ISSUER_ID"
-        autocomplete="off"
-        spellcheck="false"
+    <app-issuer-url-field
+      class="wide aia-url"
+      label="AIA issuer URL"
+      example="https://ca.example.com/v1/cert/:ISSUER_ID"
+      [control]="form().controls.AiaURL"
+      [policy]="urls.policies()?.AiaURL"
+      [kept]="kept()?.AiaURL ?? ''"
+    />
+    <app-issuer-url-field
+      class="wide ocsp-url"
+      label="OCSP URL"
+      example="https://ca.example.com/v1/ocspi/:ISSUER_ID"
+      [control]="form().controls.OcspURL"
+      [policy]="urls.policies()?.OcspURL"
+      [kept]="kept()?.OcspURL ?? ''"
+    />
+    <app-issuer-url-field
+      class="wide crl-url"
+      label="CRL distribution point URL"
+      example="https://ca.example.com/v1/crl/:ISSUER_ID"
+      [control]="form().controls.CrlURL"
+      [policy]="urls.policies()?.CrlURL"
+      [kept]="kept()?.CrlURL ?? ''"
+    />
+    @if (urls.error(); as error) {
+      <app-request-error
+        class="wide urls-error"
+        [error]="error"
+        context="Could not ask the server for its public addresses"
+        [allowRetry]="true"
+        (retry)="urls.reload()"
       />
-      @if (form().controls.AiaURL.hasError('urlTemplate')) {
-        <mat-error>An http or https URL.</mat-error>
-      }
-    </mat-form-field>
-    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="wide">
-      <mat-label>OCSP URL</mat-label>
-      <input
-        matInput
-        formControlName="OcspURL"
-        placeholder="https://ca.example.com/v1/ocspi/:ISSUER_ID"
-        autocomplete="off"
-        spellcheck="false"
-      />
-      @if (form().controls.OcspURL.hasError('urlTemplate')) {
-        <mat-error>An http or https URL.</mat-error>
-      }
-    </mat-form-field>
-    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="wide">
-      <mat-label>CRL distribution point URL</mat-label>
-      <input
-        matInput
-        formControlName="CrlURL"
-        placeholder="https://ca.example.com/v1/crl/:ISSUER_ID"
-        autocomplete="off"
-        spellcheck="false"
-      />
-      @if (form().controls.CrlURL.hasError('urlTemplate')) {
-        <mat-error>An http or https URL.</mat-error>
-      }
-    </mat-form-field>
+    }
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>CRL expiry</mat-label>
       <input matInput formControlName="CrlExpiry" placeholder="48h" autocomplete="off" />
@@ -179,6 +180,9 @@ import { ISSUER_ID_PLACEHOLDER, IssuerConfigForm } from './issuer-config.model';
 export class IssuerConfigFormFields {
   readonly form = input.required<IssuerConfigForm>();
   readonly projectId = input.required<string>();
+  /** The configuration the issuer has, for an update: its addresses may stay */
+  readonly kept = input<IssuerConfig>();
+  protected readonly urls = inject(IssuerUrlOptions);
   private readonly catalog = inject(IssuerProfileOptions);
   protected readonly profiles = this.catalog.profiles;
   protected readonly allowed = computed(() =>

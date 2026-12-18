@@ -91,7 +91,7 @@ describe('issuer configuration model', () => {
     expect(run('https://with space')).not.toBeNull();
   });
 
-  it('describes a configuration with the server defaults for the empty fields', () => {
+  it('describes a configuration: no address for an empty URL, the server defaults for the timings', () => {
     const items = describeConfig(undefined);
     expect(items.map((i) => i.key)).toEqual([
       'AIA issuer URL',
@@ -104,7 +104,11 @@ describe('issuer configuration model', () => {
       'Allowed profiles',
       'Disabled extensions',
     ]);
-    expect(items[0].empty).toBe('Server default');
+    // the server applies no address in place of one left out
+    expect(items.slice(0, 3).map((i) => i.empty)).toEqual(
+      Array(3).fill('None: the certificates carry no address'),
+    );
+    expect(items[3].empty).toBe('Server default');
     expect(items[8].value).toBe('Refused');
     const full = describeConfig(config);
     expect(full[7].value).toBe('tenant_ca, server');

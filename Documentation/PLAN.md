@@ -218,7 +218,7 @@ The console phases reference these dependencies on `trustyca`.
 | BE-12 | Done in `trustyca` (RM-011, its PLAN.md phase 13): `CA.GetKeyProviders{ProjectID, Type}`, `Admin` with `ca:read`, names the key providers of the deployment an issuer of the type may use (`Name`, `Kind`, `Description`, `Types`) and nothing of their configuration | done | nothing |
 | BE-13 | Done in `trustyca` (RM-011, its PLAN.md phase 14): `CA.DeleteIssuer{ID, ProjectID}`, `Admin`, removes a `Pending` issuer with its key and frees its label; since phase 18 it also removes an upstream CA (`External`) that no issuer of the organization is under | done | nothing |
 | BE-14 | Done in `trustyca` (its PLAN.md phases 11 to 18): the ceremonies and the approval policy, `SignIssuerCertificate` and `Issuer.CsrSha256`, the profile catalog (`GetProfileTemplates`, `RegisterProfile{Template}`), and upstream CAs with `ImportCrl`. Stubs regenerated with `make proto` from the working tree of `trustyca` | done | nothing |
-| BE-15 | Open in trustyca RM-015. Provide operator-approved public URL templates and defaults for AIA, OCSP and CDP via tenant server metadata. | TBD | Issuer URL defaults |
+| BE-15 | Done in `trustyca` `bbcf036` (RM-015, its DESIGN.md §5.6): `CA.GetServerMetadata` (`Viewer,APIKey`, `ca:read`) returns `IssuerURLs`, the configuration `ca.issuer_urls` of the signing pod: for each of `AiaURL`, `OcspURL` and `CrlURL` a `Default` template, the `Allowed` list and a mode (`Unconfigured`, `Suggested`, `Restricted`). A list is enforced by `RegisterIssuer`, `ImportIssuer`, `UpdateIssuer` and their ceremonies; an update may keep the address an issuer has. Stubs regenerated with `make proto` | done | nothing |
 
 The JSON route for `pb.CA` on the `wfe` that the backend plan lists as a
 follow-up "for the Web UI" is not needed by this console, which calls the
@@ -836,9 +836,17 @@ organization, projects, profiles and authorities explicitly.
 - [x] [Issuer wizard improvements](../ROADMAP.md) include scoped CA profile
       selection, profile creation, editing and template copies, plus multiple
       selection of allowed profiles across register, import and edit.
-- [ ] Consume the public AIA, OCSP and CDP templates from BE-15. Keep
-      existing values, support deployments without metadata and validate
-      the resulting certificate URLs against the configured public hosts.
+- [x] Consume the public AIA, OCSP and CDP templates from BE-15
+      (DESIGN.md §8.1, "Public addresses"). `IssuerUrlOptions` asks
+      `GetServerMetadata` once per form; `issuer-urls.model.ts` holds the
+      rules without Angular components. Register and Import fill an address
+      nobody entered with the default; an inherited, typed or emptied
+      address stays, and the Configuration tab never fills one. A list is a
+      choice among its templates and refuses another address before the
+      request is sent, except the one the issuer has. A template on another
+      host than the suggested one is pointed out, not refused. A server
+      that answers `UNIMPLEMENTED` keeps the manual fields; another failure
+      is shown with a retry and the fields stay usable.
 - [ ] Complete the browser checks below in both session modes. Confirm
       cookie rotation on selection, reload after a committed registration,
       and denial with `auth.require_invitations` on a restricted deployment.
@@ -846,8 +854,12 @@ organization, projects, profiles and authorities explicitly.
       count. A subordinate certificate is a record in the signing project.
       Never infer successful chain verification from `GetSummary`.
 
-The 2026-12-18 checks cover the guide and first-project flow with the
-Angular router and fake services. The live browser checks remain open.
+The 2026-12-18 checks cover the guide, the first-project flow and the
+public addresses with the Angular router and fake services (468 tests).
+The live browser checks remain open, the addresses among them: a
+`ca.issuer_urls` with an `allowed` list on the dev `trustycasvc`, a
+registration whose certificates carry the expanded URLs, and the
+`InvalidArgument` of the server for an address outside the list.
 
 ### Browser acceptance against the local walkthrough
 

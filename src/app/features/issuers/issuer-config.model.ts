@@ -142,13 +142,16 @@ export function issuerConfigForm(config?: IssuerConfig): IssuerConfigForm {
   return form;
 }
 
+/** An address the configuration leaves out: the server applies none in its place */
+const NO_URL = 'None: the certificates carry no address';
+
 /** The configuration as a key-value list, for the overview and the review */
 export function describeConfig(config: IssuerConfig | undefined): KvItem[] {
   const c = config ?? IssuerConfig.create();
   return [
-    { key: 'AIA issuer URL', value: c.AiaURL, mono: true, empty: 'Server default' },
-    { key: 'OCSP URL', value: c.OcspURL, mono: true, empty: 'Server default' },
-    { key: 'CRL URL', value: c.CrlURL, mono: true, empty: 'Server default' },
+    { key: 'AIA issuer URL', value: c.AiaURL, mono: true, empty: NO_URL },
+    { key: 'OCSP URL', value: c.OcspURL, mono: true, empty: NO_URL },
+    { key: 'CRL URL', value: c.CrlURL, mono: true, empty: NO_URL },
     { key: 'CRL expiry', value: c.CrlExpiry, empty: 'Server default' },
     { key: 'CRL renewal', value: c.CrlRenewal, empty: 'Server default' },
     { key: 'OCSP expiry', value: c.OcspExpiry, empty: 'Server default' },
