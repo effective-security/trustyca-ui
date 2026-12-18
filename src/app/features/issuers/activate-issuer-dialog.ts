@@ -72,7 +72,7 @@ export interface ActivateIssuerData {
             <span>SHA-256 of this certificate</span><code>{{ group(digest()) }}</code>
           </p>
         }
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>SHA-256 the signing tier showed</mat-label>
           <input
             matInput

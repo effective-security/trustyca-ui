@@ -1,13 +1,33 @@
 # Trusty CA Console Execution Plan
 
-Status: in progress, phases 0 to 5 and 11 done. The design is in [DESIGN.md](DESIGN.md); the backend it
-targets is `../trustyca` (its `Documentation/design/DESIGN.md`,
-`Documentation/PLAN.md` and `ROADMAP.md`). Phases are ordered by
-dependency; each one ends with a working, tested console that is a strict
-superset of the previous one. Order is suggested, not a delivery
-commitment. Sizes are rough: S under a day, M a few days, L a week or more.
+Phases 0–5 and 11 are implemented. **Phase 12 is in progress.**
+[DESIGN.md](DESIGN.md) describes the console. The server baseline is
+`../trustyca` at `90e7b00` (2026-12-18), especially
+`Documentation/design/authorities.md` §§3–9 and 14,
+`Documentation/design/DESIGN.md` §§2–9 and the customer walkthrough in
+`Documentation/LOCAL_TESTING.md` §§5–8. Its CLI run is a reference for
+the browser checks below. It does not verify the UI.
 
-## Where we are
+## Delivery order
+
+1. Finish phase 12 and verify recovery from interrupted onboarding.
+2. Verify the Members list and Add member from phase 8 during onboarding.
+   An Owner needs a second eligible member before setting two approvals.
+   Finish role changes, removal, invitation management, API keys and settings
+   in phase 8.
+3. Prioritize issuance from a CSR in phase 6. Then complete certificate
+   search, status, revocation and CRLs in phases 6–7, the rest of phase 8,
+   dashboard and deployment in phases 9–10.
+
+The UI uses the tenant API of `trustyca`. Operator setup and cross-org
+support via `trustycactl` remain outside the console. The public proto files
+are unchanged between server commits `d59b97d` and `90e7b00`. No generated
+client changes are needed for this review.
+
+## Earlier implementation and verification
+
+The following dated notes record the server and data at the time of each
+run. For current onboarding use phase 12.
 
 Phases 0, 1 and 2 are done (2026-10-23, committed as `5fbf243`, PR #3): the
 toolchain is clean, the framework-free layer (runtime configuration,
@@ -108,7 +128,7 @@ services from Node (the browser extension was not connected): `Status.Version`,
 `/v1/auth/authorize` and the callback to `/auth/authenticated?code=…`,
 `ExchangeCode` with the PKCE verifier, `GetUserToken`, `GetCallerScope`,
 `GetOrg`, `GetUserOrgs`, `GetUserMemberships`, `SelectOrg`, `CA.ListIssuers`
-(empty: the default org has no issuer before `trustycactl ca org bootstrap`),
+(a newly created organization has no issuer until CA setup),
 `CIS.GetRoots`, `RevokeToken`, and `UNAUTHENTICATED` on the next call. A
 `curl` of the CORS preflight from `http://localhost:4200` with the headers
 the transport sends is admitted. Still to do by hand in a browser: the login
@@ -141,7 +161,7 @@ all-in-one, key provider `AWSKMS`) on 2026-10-31 with the framework-free
 services from Node, the way the earlier phases did: the `local` sign-in,
 `GetCallerScope` (every `pb.CA` method allowed to the Owner),
 `ListIssuers{Limit: 25, Cursor: "initial"}` and the Active filter (both
-empty: the dev org is not bootstrapped), `ListRoots` (empty),
+empty at the time), `ListRoots` (empty),
 `CIS.GetRoots{OrgID: ""}` (the platform root `CN=Test Trusty Root CA`),
 `ListProfiles` (empty), then the shapes of the stepper: `RegisterIssuer`
 without a parent (Pending, with its CSR and SKID), the CSR signed as a CA by
@@ -157,9 +177,7 @@ Destroyed and Issuing filters, `RevokeToken` and `UNAUTHENTICATED` on the next
 call. The dev database keeps the smoke rows: the Active issuer
 `console-ext-mvwnnpjb` with its CA profile `console-ca-mvwnnpjb`, the
 Destroyed `console-sub-mvwnnpjb` and the anchor `CN=Console Live Root
-mvwnnpjb`. Not exercised: a platform parent (BE-10: the dev org has no
-bootstrapped issuing CA, and `trustycactl ca org bootstrap` is an operator
-action), `ImportIssuer` with a key, and a project Admin. Still to do by hand
+mvwnnpjb`. Not exercised: `ImportIssuer` with a key, and a project Admin. Still to do by hand
 in a browser: the list and its filters, the issuer page and its tabs, the
 stepper, the import form, the Activate dialog and the trust anchors.
 
@@ -181,8 +199,7 @@ the Organization page.
 
 ## Backend prerequisites
 
-Tracked here, done in `trustyca`. The console phases name the ones they
-need.
+The console phases reference these dependencies on `trustyca`.
 
 | ID   | Change                                                                                                  | Size | Blocks        |
 | ---- | ------------------------------------------------------------------------------------------------------- | ---- | ------------- |
@@ -198,9 +215,10 @@ need.
 | BE-9 | Done (`0c02438`): the `service CA` comment describes the tenant API on the `wfe` | done | nothing |
 | BE-10 | Closed without a change: there is no platform issuer any more (`trustyca` `authorities.md`, section 2). A parent is an issuer of the organization, or in another tier, which signs a request; the "platform issuer" option of the Register stepper is gone | done | nothing |
 | BE-11 | Open: `Issuer.Profiles` is filled by no code of the server (`internal/db/model/issuer_test.go` says "profiles are resolved by the service"; no service does), so the phase 4 tab that read it was always empty. The console now asks `ListProfiles`. Wanted: the service fills it, or the field goes | nothing; the field misleads |
-| BE-12 | Done in `trustyca` (RM-011, its PLAN.md phase 13): `CA.GetKeyProviders{ProjectID, Type}`, `Viewer,APIKey`, names the key providers of the deployment an issuer of the type may use (`Name`, `Kind`, `Description`, `Types`) and nothing of their configuration | done | nothing |
+| BE-12 | Done in `trustyca` (RM-011, its PLAN.md phase 13): `CA.GetKeyProviders{ProjectID, Type}`, `Admin` with `ca:read`, names the key providers of the deployment an issuer of the type may use (`Name`, `Kind`, `Description`, `Types`) and nothing of their configuration | done | nothing |
 | BE-13 | Done in `trustyca` (RM-011, its PLAN.md phase 14): `CA.DeleteIssuer{ID, ProjectID}`, `Admin`, removes a `Pending` issuer with its key and frees its label; since phase 18 it also removes an upstream CA (`External`) that no issuer of the organization is under | done | nothing |
 | BE-14 | Done in `trustyca` (its PLAN.md phases 11 to 18): the ceremonies and the approval policy, `SignIssuerCertificate` and `Issuer.CsrSha256`, the profile catalog (`GetProfileTemplates`, `RegisterProfile{Template}`), and upstream CAs with `ImportCrl`. Stubs regenerated with `make proto` from the working tree of `trustyca` | done | nothing |
+| BE-15 | Open in trustyca RM-015. Provide operator-approved public URL templates and defaults for AIA, OCSP and CDP via tenant server metadata. | TBD | Issuer URL defaults |
 
 The JSON route for `pb.CA` on the `wfe` that the backend plan lists as a
 follow-up "for the Web UI" is not needed by this console, which calls the
@@ -306,7 +324,7 @@ working transport and services against the dev server.
       `https://app.local.trustyca.io:4200`). README.md has the dev root step
       for Chrome.
 
-Verification: done on 2026-10-23 (see "Where we are"); unit tests for every
+Verification: done on 2026-10-23 (see "Earlier implementation and verification"); unit tests for every
 service and store; the server build in the footer and the calls of the
 browser itself still to be watched by hand.
 
@@ -353,7 +371,7 @@ user and org.
       `AuthStore`.
 
 Verification: the sign-in, the session calls and the revoke ran against the
-dev server from Node (see "Where we are"). By hand in a browser: sign in with
+dev server from Node (see "Earlier implementation and verification"). By hand in a browser: sign in with
 the `local` provider, land on the dashboard, reload and stay signed in
 (session and remembered variants), sign out and be bounced from `/issuers`
 to `/login`; the same on `https://app.local.trustyca.io:4200` in cookie mode.
@@ -424,7 +442,7 @@ is built from the same parts. Needs only `pb.Orgs`.
 
 Verification: switch between two orgs of the dev database and see the
 project selector and the organization page follow; create and rename a
-project. The calls ran from Node on 2026-10-31 (see "Where we are"); the
+project. The calls ran from Node on 2026-10-31 (see "Earlier implementation and verification"); the
 browser pass with two orgs is still to do by hand.
 
 ## Phase 4: issuers and trust anchors (L)
@@ -462,8 +480,7 @@ verified, and BE-5 for project Admins.
       signing (self-signed for a Root with its CA profile; a parent among
       the Active issuers visible from the scope, read with
       `ListIssuers{ProjectID: '', Status: Active, Limit: 200}` and filtered
-      to the org-wide ones and the project's; a platform issuer by the ID an
-      operator hands out, BE-10; or external, which creates a Pending
+      to the org-wide ones and the project's; or external, which creates a Pending
       issuer); configuration (defaults copied from the parent until the form
       is touched, "Copy from parent"); review (the summary, the problems of
       `validateRegistration`, the server's refusal inline). One
@@ -508,14 +525,9 @@ verified, and BE-5 for project Admins.
       (both lists, the PEM dialog, register, the refusal, the Viewer and the
       unavailable state of the org roots alone).
 
-Verification: against the dev server with an org bootstrapped by
-`trustycactl ca org bootstrap`, list the issuing CA, register a subordinate
-Issuing CA under it, archive it; register an externally signed issuer and
-activate it with a certificate signed by `hsm-tool` or `openssl`. Ran from
-Node on 2026-10-31 (see "Where we are"): the external issuer signed by
-`openssl` and activated, a subordinate under it archived and destroyed, the
-root registered as an anchor; the dev org is not bootstrapped, so the
-platform parent waits for BE-10 and the browser pass is still to do.
+Verification: the 2026-10-31 run above predates ceremonies. For a live
+recheck, use the phase 12 projects and file exchange. For lifecycle tests
+use a disposable issuer with no dependents.
 
 ## Phase 5: certificate profiles (M)
 
@@ -563,7 +575,7 @@ operation is involved.
 
 Verification: register the `server` template profile for the issuing CA from the
 console and sign with it in phase 6. The requests ran from Node on 2026-11-09 (see
-"Where we are"); the dev org has no issuer, so the binding to a real one, signing
+"Earlier implementation and verification"); the dev org has no issuer, so the binding to a real one, signing
 and the browser pass are still to do.
 
 ## Phase 6: certificates (L)
@@ -579,6 +591,9 @@ the longer deadline.
       metadata editor (`UpdateCertificateLabel`), downloads (leaf, chain,
       bundle), live status (`CIS.GetCertificateStatus`).
 - [ ] Issue certificate (`SignCertificate`): profile and issuer selection,
+      resolve active profiles and issuers project-first. Exclude CA profiles.
+      Send `IssuerLabel` for an allowed wildcard. Use the guide's selected
+      project and replace the CLI hint with the issue page.
       CSR paste or file (PEM or DER), SAN, subject override, validity within
       the profile, label and metadata; result with downloads; the longer
       deadline and the conflict handling of phase 4.
@@ -604,7 +619,9 @@ reads.
       issuer's `CrlRenewal` and `NextUpdate`), download, publish one or all
       due (`PublishCrls`, `Force`); revoked certificates list
       (`ListRevokedCertificates`).
-- [ ] Issuer page Revocation tab reuses the same components.
+- [ ] Issuer page Revocation tab reuses the same components. Separate
+      imported upstream CRLs from publishable local CRLs. Exclude issuers
+      without cRLSign, including the shipped STIR/SHAKEN profiles.
 - [ ] Tests: due and overdue computation; publish request per scope (org,
       project, one issuer).
 
@@ -616,9 +633,10 @@ verify with `openssl crl -text` that the serial is listed.
 Goal: members, invites and API keys are managed from the console. Needs
 only `pb.Orgs`, so it can run in parallel with phases 4 to 7.
 
-- [ ] Members tab: memberships and invites with scope and role; add member
-      (email, role, org-wide or project), change role, remove, delete invite;
-      the server's grantability errors surfaced inline.
+- [x] List memberships and invitations by scope and role. Add a member
+      by email, role and scope. Show grant errors inline. Test existing
+      members, new invitations, role restrictions and read-only access.
+- [ ] Change roles, remove members and delete invitations.
 - [ ] API keys tab: list with status, scopes, expiry and usage
       (`ListAPIKeys{ProjectID, Status, Limit, Cursor}`, paged since `3f181dc`,
       newest first); create with
@@ -654,7 +672,7 @@ Goal: the landing page reports the health of the tenant's PKI.
 - [ ] Tests: tile derivation from fixture pages; due computations shared
       with phase 7.
 
-Verification: a bootstrapped org with a few issued, one revoked and one
+Verification: an organization with a few issued, one revoked and one
 expiring certificate shows the right numbers and the right "needs
 attention" rows.
 
@@ -705,7 +723,7 @@ and the wizard became a guide that reads the state and links to them.
       The navigation entry.
 - [x] 11.3 `shared/pki/digest.ts`: the SHA-256 of the DER of a PEM block, the
       text a person compares between two tiers, equal to the one of the server,
-      `trustycactl` and `xpkitui`; a digest read however it is written.
+      `trustyca` and `xpkitui`; a digest read however it is written.
 - [x] 11.4 The Register stepper on `CreateCeremony{IssuerKey}`: no platform
       parent, "in another tier" as the third way of signing, ML-DSA 44, 65 and
       87, the provider from `GetKeyProviders`, a note for the approvers, the
@@ -742,10 +760,9 @@ they disagreed with the server or lost an action:
   same label in the scope, as the editor does (`replace-profile.ts`).
 - A change of the approval policy is executed by an Owner: Execute needs
   `SetPolicy` too, and the page says who executes.
-- The setup guide reads the organization whatever project is selected, finds
-  the ceremonies that wait by status, tells an organization whose issuers are
-  all retired so, and its CLI hint names the project and the issuer when the
-  profile needs them.
+- The original guide used an organization overview. It identified
+  open ceremonies by status and flagged retired issuers. Phase 12 adds
+  project selection and updates the customer CLI examples.
 - Sign CA request offers the active CA profiles of the scope of the issuer
   only; the signed files are named after the CA that was signed.
 - The confirmation of an activation says that the CRLs of the upstream CAs
@@ -782,10 +799,81 @@ exercised against a real server by `trustyca` itself, not through the browser:
 `make dev-ca` (three tiers in two organizations, with files between them) and
 `make docker-citest` (`test_tiers.sh`: two instances, the root on the offline
 one, ceremonies with two approvals, an upstream CRL). Still to do by hand in a
-browser against the dev `trustycasvc`: create an organization on a server with
-an empty `orgs.default_org_name`, follow the guide with two members and a
+browser against the dev `trustycasvc`: sign in without an organization,
+create one, follow the guide with two members and a
 policy of two approvals, sign the request with a second organization, and
 verify a certificate to its root with `openssl verify`.
+
+## Phase 12 — First sign-in and CA setup by project
+
+In progress. See [DESIGN.md §8.9](DESIGN.md#89-tiers-onboarding-and-the-setup-guide).
+A new deployment has providers and templates. The customer creates the
+organization, projects, profiles and authorities explicitly.
+
+- [x] Keep a selected organization on login, including derived Viewer
+      access. Without `OrgID`, distinguish existing memberships, a failed
+      lookup with retry and an empty list. Preserve the OAuth description
+      for `access_denied` on invitation-only deployments.
+- [x] Reuse the organization form. Save the created ID before switching
+      with `SelectOrg` or `POST /v1/auth/org`. Restore scope before project
+      setup. Recheck membership on reload and after uncertain registration.
+- [x] Offer creation or selection at `/auth/first-project`. Reread projects
+      after a lost response. Persist selection in `TenantStore`, allow
+      sign-out and open `/issuers/setup`. Validate names and project aliases
+      at 64 UTF-8 bytes. Let the server generate an omitted alias.
+- [x] Follow the toolbar project for ceremony statuses, effective policy
+      and summary. Preserve the All projects overview. Link to the pending
+      CSR and to open ceremonies including policy changes and CA signing.
+      Review, decisions and execution stay explicit.
+- [x] Distinguish parent and issuing tiers. Explain prerequisites for
+      `root_ca`, `l1_ca`, `issuing_ca` and `ocsp`. Offer an intermediate
+      request. Resolve active profile and issuer labels before suggesting
+      `trustyca ca cert sign`. Exclude delegated responder profiles.
+- [x] Automated coverage for login and lookup failure, project-only access,
+      retry after failed selection, project recovery, switching tiers,
+      reviewing a ceremony at one of two approvals, inactive overrides,
+      wildcard bindings and the customer CLI command.
+- [x] [Issuer wizard improvements](../ROADMAP.md) include scoped CA profile
+      selection, profile creation, editing and template copies, plus multiple
+      selection of allowed profiles across register, import and edit.
+- [ ] Consume the public AIA, OCSP and CDP templates from BE-15. Keep
+      existing values, support deployments without metadata and validate
+      the resulting certificate URLs against the configured public hosts.
+- [ ] Complete the browser checks below in both session modes. Confirm
+      cookie rotation on selection, reload after a committed registration,
+      and denial with `auth.require_invitations` on a restricted deployment.
+- [ ] With phase 6, distinguish a verified TLS leaf from a nonzero summary
+      count. A subordinate certificate is a record in the signing project.
+      Never infer successful chain verification from `GetSummary`.
+
+The 2026-12-18 checks cover the guide and first-project flow with the
+Angular router and fake services. The live browser checks remain open.
+
+### Browser acceptance against the local walkthrough
+
+Use separate sessions for Alice and Bob. Use fresh names on an existing
+database and leave existing keys and organizations intact.
+
+1. Sign in through the local provider. Create offline-org and offline-root.
+   Reload during setup and verify the project is created once. Add
+   offline-l1 under Projects. In Members, grant Bob Security at org scope.
+   If he is invited, sign in as Bob first. With All projects
+   selected, request and execute the org policy change to two approvals.
+2. Follow the profile and scope table in DESIGN.md §8.9. For each offline
+   operation check the preview, compare the ceremony digest in Bob's
+   session, approve once, refresh Alice's guide and execute explicitly.
+   Confirm the active root does not complete the empty L1 project.
+3. Transfer the L1 CSR to the root project. Compare the DER SHA-256.
+   Return the signed result to L1 and check a wrong certificate digest
+   blocks submission. Activate with the correct files.
+4. Create acme and project l2. Configure the delegated responder before
+   requesting the issuing key. Sign its CSR in offline-l1. Return to
+   acme to activate. Its one-approval policy still requires Execute in
+   the console. Check that switching orgs clears the previous guide.
+5. Bind `server` to `l2`. Follow LOCAL_TESTING.md §8 for the CSR,
+   `trustyca ca cert sign`, `openssl verify`, status and revocation until
+   phase 6 replaces the CLI steps. Separately exercise upstream CRL import
+   with a parent whose key is absent from this deployment.
 
 ## Verification checklist per phase
 

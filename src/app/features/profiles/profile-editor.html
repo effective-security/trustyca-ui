@@ -1,6 +1,12 @@
-<a class="back-link" [routerLink]="backLink()"
-  ><app-icon name="arrowLeft" />{{ editing() ? 'Back to the profile' : 'All profiles' }}</a
->
+@if (dialog) {
+  <button mat-button type="button" [disabled]="op.busy()" (click)="dialog.close()">
+    Back to Signing
+  </button>
+} @else {
+  <a class="back-link" [routerLink]="backLink()"
+    ><app-icon name="arrowLeft" />{{ editing() ? 'Back to the profile' : 'All profiles' }}</a
+  >
+}
 <app-page-heading
   eyebrow="Profiles"
   [title]="title()"
@@ -49,7 +55,7 @@
     </header>
     <div class="panel-body ca-form">
       <div class="form-row">
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Scope</mat-label>
           <mat-select formControlName="ProjectID" class="scope-select">
             @if (tenant.hasOrgWideRole() || form.controls.ProjectID.disabled) {
@@ -60,7 +66,7 @@
             }
           </mat-select>
         </mat-form-field>
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Label</mat-label>
           <input
             matInput
@@ -103,7 +109,7 @@
           <mat-error>An issuer label, or *, is required.</mat-error>
         }
       </mat-form-field>
-      <mat-form-field appearance="outline">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Description</mat-label>
         <input matInput formControlName="Description" autocomplete="off" />
       </mat-form-field>
@@ -117,7 +123,7 @@
     </header>
     <div class="panel-body ca-form">
       <div class="form-row">
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Expiry</mat-label>
           <input
             matInput
@@ -134,7 +140,7 @@
             <mat-error>A duration such as 2160h or 1h30m.</mat-error>
           }
         </mat-form-field>
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Backdate</mat-label>
           <input matInput formControlName="Backdate" autocomplete="off" spellcheck="false" />
           <mat-hint>How far NotBefore goes back, for clock skew.</mat-hint>
@@ -174,7 +180,7 @@
       </mat-form-field>
       <div class="form-row">
         <mat-checkbox formControlName="IsCA" class="ca-check">Issues CA certificates</mat-checkbox>
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Max path length</mat-label>
           <input matInput type="number" min="-1" step="1" formControlName="MaxPathLen" />
           <mat-hint>0 signs end-entity certificates only; -1 sets no limit.</mat-hint>
@@ -196,19 +202,19 @@
     </header>
     <div class="panel-body ca-form">
       <div class="form-row">
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Allowed names</mat-label>
           <input matInput formControlName="AllowedNames" autocomplete="off" spellcheck="false" />
         </mat-form-field>
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Allowed DNS</mat-label>
           <input matInput formControlName="AllowedDns" autocomplete="off" spellcheck="false" />
         </mat-form-field>
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Allowed email</mat-label>
           <input matInput formControlName="AllowedEmail" autocomplete="off" spellcheck="false" />
         </mat-form-field>
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Allowed URI</mat-label>
           <input matInput formControlName="AllowedUri" autocomplete="off" spellcheck="false" />
         </mat-form-field>
@@ -228,7 +234,7 @@
           and data encipherment need RSA here.
         </mat-hint>
       </mat-form-field>
-      <mat-form-field appearance="outline">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>CSR extensions allowed</mat-label>
         <textarea
           matInput
@@ -258,12 +264,12 @@
         }
       </div>
       <div class="form-row">
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Allowed roles</mat-label>
           <textarea matInput formControlName="AllowedRoles" rows="2" spellcheck="false"></textarea>
           <mat-hint>The caller roles that may request it, one per line. None allows any.</mat-hint>
         </mat-form-field>
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Denied roles</mat-label>
           <textarea matInput formControlName="DeniedRoles" rows="2" spellcheck="false"></textarea>
         </mat-form-field>
@@ -277,7 +283,7 @@
       </div>
     </header>
     <div class="panel-body ca-form">
-      <mat-form-field appearance="outline" class="json-field">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="json-field">
         <mat-label>Extensions</mat-label>
         <textarea
           matInput
@@ -291,7 +297,7 @@
           <mat-error>{{ jsonError('Extensions') }}</mat-error>
         }
       </mat-form-field>
-      <mat-form-field appearance="outline" class="json-field">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="json-field">
         <mat-label>Certificate policies</mat-label>
         <textarea
           matInput
@@ -325,7 +331,13 @@
         <mat-progress-bar mode="indeterminate" aria-label="Saving" />
       }
       <div class="form-actions">
-        <a mat-button [routerLink]="backLink()" [class.disabled]="op.busy()">Cancel</a>
+        @if (dialog) {
+          <button mat-button type="button" [disabled]="op.busy()" (click)="dialog.close()">
+            Cancel
+          </button>
+        } @else {
+          <a mat-button [routerLink]="backLink()" [class.disabled]="op.busy()">Cancel</a>
+        }
         <button mat-flat-button type="submit" class="save-button" [disabled]="op.busy()">
           {{ op.busy() ? 'Saving…' : editing() ? 'Save profile' : 'Register profile' }}
         </button>

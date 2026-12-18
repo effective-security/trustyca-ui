@@ -22,8 +22,7 @@ export interface IssuerConfigValues {
   readonly CrlRenewal: string;
   readonly OcspExpiry: string;
   readonly DelegatedOcspProfile: string;
-  /** The labels, separated by commas, spaces or lines */
-  readonly AllowedProfiles: string;
+  readonly AllowedProfiles: string[];
   readonly OmitDisabledExtensions: boolean;
 }
 
@@ -35,7 +34,7 @@ export type IssuerConfigForm = FormGroup<{
   CrlRenewal: FormControl<string>;
   OcspExpiry: FormControl<string>;
   DelegatedOcspProfile: FormControl<string>;
-  AllowedProfiles: FormControl<string>;
+  AllowedProfiles: FormControl<string[]>;
   OmitDisabledExtensions: FormControl<boolean>;
 }>;
 
@@ -81,7 +80,7 @@ export function configToValues(config: IssuerConfig | undefined): IssuerConfigVa
     CrlRenewal: config?.CrlRenewal ?? '',
     OcspExpiry: config?.OcspExpiry ?? '',
     DelegatedOcspProfile: config?.DelegatedOcspProfile ?? '',
-    AllowedProfiles: (config?.AllowedProfiles ?? []).join(', '),
+    AllowedProfiles: [...(config?.AllowedProfiles ?? [])],
     OmitDisabledExtensions: config?.OmitDisabledExtensions ?? false,
   };
 }
@@ -96,7 +95,7 @@ export function valuesToConfig(values: IssuerConfigValues): IssuerConfig {
     CrlRenewal: values.CrlRenewal.trim(),
     OcspExpiry: values.OcspExpiry.trim(),
     DelegatedOcspProfile: values.DelegatedOcspProfile.trim(),
-    AllowedProfiles: parseLabels(values.AllowedProfiles),
+    AllowedProfiles: [...new Set(values.AllowedProfiles)],
     OmitDisabledExtensions: values.OmitDisabledExtensions,
   });
 }
@@ -127,7 +126,7 @@ export function issuerConfigForm(config?: IssuerConfig): IssuerConfigForm {
     CrlRenewal: textControl(v.CrlRenewal, [goDuration()]),
     OcspExpiry: textControl(v.OcspExpiry, [goDuration()]),
     DelegatedOcspProfile: textControl(v.DelegatedOcspProfile, [ocspResponder()]),
-    AllowedProfiles: textControl(v.AllowedProfiles),
+    AllowedProfiles: new FormControl(v.AllowedProfiles, { nonNullable: true }),
     OmitDisabledExtensions: new FormControl(v.OmitDisabledExtensions, { nonNullable: true }),
   });
   // the profile validates against the URL: first now that it has its parent,

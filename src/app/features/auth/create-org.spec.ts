@@ -43,6 +43,7 @@ describe('Create organization', () => {
     // a new deployment: the person is signed in and no organization exists
     signIn(api.user, '');
     api.orgs.orgs = [];
+    api.orgs.projects = [];
     api.ca.issuers = [];
     api.ca.profiles = [];
     const h = await open('/auth/noorg');
@@ -75,6 +76,30 @@ describe('Create organization', () => {
     // the session moves to the new organization, and the guide starts
     expect(api.auth.selectOrg).toHaveBeenCalledWith('org10', expect.anything());
     expect(api.user.orgId).toBe('org10');
+    expect(url()).toBe('/auth/first-project');
+    expect(api.auth.getCallerScope).toHaveBeenCalledBefore(api.orgs.listProjects);
+    const create = () =>
+      el.querySelector('form.create-project')?.dispatchEvent(new Event('submit'));
+    create();
+    await flush(h);
+    expect(api.orgs.registerProject).not.toHaveBeenCalled();
+    setValue(el.querySelector('[formControlName="Name"]'), 'é'.repeat(33));
+    create();
+    await flush(h);
+    expect(api.orgs.registerProject).not.toHaveBeenCalled();
+    expect(el.querySelector('mat-error')?.textContent).toContain('64 bytes');
+    setValue(el.querySelector('[formControlName="Name"]'), 'Payments');
+    setValue(el.querySelector('[formControlName="Alias"]'), 'payments');
+    create();
+    create();
+    await flush(h);
+    expect(api.orgs.registerProject).toHaveBeenCalledTimes(1);
+    expect(api.orgs.registerProject).toHaveBeenCalledWith({
+      Name: 'Payments',
+      Alias: 'payments',
+      Description: '',
+    });
+    expect(api.user.projectId).toBe('p10');
     expect(url()).toBe('/issuers/setup');
     expect(el.querySelector('.step-org .step-summary')?.textContent).toBe(
       'mycompany-prod exists, and you are a member.',
@@ -85,6 +110,7 @@ describe('Create organization', () => {
   it('keeps the refusal of the server on the form, and still checks for an invitation', async () => {
     signIn(api.user, '');
     api.orgs.orgs = [];
+    api.orgs.projects = [];
     api.orgs.registerOrg.mockRejectedValueOnce(
       new RpcError('failed to register org: the name is taken', 'ALREADY_EXISTS'),
     );
@@ -105,6 +131,7 @@ describe('Create organization', () => {
   it('opens an organization it created when the first try could not, without a second one', async () => {
     signIn(api.user, '');
     api.orgs.orgs = [];
+    api.orgs.projects = [];
     api.ca.issuers = [];
     api.auth.selectOrg.mockRejectedValueOnce(new RpcError('the token service is down', 'INTERNAL'));
     const h = await open('/auth/noorg');
@@ -131,7 +158,59 @@ describe('Create organization', () => {
     expect(api.orgs.registerOrg).toHaveBeenCalledTimes(1);
     expect(api.auth.selectOrg).toHaveBeenCalledTimes(2);
     expect(api.user.orgId).toBe('org10');
+    expect(url()).toBe('/auth/first-project');
+  });
+
+  it('resumes after selection failure and rechecks projects when the response is lost', async () => {
+    signIn(api.user, '');
+    api.orgs.orgs = [];
+    api.orgs.projects = [];
+    api.auth.selectOrg.mockRejectedValueOnce(new Error('unavailable'));
+    const h = await open('/auth/noorg');
+    const el = page(h);
+    setValue(el.querySelector('.org-name'), 'New org');
+    submit(el);
+    await flush(h);
+    await h.navigateByUrl('/dashboard');
+    await flush(h);
+    expect(url()).toBe('/auth/select-org');
+    el.querySelector<HTMLButtonElement>('.org-option')?.click();
+    await flush(h);
+    expect(url()).toBe('/auth/first-project');
+    const register = api.orgs.registerProject.getMockImplementation()!;
+    api.orgs.registerProject.mockImplementationOnce(async (req) => {
+      await register(req);
+      throw new Error('response lost');
+    });
+    setValue(el.querySelector('[formControlName="Name"]'), 'Payments');
+    el.querySelector('form.create-project')?.dispatchEvent(new Event('submit'));
+    await flush(h);
+    expect(api.orgs.registerProject).toHaveBeenCalledWith(expect.objectContaining({ Alias: '' }));
+    expect(el.querySelector('.resume-project')?.textContent).toContain('Payments');
+    el.querySelector<HTMLButtonElement>('.resume-project')?.click();
+    await flush(h);
+    expect(api.user.projectId).toBe('p10');
+    expect(api.orgs.registerOrg).toHaveBeenCalledTimes(1);
+    expect(api.orgs.registerProject).toHaveBeenCalledTimes(1);
     expect(url()).toBe('/issuers/setup');
+  });
+
+  it('restores the project step from session storage and allows sign-out', async () => {
+    signIn(api.user, 'org10');
+    api.storage.session.setItem('first-project-' + api.user.profile.ID, 'org10');
+    api.orgs.projects = [];
+    api.orgs.listProjects.mockRejectedValueOnce(new Error('offline'));
+    const h = await open('/auth/first-project');
+    const el = page(h);
+    expect(el.querySelector('form.create-project')).toBeNull();
+    expect(el.textContent).toContain('Could not load projects');
+    el.querySelector<HTMLButtonElement>('main button')?.click();
+    await flush(h);
+    expect(el.querySelector('form.create-project')).not.toBeNull();
+    el.querySelector<HTMLButtonElement>('.actions button')?.click();
+    await flush(h);
+    expect(url()).toBe('/login');
+    expect(api.orgs.registerProject).not.toHaveBeenCalled();
   });
 
   it('lets a member of organizations make another one', async () => {

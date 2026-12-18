@@ -18,14 +18,16 @@
   @if (org()) {
     @if (editing()) {
       <form class="org-form" [formGroup]="form" (ngSubmit)="save()">
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Name</mat-label>
-          <input matInput formControlName="Name" required maxlength="120" />
-          @if (form.controls.Name.hasError('required')) {
+          <input matInput formControlName="Name" required maxlength="64" />
+          @if (form.controls.Name.hasError('maxBytes')) {
+            <mat-error>A name can contain up to 64 bytes.</mat-error>
+          } @else if (form.controls.Name.invalid) {
             <mat-error>A name is required.</mat-error>
           }
         </mat-form-field>
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Description</mat-label>
           <textarea matInput formControlName="Description" rows="3" maxlength="1000"></textarea>
         </mat-form-field>

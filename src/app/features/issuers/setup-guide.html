@@ -8,7 +8,7 @@
 <section class="panel" aria-labelledby="setup-title">
   <header class="panel-header">
     <div>
-      <h2 id="setup-title">Steps</h2>
+      <h2 id="setup-title">Steps · {{ tenant.selectionLabel() }}</h2>
       <p>
         The key operations are ceremonies: asked for, approved by as many people as the policy says,
         then executed. The root and the tiers above an issuing CA are usually kept elsewhere: a
@@ -34,7 +34,8 @@
   } @else {
     @if (complete()) {
       <p class="setup-done" role="status">
-        The organization is set up: it has an authority, profiles and its first certificate.
+        {{ tenant.projectId() ? 'The project' : 'The organization' }} is set up. It has an
+        authority, profiles and a certificate record.
       </p>
     }
     <ol class="setup-steps">

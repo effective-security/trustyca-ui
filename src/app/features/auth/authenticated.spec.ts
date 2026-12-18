@@ -102,6 +102,20 @@ describe('Authenticated landing', () => {
     expect(url()).toBe('/auth/noorg');
   });
 
+  it('keeps a cookie login on lookup failure and retries before offering creation', async () => {
+    api.auth.loginOrgId = '';
+    api.orgs.orgs = [];
+    api.orgs.getUserOrgs.mockRejectedValueOnce(new RpcError('lookup failed', 'UNAVAILABLE'));
+    const h = await land('/auth/authenticated?cookie_set=true&csrf=test');
+    h.detectChanges();
+    expect(api.user.isAuthenticated).toBe(true);
+    expect(h.routeNativeElement?.textContent).toContain('lookup failed');
+    expect(h.routeNativeElement?.querySelector('.new-org-button')).toBeNull();
+    h.routeNativeElement?.querySelector<HTMLButtonElement>('.actions button')?.click();
+    await h.fixture.whenStable();
+    expect(url()).toBe('/auth/noorg');
+  });
+
   it('sends a user without a role in the org to the no-role notice', async () => {
     api.auth.scope = { ...api.auth.scope, Role: Role_Enum.None, ProjectRoles: {} };
     await land('/auth/authenticated?code=otc-6');

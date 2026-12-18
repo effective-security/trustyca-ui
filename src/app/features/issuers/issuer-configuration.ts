@@ -16,6 +16,7 @@ import { RequestError } from '../../shared/ca-state/request-error';
 import { Icon } from '../../shared/icon/icon';
 import { KvList } from '../../shared/kv-list/kv-list';
 import { NotifyService } from '../../shared/notify/notify';
+import { IssuerProfileOptions } from './issuer-profile-options';
 import { IssuerConfigFormFields } from './issuer-config-form';
 import {
   configToValues,
@@ -31,6 +32,7 @@ import { IssuerPage } from './issuer-page';
  * the longer deadline, the refusal next to the form)
  */
 @Component({
+  providers: [IssuerProfileOptions],
   selector: 'app-issuer-configuration',
   imports: [
     ReactiveFormsModule,
@@ -59,7 +61,7 @@ import { IssuerPage } from './issuer-page';
       </header>
       @if (editing()) {
         <form class="config-panel" [formGroup]="form" (ngSubmit)="save()">
-          <app-issuer-config-form [form]="form" />
+          <app-issuer-config-form [projectId]="i.ProjectID" [form]="form" />
           <app-request-error [error]="op.error()" context="Could not save the configuration" />
           @if (op.busy()) {
             <mat-progress-bar mode="indeterminate" aria-label="Saving" />

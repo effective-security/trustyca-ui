@@ -14,7 +14,7 @@
   </header>
   <div class="panel-body ca-form">
     <div class="form-row">
-      <mat-form-field appearance="outline">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Scope</mat-label>
         <mat-select formControlName="projectId" class="scope-select">
           @if (tenant.hasOrgWideRole()) {
@@ -25,7 +25,7 @@
           }
         </mat-select>
       </mat-form-field>
-      <mat-form-field appearance="outline">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Label</mat-label>
         <input
           matInput
@@ -45,7 +45,7 @@
         }
       </mat-form-field>
     </div>
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>Type</mat-label>
       <mat-select formControlName="type" class="type-select">
         @for (t of types; track t.value) {
@@ -100,7 +100,7 @@
       <mat-radio-button value="pem">The key in PEM</mat-radio-button>
     </mat-radio-group>
     @if (keyMode() === 'uri') {
-      <mat-form-field appearance="outline">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Key URI</mat-label>
         <input
           matInput
@@ -151,7 +151,7 @@
     </div>
   </header>
   <div class="panel-body ca-form">
-    <app-issuer-config-form [form]="configForm" />
+    <app-issuer-config-form [projectId]="form.controls.projectId.value" [form]="configForm" />
     <app-request-error [error]="op.error()" context="Could not import the issuer" />
     @if (op.busy()) {
       <mat-progress-bar mode="indeterminate" aria-label="Importing" />

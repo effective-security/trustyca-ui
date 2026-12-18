@@ -39,6 +39,9 @@ import { textControl } from '../../shared/forms/controls';
 import { maxBytes } from '../../shared/forms/validators';
 import { Stepper, StepperState } from '../../shared/stepper/stepper';
 import { ceremonyLink } from '../ceremonies/ceremony.model';
+import { ANY_ISSUER, caProfiles } from '../profiles/profile.model';
+import { IssuerProfileActions } from './issuer-profile-actions';
+import { IssuerProfileOptions } from './issuer-profile-options';
 import { IssuerConfigFormFields } from './issuer-config-form';
 import { loadIssuers } from './issuer-list';
 import {
@@ -80,6 +83,7 @@ const subjectRequired: ValidatorFn = (group: AbstractControl): ValidationErrors 
  * ('?type=Root', '?signing=external').
  */
 @Component({
+  providers: [IssuerProfileOptions],
   selector: 'app-register-issuer',
   imports: [
     ReactiveFormsModule,
@@ -93,6 +97,7 @@ const subjectRequired: ValidatorFn = (group: AbstractControl): ValidationErrors 
     EnumNamePipe,
     Icon,
     IssuerConfigFormFields,
+    IssuerProfileActions,
     KvList,
     PageHeading,
     RequestError,
@@ -191,6 +196,18 @@ export class RegisterIssuer {
   protected readonly keySizes = computed(() => KEY_SIZES[this.keyAlgo()]);
   protected readonly typeLabel = computed(() => enumName('AuthorityType', this.type()));
 
+  private readonly catalog = inject(IssuerProfileOptions);
+  protected readonly profiles = this.catalog.profiles;
+  protected readonly anyIssuer = ANY_ISSUER;
+  protected readonly profileOptions = computed(() => {
+    const parent = this.selectedParent();
+    if (!parent && this.signing() !== 'self') return [];
+    return caProfiles(this.catalog.rows(), this.projectId(), parent);
+  });
+  protected readonly waitingForProfiles = computed(
+    () => this.signing() !== 'external' && (!this.profiles.hasValue() || this.profiles.isLoading()),
+  );
+
   /** The Active issuers of the org, for the parent selector */
   protected readonly parents = resource({
     params: () => this.session.orgId() || undefined,
@@ -205,7 +222,9 @@ export class RegisterIssuer {
       .sort((a, b) => a.Label.localeCompare(b.Label));
   });
   protected readonly selectedParent = computed(() =>
-    this.parentOptions().find((p) => p.ID === this.parentId()),
+    this.signing() === 'parent'
+      ? this.parentOptions().find((p) => p.ID === this.parentId())
+      : undefined,
   );
 
   /**
@@ -257,8 +276,8 @@ export class RegisterIssuer {
     // the configuration defaults to the parent's until the user touches it
     effect(() => {
       const parent = this.selectedParent();
-      if (parent?.Config && !this.configForm.dirty) {
-        this.configForm.reset(configToValues(parent.Config));
+      if (!this.configForm.dirty) {
+        this.configForm.reset(configToValues(parent?.Config));
       }
     });
     // the signing mode decides which of the parent and the profile are required
@@ -273,6 +292,12 @@ export class RegisterIssuer {
       );
       c.parentId.updateValueAndValidity();
       c.profile.updateValueAndValidity();
+    });
+    // A change of signer, scope or profile definition can invalidate a choice.
+    effect(() => {
+      const options = this.profileOptions();
+      const control = this.signingForm.controls.profile;
+      if (control.value && !options.some((p) => p.Label === control.value)) control.reset();
     });
     // a provider that does not take the type or the scope is no longer offered
     effect(() => {
@@ -298,6 +323,7 @@ export class RegisterIssuer {
   /** Opens the next step when the current form allows; the review collects the values */
   protected next(): void {
     if (this.stepper.selectedIndex() === 3 && !this.providers.hasValue()) return;
+    if (this.stepper.selectedIndex() === 4 && this.waitingForProfiles()) return;
     if (this.stepper.next() && this.stepper.selectedIndex() === this.REVIEW_STEP) {
       this.review.set(this.collect());
     }

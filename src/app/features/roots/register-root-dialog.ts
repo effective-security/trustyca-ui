@@ -43,7 +43,7 @@ import { enumName } from '../../shared/pipes/enum-name.pipe';
           [required]="true"
           expected="CERTIFICATE"
         />
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Trust</mat-label>
           <mat-select formControlName="trust" class="trust-select">
             @for (t of trusts; track t) {

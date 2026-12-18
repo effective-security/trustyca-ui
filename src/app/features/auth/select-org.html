@@ -49,9 +49,9 @@
 
   <div class="actions">
     @if (loadError()) {
-      <button mat-stroked-button type="button" (click)="orgs.reload()">Retry</button>
+      <button mat-stroked-button type="button" (click)="retry()">Retry</button>
     }
-    @if (!creating()) {
+    @if (!creating() && !loadError() && !orgs.isLoading()) {
       <button mat-stroked-button type="button" class="new-org-button" (click)="creating.set(true)">
         New organization
       </button>

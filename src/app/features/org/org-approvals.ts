@@ -97,7 +97,7 @@ export class OrgApprovals {
   protected readonly maxNote = MAX_NOTE;
 
   /** The scope whose policy is shown: a project, or '' for the organization */
-  protected readonly scope = signal(this.tenant.hasOrgWideRole() ? '' : this.tenant.projectId());
+  protected readonly scope = signal(this.tenant.projectId());
   protected readonly editing = signal(false);
   /** True when the last attempt asked for the policy that is in force */
   protected readonly unchanged = signal(false);

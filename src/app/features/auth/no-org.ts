@@ -21,10 +21,10 @@ import { CreateOrgForm } from './create-org-form';
     >
     <h1 class="compact">No organization yet</h1>
     <p class="login-description">
-      You are signed in, but no organization has granted you access. Create one: you become its
-      Owner, and the console leads you to its first certification authority.
+      Step 1 of 2 · Create an organization and you become its Owner. Next, create your first
+      project.
     </p>
-    <app-create-org-form />
+    <app-create-org-form [firstOrg]="true" />
     <div class="divider" role="separator">or join one</div>
     <p class="login-description">
       Ask an administrator of your organization to invite

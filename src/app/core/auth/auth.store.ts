@@ -5,6 +5,7 @@ import type { CallerScope } from 'src/services/trustyca/protogen/auth';
 import { Org, Role_Enum } from 'src/services/trustyca/protogen/orgs';
 import { IAppUser, IToken, IUserInfo } from 'src/types';
 import { APP_USER, AUTH_SERVICE, ORGS_SERVICE, STORAGE } from '../api/tokens';
+import { toUiError } from '../api/errors';
 import { HOME_ROUTE, safeReturnUrl } from './return-url';
 
 /** A minute before the token expires the session counts as expired */
@@ -145,13 +146,39 @@ export class AuthStore {
     if (!hasConsoleRole(await this.loadSession())) {
       return '/auth/norole';
     }
-    return safeReturnUrl(this.storage.useAfterAuthRoute()) || HOME_ROUTE;
+    const destination = safeReturnUrl(this.storage.useAfterAuthRoute()) || HOME_ROUTE;
+    return this.needsFirstProject() ? '/auth/first-project' : destination;
   }
 
-  /** The route of a user without a selected org */
+  // Remember only the org being set up. Membership and projects come from the server.
+  private get setupKey(): string {
+    return 'first-project-' + this.user.profile.ID;
+  }
+
+  startProjectSetup(orgId: string): void {
+    this.storage.session.setItem(this.setupKey, orgId);
+  }
+
+  needsFirstProject(): boolean {
+    return !!this.user.orgId && this.storage.session.getItem(this.setupKey) === this.user.orgId;
+  }
+
+  finishProjectSetup(): void {
+    this.storage.session.removeItem(this.setupKey);
+  }
+
+  readonly membershipError = signal('');
+
+  /** A failed lookup leaves the signed-in user on the picker with a retry. */
   async noOrgRoute(): Promise<string> {
-    const res = await this.orgs.getUserOrgs();
-    return res.Orgs.length > 0 ? '/auth/select-org' : '/auth/noorg';
+    this.membershipError.set('');
+    try {
+      const res = await this.orgs.getUserOrgs();
+      return res.Orgs.length > 0 ? '/auth/select-org' : '/auth/noorg';
+    } catch (err) {
+      this.membershipError.set(toUiError(err).detail);
+      return '/auth/select-org';
+    }
   }
 
   /** Switches the session to the org; the caller scope reloads for it */
@@ -202,6 +229,7 @@ export class AuthStore {
   private onUserChange(user: IAppUser): void {
     const next = snapshot(user);
     if (next.orgId !== this.state().orgId || !next.isAuthenticated) {
+      this.membershipError.set('');
       this.scope.set(undefined);
       this.currentOrg.set(undefined);
       this.sessionLoad = undefined;

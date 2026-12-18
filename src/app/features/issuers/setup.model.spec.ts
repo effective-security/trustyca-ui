@@ -1,11 +1,12 @@
 import { CeremonyStatus_Enum, CeremonyType_Enum } from 'src/services/trustyca/protogen/pkix';
-import { IssuerStatus_Enum } from 'src/services/trustyca/protogen/pkix';
+import { AuthorityType_Enum, IssuerStatus_Enum } from 'src/services/trustyca/protogen/pkix';
 import { ItemStatus_Enum } from 'src/services/trustyca/protogen/types';
 import { approval, ceremony, issuer, profile, upstreamIssuer } from '../../testing/fake-ca';
 import { SetupInput, SetupStepKey, setupComplete, setupSteps } from './setup.model';
 
 const input = (over: Partial<SetupInput> = {}): SetupInput => ({
   orgName: 'Acme',
+  projectId: '',
   projects: 0,
   approvals: 1,
   issuers: [],
@@ -47,12 +48,19 @@ describe('setup guide model', () => {
     expect(steps.filter((s) => s.optional).map((s) => s.key)).toEqual(['policy', 'projects']);
     const authority = step({}, 'authority');
     expect(authority.summary).toBe('No certification authority yet.');
-    expect(authority.notes.length).toBe(3);
+    expect(authority.notes.join(' ')).toContain('root_ca');
+    expect(authority.notes.join(' ')).toContain('ocsp');
     expect(authority.actions).toEqual([
       {
         label: 'Request an issuing CA',
         commands: ['/issuers', 'register'],
         queryParams: { type: 'Issuing', signing: 'external' },
+        requires: ['/pb.CA/CreateCeremony', '/pb.CA/RegisterIssuer'],
+      },
+      {
+        label: 'Request an intermediate CA',
+        commands: ['/issuers', 'register'],
+        queryParams: { type: 'Intermediate', signing: 'external' },
         requires: ['/pb.CA/CreateCeremony', '/pb.CA/RegisterIssuer'],
       },
       {
@@ -137,7 +145,7 @@ describe('setup guide model', () => {
     expect(authority.state).toBe('waiting');
     expect(authority.summary).toBe('issuing has its key and waits for its certificate.');
     expect(authority.notes[0]).toContain('SHA-256 of the request');
-    expect(authority.notes[1]).toContain('trustycactl ca issuer sign');
+    expect(authority.notes[1]).toContain('trustyca ca issuer sign');
     expect(authority.actions).toEqual([
       { label: 'Open the request', commands: ['/issuers', 'i3', 'chain'] },
     ]);
@@ -194,7 +202,7 @@ describe('setup guide model', () => {
     expect(retired.notes[0]).toBe(
       'The organization keeps the 1 certificate of an upstream CA, and no issuer under it.',
     );
-    expect(retired.notes.length).toBe(4);
+    expect(retired.notes.length).toBe(5);
     expect(
       step({ issuers: [issuer({ Status: IssuerStatus_Enum.Archived })] }, 'authority').summary,
     ).toBe('No issuer signs any more: issuing is archived or destroyed.');
@@ -221,11 +229,9 @@ describe('setup guide model', () => {
       '2 profiles to issue certificates with: server, client.',
     );
     expect(step(over, 'certificate').command).toBe(
-      'trustyca cert sign --profile server --csr server.csr --out server.pem',
+      'trustyca ca cert sign --profile server --csr server.csr --out server.pem',
     );
-    expect(step({}, 'certificate').command).toBe(
-      'trustyca cert sign --profile <profile> --csr server.csr --out server.pem',
-    );
+    expect(step({}, 'certificate').command).toBeUndefined();
     // a profile of a project names it, and one of any issuer names an issuer that signs there
     const scoped = profile({ Label: 'pay-server', ProjectID: 'p1', IssuerLabel: '*' });
     expect(
@@ -246,17 +252,77 @@ describe('setup guide model', () => {
         'certificate',
       ).command,
     ).toBe(
-      'trustyca cert sign --profile pay-server --project p1 --issuer pay-issuing --csr server.csr --out server.pem',
+      'trustyca ca cert sign --profile pay-server --project p1 --issuer pay-issuing --csr server.csr --out server.pem',
     );
-    expect(step({ profiles: [scoped] }, 'certificate').command).toBe(
-      'trustyca cert sign --profile pay-server --project p1 --issuer <issuer> --csr server.csr --out server.pem',
-    );
-    // profiles made before the issuer is active are done, the certificate still waits for it
+    expect(step({ profiles: [scoped] }, 'certificate').command).toBeUndefined();
     expect(states({ profiles: [profile()] })).toMatchObject({
       authority: 'current',
-      profiles: 'done',
+      profiles: 'todo',
       certificate: 'todo',
     });
+  });
+
+  it('resolves both labels in the selected project before checking status and binding', () => {
+    const base = { projectId: 'l2', issuers: [issuer()], profiles: [profile()] };
+    expect(step(base, 'certificate').command).toContain('--profile server --project l2');
+    for (const over of [
+      { issuers: [issuer({ ProjectID: 'l1' })] },
+      { issuers: [issuer(), issuer({ ProjectID: 'l2', Status: IssuerStatus_Enum.Pending })] },
+      { profiles: [profile(), profile({ ProjectID: 'l2', Status: ItemStatus_Enum.Inactive })] },
+      { profiles: [profile({ IssuerLabel: '*' })] },
+      {
+        profiles: [profile({ Label: 'ocsp', Usages: ['ocsp signing'], IssuerLabel: '*' })],
+        issuers: [issuer({ Config: { AllowedProfiles: ['ocsp'] } })],
+      },
+    ]) {
+      expect(step({ ...base, ...over }, 'certificate').command).toBeUndefined();
+    }
+    expect(
+      step({ ...base, profiles: [profile({ Label: '$(echo unsafe)' })] }, 'certificate').command,
+    ).toContain("--profile '$(echo unsafe)'");
+  });
+
+  it('offers a signing ceremony on a parent tier and resumes its pending reviews', () => {
+    const over = {
+      projectId: 'root',
+      issuers: [
+        issuer({ ID: 'root-id', Label: 'root', Type: AuthorityType_Enum.Root, ProjectID: 'root' }),
+      ],
+      profiles: [
+        profile({
+          Label: 'l1_ca',
+          IssuerLabel: 'root',
+          ProjectID: 'root',
+          CAConstraint: { IsCA: true },
+        }),
+      ],
+      ceremonies: [
+        ceremony({ ID: 'sign', ProjectID: 'root', Type: CeremonyType_Enum.IssuerCertificate }),
+        ceremony({ ID: 'change', ProjectID: 'root', Type: CeremonyType_Enum.PolicyChange }),
+      ],
+    };
+    expect(step(over, 'certificate').state).toBe('waiting');
+    expect(step(over, 'certificate').actions[0]).toMatchObject({
+      commands: ['/ceremonies', 'sign'],
+      queryParams: { project: 'root' },
+    });
+    expect(step(over, 'policy').state).toBe('waiting');
+    expect(step(over, 'policy').actions[0].commands).toEqual(['/ceremonies', 'change']);
+    expect(step({ ...over, ceremonies: [] }, 'certificate').actions[0].commands).toEqual([
+      '/issuers',
+      'root-id',
+      'sign',
+    ]);
+    expect(step(over, 'certificate').command).toBeUndefined();
+    expect(
+      step(
+        {
+          ...over,
+          profiles: [profile({ Label: 'root_ca', IssuerLabel: '*', CAConstraint: { IsCA: true } })],
+        },
+        'profiles',
+      ).state,
+    ).toBe('current');
   });
 
   it('is complete with the first certificate', () => {

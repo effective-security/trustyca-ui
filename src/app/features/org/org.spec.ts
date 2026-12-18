@@ -1,3 +1,5 @@
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
+import { MatSelectHarness } from '@angular/material/select/testing';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
@@ -5,7 +7,15 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { RpcError } from '@protobuf-ts/runtime-rpc';
 import { Role_Enum } from 'src/services/trustyca/protogen/orgs';
 import { routes } from '../../app.routes';
-import { callerScope, clearStorage, createTestApi, signIn, TestApi } from '../../testing/test-api';
+import {
+  callerScope,
+  clearStorage,
+  createTestApi,
+  signIn,
+  TestApi,
+  USER_TWO,
+  OWNER_METHODS,
+} from '../../testing/test-api';
 
 describe('Organization page', () => {
   let api: TestApi;
@@ -79,6 +89,112 @@ describe('Organization page', () => {
     expect(el.querySelector('.register-button')).toBeNull();
     expect(el.querySelectorAll('.edit-project')).toHaveLength(0);
     expect(texts(el, 'th')).toEqual(['Project', 'Description', 'Status', 'Created']);
+  });
+
+  describe('Members', () => {
+    const form = async (h: RouterTestingHarness, email: string) => {
+      page(h).querySelector<HTMLButtonElement>('.register-button')?.click();
+      await flush(h);
+      setValue(document.querySelector('app-add-member-dialog input'), email);
+      const loader = TestbedHarnessEnvironment.documentRootLoader(h.fixture);
+      const field = (name: string) =>
+        loader.getHarness(
+          MatSelectHarness.with({ selector: `app-add-member-dialog [formControlName="${name}"]` }),
+        );
+      return { role: await field('Role'), scope: await field('ProjectID') };
+    };
+    const save = async (h: RouterTestingHarness) => {
+      submit(document.querySelector('app-add-member-dialog form'));
+      await flush(h);
+    };
+
+    it('adds an existing approver org-wide and refreshes the grants', async () => {
+      const h = await open('/org/members');
+      const { role } = await form(h, USER_TWO.email);
+      await role.open();
+      await role.clickOptions({ text: 'Security' });
+      await save(h);
+      expect(api.orgs.addMember).toHaveBeenCalledWith({
+        Email: USER_TWO.email,
+        Role: Role_Enum.Security,
+        ProjectID: '',
+      });
+      expect(api.orgs.getMembers).toHaveBeenCalledTimes(2);
+      expect(texts(page(h), 'td')).toEqual([
+        USER_TWO.email + ' ' + USER_TWO.name,
+        'Security',
+        'Org-wide',
+        'Member',
+      ]);
+    });
+
+    it('resets org-only roles on a scope change and distinguishes an invitation', async () => {
+      const h = await open('/org/members');
+      const { scope, role } = await form(h, 'invite@example.com');
+      await role.open();
+      await role.clickOptions({ text: 'Owner' });
+      await scope.open();
+      await scope.clickOptions({ text: 'Payments' });
+      await save(h);
+      expect(api.orgs.addMember).not.toHaveBeenCalled();
+      await role.open();
+      expect(await Promise.all((await role.getOptions()).map((o) => o.getText()))).toEqual([
+        'Viewer',
+        'User',
+        'Support',
+        'Security',
+        'Admin',
+      ]);
+      await role.clickOptions({ text: 'Security' });
+      await save(h);
+      expect(api.orgs.addMember).toHaveBeenCalledWith({
+        Email: 'invite@example.com',
+        Role: Role_Enum.Security,
+        ProjectID: 'p1',
+      });
+      expect(texts(page(h), 'td')).toEqual([
+        'invite@example.com',
+        'Security',
+        'Payments',
+        expect.stringContaining('Invited'),
+      ]);
+    });
+
+    it('keeps a refused grant in the dialog and excludes Owner for Admin', async () => {
+      api.auth.scope = callerScope(Role_Enum.Admin, OWNER_METHODS);
+      api.orgs.addMember.mockRejectedValueOnce(
+        new RpcError('user already member', 'ALREADY_EXISTS'),
+      );
+      const h = await open('/org/members');
+      const { role } = await form(h, USER_TWO.email);
+      await role.open();
+      expect(await role.getOptions({ text: 'Owner' })).toHaveLength(0);
+      await role.clickOptions({ text: 'Security' });
+      await save(h);
+      expect(document.querySelector('app-add-member-dialog .request-error')?.textContent).toContain(
+        'user already member',
+      );
+      expect(document.querySelector<HTMLInputElement>('app-add-member-dialog input')?.value).toBe(
+        USER_TWO.email,
+      );
+      await save(h);
+      expect(document.querySelector('app-add-member-dialog')).toBeNull();
+    });
+
+    it('offers only the list to a reader and follows the selected project', async () => {
+      api.user.setProjectId('p1');
+      api.auth.scope = callerScope(Role_Enum.Security, ['/pb.Orgs/GetMembers', '/pb.Orgs/GetOrg']);
+      const h = await open('/org/members');
+      expect(api.orgs.getMembers).toHaveBeenCalledWith({ ProjectID: 'p1' });
+      expect(page(h).querySelector('.register-button')).toBeNull();
+    });
+
+    it('does not request the list on a direct link without access', async () => {
+      api.auth.scope = callerScope(Role_Enum.Viewer, ['/pb.Orgs/GetOrg']);
+      const h = await open('/org/members');
+      expect(api.orgs.getMembers).not.toHaveBeenCalled();
+      expect(page(h).textContent).toContain('does not allow you to view members');
+    });
   });
 
   it('edits the name and the description with UpdateOrg', async () => {
@@ -168,10 +284,7 @@ describe('Organization page', () => {
     submit(dialog?.querySelector('form'));
     await flush(h);
     expect(api.orgs.registerProject).not.toHaveBeenCalled();
-    expect(texts(dialog as ParentNode, 'mat-error')).toEqual([
-      'An alias is required.',
-      'A name is required.',
-    ]);
+    expect(texts(dialog as ParentNode, 'mat-error')).toEqual(['A name is required.']);
 
     setValue(dialog?.querySelector('input[formControlName="Alias"]'), 'web');
     setValue(dialog?.querySelector('input[formControlName="Name"]'), 'Web 2');

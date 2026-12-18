@@ -28,7 +28,7 @@
             <span>SHA-256 of this request</span><code>{{ group(digest()) }}</code>
           </p>
         }
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>SHA-256 the requesting tier showed</mat-label>
           <input
             matInput
@@ -45,7 +45,7 @@
             <mat-error>A SHA-256 has 64 hex characters.</mat-error>
           }
         </mat-form-field>
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>CA profile</mat-label>
           <mat-select formControlName="profile" class="profile-select">
             @for (p of profileOptions(); track p.Label) {
@@ -79,12 +79,12 @@
           />
         }
         <div class="form-row">
-          <mat-form-field appearance="outline">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Valid until</mat-label>
             <input matInput type="date" class="not-after" formControlName="notAfter" />
             <mat-hint>Optional: a shorter validity than the profile gives.</mat-hint>
           </mat-form-field>
-          <mat-form-field appearance="outline">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Certificate label</mat-label>
             <input
               matInput
@@ -99,7 +99,7 @@
             }
           </mat-form-field>
         </div>
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Note for the approvers</mat-label>
           <textarea
             matInput

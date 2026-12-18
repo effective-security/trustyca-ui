@@ -27,14 +27,34 @@ export const orgGuard: CanActivateFn = async () => {
       return true;
     }
   }
-  try {
-    return router.parseUrl(await auth.noOrgRoute());
-  } catch {
-    return router.parseUrl('/auth/noorg');
-  }
+  return router.parseUrl(await auth.noOrgRoute());
 };
 
 /** The login page of a signed-in user opens the requested page instead */
 export const loginGuard: CanActivateFn = (route) =>
   !inject(AuthStore).isAuthenticated() ||
   inject(Router).parseUrl(safeReturnUrl(route.queryParamMap.get('returnUrl')) || HOME_ROUTE);
+
+/** A reload may follow a successful registration but an interrupted org switch. */
+export const noOrgGuard: CanActivateFn = async () => {
+  const session = inject(AuthStore);
+  const router = inject(Router);
+  if (session.orgId()) {
+    return router.parseUrl(session.needsFirstProject() ? '/auth/first-project' : HOME_ROUTE);
+  }
+  const path = await session.noOrgRoute();
+  return path === '/auth/noorg' || router.parseUrl(path);
+};
+
+/** Restore the scope before the project page starts any tenant requests. */
+export const firstProjectGuard: CanActivateFn = async () => {
+  const session = inject(AuthStore);
+  const router = inject(Router);
+  if (!session.needsFirstProject()) return router.parseUrl(HOME_ROUTE);
+  try {
+    await session.loadSession();
+    return session.can('/pb.Orgs/RegisterProject') || router.parseUrl(HOME_ROUTE);
+  } catch {
+    return router.parseUrl('/auth/select-org');
+  }
+};

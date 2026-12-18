@@ -1,5 +1,6 @@
 import { Ceremony } from 'src/services/trustyca/protogen/ca';
 import {
+  AuthorityType_Enum,
   CeremonyStatus_Enum,
   CeremonyType_Enum,
   CertProfile,
@@ -8,7 +9,7 @@ import {
 } from 'src/services/trustyca/protogen/pkix';
 import { ItemStatus_Enum } from 'src/services/trustyca/protogen/types';
 import { approvalsText, ceremonyLink, isExpired, isOpen } from '../ceremonies/ceremony.model';
-import { ANY_ISSUER } from '../profiles/profile.model';
+import { ANY_ISSUER, byLabelInScope } from '../profiles/profile.model';
 
 /** Where a step stands: done, the one to do next, waiting for someone, or to do later */
 export type StepState = 'done' | 'current' | 'waiting' | 'todo';
@@ -42,6 +43,8 @@ export interface SetupStep {
 /** What the guide reads of the organization */
 export interface SetupInput {
   readonly orgName: string;
+  /** Empty for the organization overview. */
+  readonly projectId: string;
   /** The projects of the organization that are in use */
   readonly projects: number;
   /** The approvals a key operation needs; 0 when the caller cannot read the policy */
@@ -83,25 +86,30 @@ function ceremonyAction(c: Ceremony): SetupAction {
 }
 
 function policyStep(input: SetupInput): SetupStep {
+  const changes = input.ceremonies.filter((c) => c.Type === CeremonyType_Enum.PolicyChange);
   const unread = input.approvals === 0;
   const one = input.approvals === 1;
   return {
     key: 'policy',
     title: 'People and approvals',
-    state: 'done',
+    state: changes.length ? 'waiting' : 'done',
     optional: true,
     summary: unread
       ? 'Your role in the organization does not read the approval policy: an Owner knows how many approvals a key operation needs.'
       : one
         ? 'One approval: who asks for a key operation also runs it.'
         : `${input.approvals} approvals: a key operation waits for ${input.approvals} people, the requester among them.`,
-    notes: one
-      ? [
-          'Invite the people who run and approve the key operations, and give the approvers the Security role.',
-          'For production, require two approvals or more before the first key is made.',
-        ]
-      : ['The approvers hold the Security role; the Owner changes the number.'],
+    notes: [
+      ...changes.map((c) => `The policy change ${waitsFor(c)}.`),
+      ...(one
+        ? [
+            'Add a second approver before raising the policy. In Members, grant Security at the policy scope. If invited, the approver must sign in first.',
+            'For production, require two approvals or more before the first key is made.',
+          ]
+        : ['The approvers hold the Security role; the Owner changes the number.']),
+    ],
     actions: [
+      ...changes.slice(0, 1).map(ceremonyAction),
       { label: 'Approvals', commands: ['/org', 'approvals'], requires: ['/pb.CA/GetPolicy'] },
       { label: 'Members', commands: ['/org', 'members'], requires: ['/pb.Orgs/GetMembers'] },
     ],
@@ -125,12 +133,14 @@ function projectsStep(input: SetupInput): SetupStep {
   };
 }
 
-function authorityStep(input: SetupInput): SetupStep {
+function authorityStep(input: SetupInput, parentTier: boolean): SetupStep {
   const base = { key: 'authority', title: 'Certification authority', optional: false } as const;
   const active = input.issuers.filter((i) => i.Status === IssuerStatus_Enum.Active);
   const pending = input.issuers.filter((i) => i.Status === IssuerStatus_Enum.Pending);
   const open = input.ceremonies.filter(
-    (c) => isOpen(c) && !isExpired(c) && AUTHORITY_CEREMONIES.includes(c.Type),
+    (c) =>
+      AUTHORITY_CEREMONIES.includes(c.Type) ||
+      (!parentTier && c.Type === CeremonyType_Enum.IssuerCertificate),
   );
   // what is left of an authority that signs no more, and what is above one kept elsewhere
   const retired = input.issuers.filter(
@@ -147,7 +157,13 @@ function authorityStep(input: SetupInput): SetupStep {
       state: 'done',
       summary: `${plural(active.length, 'issuer signs', 'issuers sign')}: ${labels(active)}.`,
       notes: waiting,
-      actions: [{ label: 'Issuers', commands: ['/issuers'] }],
+      actions: [
+        ...open.slice(0, 1).map(ceremonyAction),
+        ...pending
+          .slice(0, 1)
+          .map((i) => ({ label: 'Open the request', commands: ['/issuers', i.ID, 'chain'] })),
+        { label: 'Issuers', commands: ['/issuers'] },
+      ],
     };
   }
   if (pending.length > 0) {
@@ -158,8 +174,8 @@ function authorityStep(input: SetupInput): SetupStep {
       summary: `${first.Label} has its key and waits for its certificate.`,
       notes: [
         'Take its signing request and the SHA-256 of the request to the tier that has the parent key.',
-        'That tier signs it: an organization of this service with Sign CA request on the page of its issuer, another instance with trustycactl ca issuer sign, an offline CA in a signing session of xpkitui.',
-        'Bring back the certificate, the chain and the root, and activate the issuer with them.',
+        'In the parent project or organization, choose Sign CA request on the signing issuer or use trustyca ca issuer sign. An offline CA can use xpkitui.',
+        'Return to the requesting project with the certificate, intermediates and root. Compare the certificate SHA-256 before activation.',
         ...open.map((c) => `The ceremony ${c.Label} ${waitsFor(c)}.`),
       ],
       actions: [
@@ -191,8 +207,9 @@ function authorityStep(input: SetupInput): SetupStep {
             `The organization keeps the ${plural(upstream.length, 'certificate of an upstream CA', 'certificates of upstream CAs')}, and no issuer under ${upstream.length === 1 ? 'it' : 'them'}.`,
           ]
         : []),
-      'An issuing CA under a parent kept elsewhere: its key is made here, its request goes to the parent tier as a file, and the certificate that comes back activates it. The usual case for production, where the root and the L1 are offline.',
-      'A root of this organization, then the CAs it signs: for a tier the organization keeps in this service, or for development.',
+      'For an issuing CA with an OCSP URL, copy ocsp first. Set it as the delegated responder profile and include it in Allowed profiles.',
+      'For a parent in another project or organization, send the request and its SHA-256 to that tier. The signed certificate activates the new CA.',
+      'Before creating a root, copy root_ca from the catalog. Bind l1_ca to the root to sign intermediate CAs. Bind issuing_ca to the intermediate to sign issuing CAs.',
       'An import: a CA whose key already exists in a provider of the deployment, made with xpkitui or hsm-tool.',
     ],
     actions: [
@@ -200,6 +217,12 @@ function authorityStep(input: SetupInput): SetupStep {
         label: 'Request an issuing CA',
         commands: ['/issuers', 'register'],
         queryParams: { type: 'Issuing', signing: 'external' },
+        requires: [CEREMONY, '/pb.CA/RegisterIssuer'],
+      },
+      {
+        label: 'Request an intermediate CA',
+        commands: ['/issuers', 'register'],
+        queryParams: { type: 'Intermediate', signing: 'external' },
         requires: [CEREMONY, '/pb.CA/RegisterIssuer'],
       },
       {
@@ -217,17 +240,67 @@ function authorityStep(input: SetupInput): SetupStep {
   };
 }
 
-/** The profiles a certificate of a person or a service is issued with: not the CA ones */
-function endEntityProfiles(profiles: readonly CertProfile[]): CertProfile[] {
-  return profiles.filter((p) => !p.CAConstraint?.IsCA && p.Status !== ItemStatus_Enum.Inactive);
+interface SigningOption {
+  profile: CertProfile;
+  signer: Issuer;
+  projectId: string;
 }
 
-function profilesStep(input: SetupInput, ready: boolean): SetupStep {
-  const usable = endEntityProfiles(input.profiles);
+function isParent(issuer: Issuer): boolean {
+  return issuer.Type === AuthorityType_Enum.Root || issuer.Type === AuthorityType_Enum.Intermediate;
+}
+
+/** A project may inherit either side of the binding. Resolve both labels
+ * before checking status, so an inactive local definition still shadows. */
+function signingOptions(input: SetupInput, parentTier: boolean): SigningOption[] {
+  const scopes = input.projectId
+    ? [input.projectId]
+    : new Set([
+        '',
+        ...input.issuers.map((i) => i.ProjectID),
+        ...input.profiles.map((p) => p.ProjectID),
+      ]);
+  const options = new Map<CertProfile, SigningOption>();
+  for (const projectId of scopes) {
+    const issuers = byLabelInScope(input.issuers, projectId);
+    const eligible = [...issuers.values()].filter(
+      (i) =>
+        i.Status === IssuerStatus_Enum.Active &&
+        isParent(i) === parentTier &&
+        (!parentTier || i.ProjectID === projectId),
+    );
+    if (!eligible.length) continue;
+    const bound = new Map(eligible.map((i) => [i.Label, i]));
+    for (const profile of byLabelInScope(input.profiles, projectId).values()) {
+      if (
+        options.has(profile) ||
+        profile.Status !== ItemStatus_Enum.Active ||
+        !!profile.CAConstraint?.IsCA !== parentTier ||
+        profile.Usages.includes('ocsp signing')
+      ) {
+        continue;
+      }
+      const signer =
+        profile.IssuerLabel === ANY_ISSUER
+          ? eligible.find(
+              (i) =>
+                i.Config?.AllowedProfiles.includes(profile.Label) &&
+                i.Config.DelegatedOcspProfile !== profile.Label,
+            )
+          : bound.get(profile.IssuerLabel);
+      if (signer && signer.Config?.DelegatedOcspProfile !== profile.Label) {
+        options.set(profile, { profile, signer, projectId });
+      }
+    }
+  }
+  return [...options.values()];
+}
+
+function profilesStep(usable: CertProfile[], ready: boolean, parentTier: boolean): SetupStep {
   const done = usable.length > 0;
   return {
     key: 'profiles',
-    title: 'Profiles',
+    title: parentTier ? 'Subordinate CA profiles' : 'Profiles',
     state: done ? 'done' : ready ? 'current' : 'todo',
     optional: false,
     summary: done
@@ -235,9 +308,13 @@ function profilesStep(input: SetupInput, ready: boolean): SetupStep {
       : 'No profile to issue certificates with.',
     notes: done
       ? []
-      : [
-          'Copy the profiles of the catalog into the organization and bind them to the issuer: server, client, and the delegated OCSP responder when the issuer names one.',
-        ],
+      : parentTier
+        ? [
+            'Copy l1_ca for a root or issuing_ca for an intermediate. Bind the copy to the signing issuer in its project.',
+          ]
+        : [
+            'For a TLS certificate, copy server or client from the catalog and bind it to an active issuing CA. A delegated OCSP responder needs its own profile.',
+          ],
     actions: [
       { label: 'Profile catalog', commands: ['/profiles', 'catalog'] },
       { label: 'Profiles', commands: ['/profiles'] },
@@ -245,45 +322,66 @@ function profilesStep(input: SetupInput, ready: boolean): SetupStep {
   };
 }
 
-/**
- * The command that signs a first certificate with the profile: its project
- * when it is of one, and an issuer when the profile is bound to none
- */
-function signCommand(profile: CertProfile | undefined, issuers: readonly Issuer[]): string {
-  const parts = ['trustyca cert sign', `--profile ${profile?.Label ?? '<profile>'}`];
-  if (profile?.ProjectID) {
-    parts.push(`--project ${profile.ProjectID}`);
-  }
-  if (profile?.IssuerLabel === ANY_ISSUER) {
-    const signer = issuers.find(
-      (i) =>
-        i.Status === IssuerStatus_Enum.Active &&
-        (!i.ProjectID || i.ProjectID === profile.ProjectID) &&
-        i.Config?.AllowedProfiles.includes(profile.Label),
-    );
-    parts.push(`--issuer ${signer?.Label ?? '<issuer>'}`);
-  }
+/** Quote labels from the server as literal POSIX shell arguments. */
+function argument(value: string): string {
+  return /^[a-zA-Z0-9_.-]+$/.test(value) ? value : "'" + value.replaceAll("'", "'\\''") + "'";
+}
+
+function signCommand({ profile, signer, projectId }: SigningOption): string {
+  const parts = ['trustyca ca cert sign', `--profile ${argument(profile.Label)}`];
+  if (projectId) parts.push(`--project ${argument(projectId)}`);
+  if (profile.IssuerLabel === ANY_ISSUER) parts.push(`--issuer ${argument(signer.Label)}`);
   return [...parts, '--csr server.csr', '--out server.pem'].join(' ');
 }
 
-function certificateStep(input: SetupInput, ready: boolean): SetupStep {
+function certificateStep(
+  input: SetupInput,
+  parentTier: boolean,
+  option?: SigningOption,
+): SetupStep {
+  const signing = input.ceremonies.find((c) => c.Type === CeremonyType_Enum.IssuerCertificate);
+  if (parentTier && signing) {
+    return {
+      key: 'certificate',
+      title: 'Sign a CA request',
+      state: 'waiting',
+      optional: false,
+      summary: `The ceremony ${signing.Label} ${waitsFor(signing)}.`,
+      notes: [
+        'After execution, return the certificate, intermediates, root and certificate SHA-256 to the requesting tier.',
+      ],
+      actions: [ceremonyAction(signing), { label: 'Ceremonies', commands: ['/ceremonies'] }],
+    };
+  }
   const done = input.certificates > 0;
-  const [first] = endEntityProfiles(input.profiles);
   return {
     key: 'certificate',
-    title: 'First certificate',
-    state: done ? 'done' : ready ? 'current' : 'todo',
+    title: parentTier ? 'Sign a CA request' : 'First certificate',
+    state: done ? 'done' : option ? 'current' : 'todo',
     optional: false,
     summary: done
       ? `${plural(input.certificates, 'certificate', 'certificates')} issued.`
       : 'No certificate issued yet.',
-    notes: done
-      ? []
-      : [
-          'Sign a request with a profile and verify the certificate to the root. The console does not sign certificates yet: use the CLI or the API.',
-        ],
-    command: done ? undefined : signCommand(first, input.issuers),
-    actions: [{ label: 'Certificates', commands: ['/certificates'] }],
+    notes: parentTier
+      ? [
+          'Compare the request SHA-256 with the requesting tier. After execution, return the certificate, intermediates, root and certificate SHA-256.',
+        ]
+      : done
+        ? []
+        : [
+            'Select this organization with trustyca auth org, sign a CSR with the customer CLI, then verify the certificate against the root and intermediates.',
+          ],
+    command: !parentTier && !done && option ? signCommand(option) : undefined,
+    actions:
+      parentTier && option
+        ? [
+            {
+              label: 'Sign CA request',
+              commands: ['/issuers', option.signer.ID, 'sign'],
+              requires: [CEREMONY, '/pb.CA/SignIssuerCertificate'],
+            },
+          ]
+        : [{ label: 'Certificates', commands: ['/certificates'] }],
   };
 }
 
@@ -296,12 +394,27 @@ function certificateStep(input: SetupInput, ready: boolean): SetupStep {
  * first certificate follow each other.
  */
 export function setupSteps(input: SetupInput): SetupStep[] {
-  const authority = authorityStep(input);
-  const profiles = profilesStep(input, authority.state === 'done');
-  const certificate = certificateStep(
-    input,
-    authority.state === 'done' && profiles.state === 'done',
+  const scoped = {
+    ...input,
+    issuers: input.projectId
+      ? input.issuers.filter((i) => i.ProjectID === input.projectId)
+      : input.issuers,
+    ceremonies: input.ceremonies.filter((c) => isOpen(c) && !isExpired(c)),
+  };
+  const active = scoped.issuers.filter((i) => i.Status === IssuerStatus_Enum.Active);
+  const parentTier = active.length > 0 && active.every(isParent);
+  const options = signingOptions(input, parentTier);
+  // An org-wide issuer can serve a project without a local issuer.
+  if (input.projectId && !active.length && options.length) {
+    scoped.issuers = [...scoped.issuers, options[0].signer];
+  }
+  const authority = authorityStep(scoped, parentTier);
+  const profiles = profilesStep(
+    options.map((o) => o.profile),
+    authority.state === 'done',
+    parentTier,
   );
+  const certificate = certificateStep(scoped, parentTier, options[0]);
   return [
     {
       key: 'org',
@@ -312,7 +425,7 @@ export function setupSteps(input: SetupInput): SetupStep[] {
       notes: [],
       actions: [{ label: 'Organization', commands: ['/org'] }],
     },
-    policyStep(input),
+    policyStep(scoped),
     projectsStep(input),
     authority,
     profiles,

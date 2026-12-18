@@ -15,7 +15,9 @@ import {
   UserTokenResponse,
 } from 'src/services/trustyca/protogen/auth';
 import {
+  AddMemberResponse,
   DeleteProjectRequest,
+  MembersResponse,
   EventsResponse,
   GetProjectRequest,
   ListProjectsRequest,
@@ -80,6 +82,7 @@ export const OWNER_METHODS = [
   '/pb.Orgs/UpdateProject',
   '/pb.Orgs/DeleteProject',
   '/pb.Orgs/GetMembers',
+  '/pb.Orgs/AddMember',
   '/pb.Orgs/ListAPIKeys',
   '/pb.Orgs/ListEvents',
   '/pb.CA/ListIssuers',
@@ -278,6 +281,24 @@ export class FakeOrgsService implements Partial<IOrgsService> {
     project('p2', 'Web'),
     project('p3', 'Legacy', ItemStatus_Enum.Inactive),
   ];
+  members = MembersResponse.create();
+  getMembers = vi.fn<IOrgsService['getMembers']>(async ({ ProjectID }) =>
+    MembersResponse.create({
+      Memberships: this.members.Memberships.filter((m) => !ProjectID || m.ProjectID === ProjectID),
+      Invites: this.members.Invites.filter((i) => !ProjectID || i.ProjectID === ProjectID),
+    }),
+  );
+  addMember = vi.fn<IOrgsService['addMember']>(async (req) => {
+    const result = AddMemberResponse.create(
+      req.Email === USER_TWO.email
+        ? { Membership: { ...req, ID: 'member2', UserID: USER_TWO.id, Name: USER_TWO.name } }
+        : { Invite: { ...req, ID: 'invite1', ExpiresAt: '2030-12-31T00:00:00Z' } },
+    );
+    if (result.Membership) this.members.Memberships.push(result.Membership);
+    if (result.Invite) this.members.Invites.push(result.Invite);
+    return result;
+  });
+
   private nextProjectId = 10;
 
   private nextOrgId = 10;

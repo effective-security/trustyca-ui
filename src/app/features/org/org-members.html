@@ -1,0 +1,64 @@
+<section class="panel" aria-labelledby="members-title">
+  <header class="panel-header">
+    <div>
+      <h2 id="members-title">Members</h2>
+      <p>
+        @if (tenant.projectId()) {
+          Showing direct grants for {{ tenant.scopeLabel(tenant.projectId()) }}. Org-wide access is
+          inherited.
+        } @else {
+          Showing org-wide and project roles.
+        }
+        An invited approver must sign in before they count toward the approval threshold.
+      </p>
+    </div>
+    @if (canRead() && canAdd()) {
+      <button
+        mat-flat-button
+        type="button"
+        class="register-button"
+        (click)="add()"
+        [disabled]="members.isLoading()"
+      >
+        <app-icon name="plus" />Add member
+      </button>
+    }
+  </header>
+  @if (canRead()) {
+    <app-data-table
+      label="Members and invitations"
+      [rows]="rows()"
+      [loading]="members.isLoading()"
+      [error]="members.error()"
+      [rowId]="rowId"
+      emptyIcon="users"
+      emptyTitle="No members or invites"
+      (retry)="members.reload()"
+    >
+      <ng-container *appColumn="'Email' of rows(); header: 'Member'; primary: true; let row">
+        {{ row.Email }}
+        @if ('Name' in row && row.Name) {
+          <small class="row-sub">{{ row.Name }}</small>
+        }
+      </ng-container>
+      <ng-container *appColumn="'Role' of rows(); header: 'Role'; let row">{{
+        row.Role | enumName: 'Role'
+      }}</ng-container>
+      <ng-container *appColumn="'Scope' of rows(); header: 'Scope'; let row">{{
+        tenant.scopeLabel(row.ProjectID)
+      }}</ng-container>
+      <ng-container *appColumn="'Status' of rows(); header: 'Status'; let row">
+        @if ('ExpiresAt' in row) {
+          <app-status-chip label="Invited" tone="pending" />
+          @if (row.ExpiresAt) {
+            <small class="row-sub">Expires {{ row.ExpiresAt | rfc3339Date }}</small>
+          }
+        } @else {
+          <app-status-chip label="Member" tone="active" />
+        }
+      </ng-container>
+    </app-data-table>
+  } @else {
+    <p class="panel-note">Your role does not allow you to view members.</p>
+  }
+</section>

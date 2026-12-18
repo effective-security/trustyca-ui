@@ -35,7 +35,16 @@ export class SelectOrg {
   private readonly router = inject(Router);
   protected readonly session = inject(AuthStore);
 
-  protected readonly orgs = resource({ loader: () => this.orgsService.getUserOrgs() });
+  protected readonly orgs = resource({
+    params: () => (this.session.membershipError() ? undefined : true),
+    loader: async () => {
+      const result = await this.orgsService.getUserOrgs();
+      if (!result.Orgs.length && !this.session.orgId()) {
+        await this.router.navigateByUrl('/auth/noorg', { replaceUrl: true });
+      }
+      return result;
+    },
+  });
   protected readonly items = computed(() =>
     [...(this.orgs.hasValue() ? this.orgs.value().Orgs : [])].sort((a, b) =>
       (a.OrgName || a.OrgAlias).localeCompare(b.OrgName || b.OrgAlias),
@@ -45,9 +54,19 @@ export class SelectOrg {
   protected readonly failure = signal('');
   /** True once the person asked for the form of a new org */
   protected readonly creating = signal(false);
-  protected readonly loadError = computed(() =>
-    this.orgs.error() ? toUiError(this.orgs.error()).detail : '',
+  protected readonly loadError = computed(
+    () =>
+      this.session.membershipError() ||
+      (this.orgs.error() ? toUiError(this.orgs.error()).detail : ''),
   );
+
+  protected retry(): void {
+    if (this.session.membershipError()) {
+      this.session.membershipError.set('');
+    } else {
+      this.orgs.reload();
+    }
+  }
 
   protected roleLabel(org: OrgAccess): string {
     const role = getRoleDisplayName(org.Role);

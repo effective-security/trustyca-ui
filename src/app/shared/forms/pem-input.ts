@@ -31,7 +31,7 @@ import { parsePemBlocks } from './validators';
     (dragleave)="dragging.set(false)"
     (drop)="onDrop($event)"
   >
-    <mat-form-field appearance="outline" class="pem-field">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="pem-field">
       <mat-label>{{ label() }}</mat-label>
       <textarea
         matInput
@@ -88,13 +88,15 @@ import { parsePemBlocks } from './validators';
     }
     .pem-tools {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 8px;
-      margin: -14px 0 8px;
+      margin-bottom: 8px;
       font-size: 11px;
     }
     .pem-summary {
       flex: 1;
+      overflow-wrap: anywhere;
       color: var(--muted);
     }
     .file-input {

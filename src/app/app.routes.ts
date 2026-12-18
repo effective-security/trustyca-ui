@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, loginGuard, orgGuard } from './core/auth/guards';
+import { authGuard, firstProjectGuard, loginGuard, noOrgGuard, orgGuard } from './core/auth/guards';
 
 export const routes: Routes = [
   {
@@ -24,9 +24,15 @@ export const routes: Routes = [
       },
       {
         path: 'noorg',
-        title: 'No organization · Trusty CA',
-        canActivate: [authGuard],
+        title: 'Create organization · Trusty CA',
+        canActivate: [authGuard, noOrgGuard],
         loadComponent: () => import('./features/auth/no-org').then((m) => m.NoOrg),
+      },
+      {
+        path: 'first-project',
+        title: 'Create project · Trusty CA',
+        canActivate: [authGuard, firstProjectGuard],
+        loadComponent: () => import('./features/auth/first-project').then((m) => m.FirstProject),
       },
       {
         path: 'norole',
