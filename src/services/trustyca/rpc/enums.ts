@@ -9,6 +9,7 @@ import {
   CertificateStatus_Enum,
   EncodingFormat_Enum,
   IssuerStatus_Enum,
+  IssuerURLMode_Enum,
   KeyProviderKind_Enum,
   ReasonCode_Enum,
   Trust_Enum,
@@ -647,6 +648,65 @@ export function parseIssuerStatus(val: string | IssuerStatus_Enum): IssuerStatus
   }
   return (
     IssuerStatusNameEnum[val] || IssuerStatusDisplayNameEnum[val] || IssuerStatusGroupEnum[val] || 0
+  );
+}
+
+//
+// IssuerURLMode_Enum
+//
+
+export const IssuerURLModeName: ITypeNameInterface = {
+  0: 'Unknown',
+  1: 'Unconfigured',
+  2: 'Suggested',
+  3: 'Restricted',
+};
+
+export const IssuerURLModeDisplayName: ITypeNameInterface = {
+  0: 'Unknown',
+  1: 'Unconfigured',
+  2: 'Suggested',
+  3: 'Restricted',
+};
+
+export const IssuerURLModeNameEnum: INameEnumInterface = {
+  Unknown: 0,
+  Unconfigured: 1,
+  Suggested: 2,
+  Restricted: 3,
+};
+
+export const IssuerURLModeDisplayNameEnum: INameEnumInterface = {
+  Unknown: 0,
+  Unconfigured: 1,
+  Suggested: 2,
+  Restricted: 3,
+};
+
+export const IssuerURLModeGroupEnum: INameEnumInterface = {};
+
+export function getIssuerURLModeName(opt: IssuerURLMode_Enum | string): string {
+  return IssuerURLModeName[opt] || 'Unknown';
+}
+
+export function getIssuerURLModeDisplayName(opt: IssuerURLMode_Enum | string): string {
+  return IssuerURLModeDisplayName[opt] || 'Unknown';
+}
+
+export function parseIssuerURLMode(val: string | IssuerURLMode_Enum): IssuerURLMode_Enum {
+  if (typeof val === 'number') {
+    return val;
+  }
+  // Try to parse as number first (for string representations like "0", "2", etc.)
+  const numVal = parseInt(val, 10);
+  if (!isNaN(numVal) && IssuerURLModeName[numVal] !== undefined) {
+    return numVal;
+  }
+  return (
+    IssuerURLModeNameEnum[val] ||
+    IssuerURLModeDisplayNameEnum[val] ||
+    IssuerURLModeGroupEnum[val] ||
+    0
   );
 }
 

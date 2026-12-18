@@ -42,6 +42,8 @@ import { ceremonyLink } from '../ceremonies/ceremony.model';
 import { ANY_ISSUER, caProfiles } from '../profiles/profile.model';
 import { IssuerProfileActions } from './issuer-profile-actions';
 import { IssuerProfileOptions } from './issuer-profile-options';
+import { IssuerUrlOptions } from './issuer-url-options';
+import { offerUrlDefaults } from './issuer-urls.model';
 import { IssuerConfigFormFields } from './issuer-config-form';
 import { loadIssuers } from './issuer-list';
 import {
@@ -75,15 +77,16 @@ const subjectRequired: ValidatorFn = (group: AbstractControl): ValidationErrors 
 
 /**
  * The register issuer stepper (DESIGN.md section 8.1): scope and label,
- * type, subject and SAN, key and its provider, signing, configuration,
- * review. It asks for a ceremony (CreateCeremony with the RegisterIssuer
- * request) and opens its page: the server checks the request as it would
+ * type, subject and SAN, key and its provider, signing, configuration
+ * (the parent's, then the public addresses the server offers), review. It
+ * asks for a ceremony (CreateCeremony with the RegisterIssuer request) and
+ * opens its page: the server checks the request as it would
  * run it, shows what it would make, and makes the key only when the
  * ceremony is executed. A link may choose the type and the signing
  * ('?type=Root', '?signing=external').
  */
 @Component({
-  providers: [IssuerProfileOptions],
+  providers: [IssuerProfileOptions, IssuerUrlOptions],
   selector: 'app-register-issuer',
   imports: [
     ReactiveFormsModule,
@@ -197,6 +200,7 @@ export class RegisterIssuer {
   protected readonly typeLabel = computed(() => enumName('AuthorityType', this.type()));
 
   private readonly catalog = inject(IssuerProfileOptions);
+  private readonly urls = inject(IssuerUrlOptions);
   protected readonly profiles = this.catalog.profiles;
   protected readonly anyIssuer = ANY_ISSUER;
   protected readonly profileOptions = computed(() => {
@@ -273,11 +277,17 @@ export class RegisterIssuer {
         this.keyForm.controls.keySize.setValue(sizes[0]);
       }
     });
-    // the configuration defaults to the parent's until the user touches it
+    this.urls.attach(this.configForm);
+    // until the user touches it, the configuration is the parent's, with what
+    // the server offers for an address the parent has not
     effect(() => {
       const parent = this.selectedParent();
+      const policies = this.urls.policies();
       if (!this.configForm.dirty) {
         this.configForm.reset(configToValues(parent?.Config));
+        if (policies) {
+          offerUrlDefaults(this.configForm, policies);
+        }
       }
     });
     // the signing mode decides which of the parent and the profile are required

@@ -42,6 +42,7 @@ import {
   RevokedCertificateResponse,
   RevokedCertificatesResponse,
   RootsResponse,
+  ServerMetadata,
   SetPolicyRequest,
   SignIssuerCertificateRequest,
   SummaryResponse,
@@ -65,6 +66,9 @@ import {
   Issuer,
   IssuerConfig,
   IssuerStatus_Enum,
+  IssuerURLMode_Enum,
+  IssuerURLTemplates,
+  IssuerURLs,
   KeyProvider,
   KeyProviderKind_Enum,
   RootCertificate,
@@ -109,6 +113,20 @@ export const ISSUER_CONFIG = IssuerConfig.create({
   AllowedProfiles: ['tenant_ca'],
   OmitDisabledExtensions: false,
 });
+
+/**
+ * One public address as GetServerMetadata describes it: Restricted with a
+ * list, Suggested with a default alone, Unconfigured with nothing
+ */
+export const urlTemplates = (offer = '', allowed: string[] = []): IssuerURLTemplates => {
+  let mode = IssuerURLMode_Enum.Unconfigured;
+  if (allowed.length > 0) {
+    mode = IssuerURLMode_Enum.Restricted;
+  } else if (offer) {
+    mode = IssuerURLMode_Enum.Suggested;
+  }
+  return IssuerURLTemplates.create({ Mode: mode, Default: offer, Allowed: allowed });
+};
 
 /** An Active org-wide issuing CA, with the fields given */
 export const issuer = (over: PartialMessage<Issuer> = {}): Issuer =>
@@ -369,6 +387,15 @@ export class FakeCaService implements ICaService {
       AuthorityType_Enum.Intermediate,
     ]),
   ];
+  /**
+   * The public addresses the operator configured (ca.issuer_urls), as
+   * GetServerMetadata returns them: nothing, unless a spec configures one
+   */
+  issuerUrls: IssuerURLs = IssuerURLs.create({
+    AiaURL: urlTemplates(),
+    OcspURL: urlTemplates(),
+    CrlURL: urlTemplates(),
+  });
   /** The profile catalog of the deployment */
   templates: CertProfile[] = [
     template('issuing_ca', {
@@ -608,6 +635,10 @@ export class FakeCaService implements ICaService {
         (p) => !req.Type || p.Types.length === 0 || p.Types.includes(req.Type),
       ),
     }),
+  );
+
+  getServerMetadata = vi.fn<ICaService['getServerMetadata']>(async () =>
+    ServerMetadata.create({ IssuerURLs: this.issuerUrls }),
   );
 
   listRoots = vi.fn<ICaService['listRoots']>(async () =>

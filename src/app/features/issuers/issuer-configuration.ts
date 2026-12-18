@@ -17,6 +17,7 @@ import { Icon } from '../../shared/icon/icon';
 import { KvList } from '../../shared/kv-list/kv-list';
 import { NotifyService } from '../../shared/notify/notify';
 import { IssuerProfileOptions } from './issuer-profile-options';
+import { IssuerUrlOptions } from './issuer-url-options';
 import { IssuerConfigFormFields } from './issuer-config-form';
 import {
   configToValues,
@@ -32,7 +33,7 @@ import { IssuerPage } from './issuer-page';
  * the longer deadline, the refusal next to the form)
  */
 @Component({
-  providers: [IssuerProfileOptions],
+  providers: [IssuerProfileOptions, IssuerUrlOptions],
   selector: 'app-issuer-configuration',
   imports: [
     ReactiveFormsModule,
@@ -61,7 +62,7 @@ import { IssuerPage } from './issuer-page';
       </header>
       @if (editing()) {
         <form class="config-panel" [formGroup]="form" (ngSubmit)="save()">
-          <app-issuer-config-form [projectId]="i.ProjectID" [form]="form" />
+          <app-issuer-config-form [projectId]="i.ProjectID" [form]="form" [kept]="i.Config" />
           <app-request-error [error]="op.error()" context="Could not save the configuration" />
           @if (op.busy()) {
             <mat-progress-bar mode="indeterminate" aria-label="Saving" />
@@ -116,6 +117,8 @@ export class IssuerConfiguration {
   );
 
   constructor() {
+    // an address the issuer has may stay, whatever the server lists now
+    inject(IssuerUrlOptions).attach(this.form, () => this.page.current()?.Config);
     // the issuer changed under the form: start from its settings again
     effect(() => {
       const issuer = this.page.current();

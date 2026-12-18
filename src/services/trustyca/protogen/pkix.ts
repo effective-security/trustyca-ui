@@ -439,6 +439,46 @@ export enum KeyProviderKind_Enum {
     Software = 3
 }
 /**
+ * @generated from protobuf message pb.IssuerURLMode
+ */
+export interface IssuerURLMode {
+}
+/**
+ * IssuerURLMode defines how the server treats one of the URL templates
+ * of an IssuerConfig (AiaURL, OcspURL or CrlURL)
+ *
+ * @generated from protobuf enum pb.IssuerURLMode.Enum
+ */
+export enum IssuerURLMode_Enum {
+    /**
+     * Unknown indicates that the mode is unknown
+     *
+     * @generated from protobuf enum value: Unknown = 0;
+     */
+    Unknown = 0,
+    /**
+     * Unconfigured indicates that the operator configured nothing for
+     * the address: the server suggests no template and accepts any
+     *
+     * @generated from protobuf enum value: Unconfigured = 1;
+     */
+    Unconfigured = 1,
+    /**
+     * Suggested indicates that the server suggests a default template
+     * and accepts any other
+     *
+     * @generated from protobuf enum value: Suggested = 2;
+     */
+    Suggested = 2,
+    /**
+     * Restricted indicates that the server accepts the allowed
+     * templates only, or no address
+     *
+     * @generated from protobuf enum value: Restricted = 3;
+     */
+    Restricted = 3
+}
+/**
  * @generated from protobuf message pb.AuthorityType
  */
 export interface AuthorityType {
@@ -1164,7 +1204,10 @@ export interface KeySpec {
  * IssuerConfig provides runtime settings of an issuer.
  * The shape matches the `issuers[].aia` section of ca-config files.
  * The URL templates name the issuer with `:ISSUER_ID`, which is replaced
- * with the issuer's SKID. The API also accepts `${ISSUER_ID}`.
+ * with the issuer's SKID. The API also accepts `${ISSUER_ID}`. A server
+ * whose operator lists the templates of an address (GetServerMetadata, the
+ * mode Restricted) accepts those only, or none; an update may keep the
+ * address the issuer has.
  *
  * @generated from protobuf message pb.IssuerConfig
  */
@@ -1228,6 +1271,69 @@ export interface IssuerConfig {
      * @generated from protobuf field: bool OmitDisabledExtensions = 9
      */
     OmitDisabledExtensions: boolean;
+}
+/**
+ * IssuerURLTemplates describes one of the public addresses of an issuer
+ * (AiaURL, OcspURL or CrlURL of an IssuerConfig) as the operator of the
+ * server configured it. A template names the issuer with `:ISSUER_ID`,
+ * which the CA replaces with the Subject Key Identifier of the issuer in
+ * the certificates it signs; a template without it is one fixed address.
+ *
+ * @generated from protobuf message pb.IssuerURLTemplates
+ */
+export interface IssuerURLTemplates {
+    /**
+     * Mode says whether the address is configured, and whether the server
+     * accepts another template than the ones it lists
+     *
+     * @generated from protobuf field: pb.IssuerURLMode.Enum Mode = 1
+     */
+    Mode: IssuerURLMode_Enum;
+    /**
+     * Default is the template to offer first; empty when the operator
+     * names none. It is one of Allowed when the mode is Restricted. The
+     * server never applies it: an IssuerConfig without the address has
+     * none.
+     *
+     * @generated from protobuf field: string Default = 2
+     */
+    Default: string;
+    /**
+     * Allowed lists the templates the server accepts when the mode is
+     * Restricted, in the order of the configuration; empty otherwise. An
+     * empty address is always accepted: the certificates then carry none.
+     *
+     * @generated from protobuf field: repeated string Allowed = 3
+     */
+    Allowed: string[];
+}
+/**
+ * IssuerURLs describes the public addresses the certificates an issuer
+ * signs point at, one entry per URL template of an IssuerConfig. Every
+ * entry is returned, whatever its mode.
+ *
+ * @generated from protobuf message pb.IssuerURLs
+ */
+export interface IssuerURLs {
+    /**
+     * AiaURL describes IssuerConfig.AiaURL: where the certificate of the
+     * issuer is served (AIA caIssuers)
+     *
+     * @generated from protobuf field: pb.IssuerURLTemplates AiaURL = 1
+     */
+    AiaURL?: IssuerURLTemplates;
+    /**
+     * OcspURL describes IssuerConfig.OcspURL: the OCSP responder (AIA OCSP)
+     *
+     * @generated from protobuf field: pb.IssuerURLTemplates OcspURL = 2
+     */
+    OcspURL?: IssuerURLTemplates;
+    /**
+     * CrlURL describes IssuerConfig.CrlURL: the CRL distribution point
+     *
+     * @generated from protobuf field: pb.IssuerURLTemplates CrlURL = 3
+     */
+    CrlURL?: IssuerURLTemplates;
 }
 /**
  * KeyProvider describes a key provider of the authorities that an org can
@@ -1783,6 +1889,44 @@ class KeyProviderKind$Type extends MessageType<KeyProviderKind> {
  * @generated MessageType for protobuf message pb.KeyProviderKind
  */
 export const KeyProviderKind = new KeyProviderKind$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class IssuerURLMode$Type extends MessageType<IssuerURLMode> {
+    constructor() {
+        super("pb.IssuerURLMode", []);
+    }
+    create(value?: PartialMessage<IssuerURLMode>): IssuerURLMode {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<IssuerURLMode>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: IssuerURLMode): IssuerURLMode {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: IssuerURLMode, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message pb.IssuerURLMode
+ */
+export const IssuerURLMode = new IssuerURLMode$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class AuthorityType$Type extends MessageType<AuthorityType> {
     constructor() {
@@ -3267,6 +3411,129 @@ class IssuerConfig$Type extends MessageType<IssuerConfig> {
  * @generated MessageType for protobuf message pb.IssuerConfig
  */
 export const IssuerConfig = new IssuerConfig$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class IssuerURLTemplates$Type extends MessageType<IssuerURLTemplates> {
+    constructor() {
+        super("pb.IssuerURLTemplates", [
+            { no: 1, name: "Mode", kind: "enum", localName: "Mode", jsonName: "Mode", T: () => ["pb.IssuerURLMode.Enum", IssuerURLMode_Enum] },
+            { no: 2, name: "Default", kind: "scalar", localName: "Default", jsonName: "Default", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "Allowed", kind: "scalar", localName: "Allowed", jsonName: "Allowed", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<IssuerURLTemplates>): IssuerURLTemplates {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.Mode = 0;
+        message.Default = "";
+        message.Allowed = [];
+        if (value !== undefined)
+            reflectionMergePartial<IssuerURLTemplates>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: IssuerURLTemplates): IssuerURLTemplates {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* pb.IssuerURLMode.Enum Mode */ 1:
+                    message.Mode = reader.int32();
+                    break;
+                case /* string Default */ 2:
+                    message.Default = reader.string();
+                    break;
+                case /* repeated string Allowed */ 3:
+                    message.Allowed.push(reader.string());
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: IssuerURLTemplates, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* pb.IssuerURLMode.Enum Mode = 1; */
+        if (message.Mode !== 0)
+            writer.tag(1, WireType.Varint).int32(message.Mode);
+        /* string Default = 2; */
+        if (message.Default !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.Default);
+        /* repeated string Allowed = 3; */
+        for (let i = 0; i < message.Allowed.length; i++)
+            writer.tag(3, WireType.LengthDelimited).string(message.Allowed[i]);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message pb.IssuerURLTemplates
+ */
+export const IssuerURLTemplates = new IssuerURLTemplates$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class IssuerURLs$Type extends MessageType<IssuerURLs> {
+    constructor() {
+        super("pb.IssuerURLs", [
+            { no: 1, name: "AiaURL", kind: "message", localName: "AiaURL", jsonName: "AiaURL", T: () => IssuerURLTemplates },
+            { no: 2, name: "OcspURL", kind: "message", localName: "OcspURL", jsonName: "OcspURL", T: () => IssuerURLTemplates },
+            { no: 3, name: "CrlURL", kind: "message", localName: "CrlURL", jsonName: "CrlURL", T: () => IssuerURLTemplates }
+        ]);
+    }
+    create(value?: PartialMessage<IssuerURLs>): IssuerURLs {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<IssuerURLs>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: IssuerURLs): IssuerURLs {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* pb.IssuerURLTemplates AiaURL */ 1:
+                    message.AiaURL = IssuerURLTemplates.internalBinaryRead(reader, reader.uint32(), options, message.AiaURL);
+                    break;
+                case /* pb.IssuerURLTemplates OcspURL */ 2:
+                    message.OcspURL = IssuerURLTemplates.internalBinaryRead(reader, reader.uint32(), options, message.OcspURL);
+                    break;
+                case /* pb.IssuerURLTemplates CrlURL */ 3:
+                    message.CrlURL = IssuerURLTemplates.internalBinaryRead(reader, reader.uint32(), options, message.CrlURL);
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: IssuerURLs, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* pb.IssuerURLTemplates AiaURL = 1; */
+        if (message.AiaURL)
+            IssuerURLTemplates.internalBinaryWrite(message.AiaURL, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* pb.IssuerURLTemplates OcspURL = 2; */
+        if (message.OcspURL)
+            IssuerURLTemplates.internalBinaryWrite(message.OcspURL, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* pb.IssuerURLTemplates CrlURL = 3; */
+        if (message.CrlURL)
+            IssuerURLTemplates.internalBinaryWrite(message.CrlURL, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message pb.IssuerURLs
+ */
+export const IssuerURLs = new IssuerURLs$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class KeyProvider$Type extends MessageType<KeyProvider> {
     constructor() {

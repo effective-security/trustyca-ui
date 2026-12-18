@@ -23,6 +23,8 @@ import { NotifyService } from '../../shared/notify/notify';
 import { PageHeading } from '../../shared/page-heading/page-heading';
 import { ceremonyLink } from '../ceremonies/ceremony.model';
 import { IssuerProfileOptions } from './issuer-profile-options';
+import { IssuerUrlOptions } from './issuer-url-options';
+import { offerUrlDefaults } from './issuer-urls.model';
 import { IssuerConfigFormFields } from './issuer-config-form';
 import { issuerConfigForm, valuesToConfig } from './issuer-config.model';
 import { ISSUER_TYPES } from './register-issuer.model';
@@ -42,7 +44,7 @@ const PRIVATE_KEY = pem({ typeSuffix: 'PRIVATE KEY' });
  * console.
  */
 @Component({
-  providers: [IssuerProfileOptions],
+  providers: [IssuerProfileOptions, IssuerUrlOptions],
   selector: 'app-import-issuer',
   imports: [
     ReactiveFormsModule,
@@ -85,11 +87,20 @@ export class ImportIssuer {
     keyPem: textControl('', [PRIVATE_KEY]),
   });
   protected readonly configForm = issuerConfigForm();
+  private readonly urls = inject(IssuerUrlOptions);
   protected readonly keyMode = toSignal(this.form.controls.keyMode.valueChanges, {
     initialValue: this.form.controls.keyMode.value,
   });
 
   constructor() {
+    this.urls.attach(this.configForm);
+    // the addresses nobody entered start from what the server offers
+    effect(() => {
+      const policies = this.urls.policies();
+      if (policies) {
+        offerUrlDefaults(this.configForm, policies);
+      }
+    });
     // the key the mode names is the required one
     effect(() => {
       const mode = this.keyMode();

@@ -127,6 +127,7 @@ describe('CaService', () => {
     await ca.getCRL({});
     await ca.getProfileTemplates();
     await ca.getKeyProviders({});
+    await ca.getServerMetadata();
     await ca.importCrl({ Crl: 'pem' });
     await ca.getPolicy({});
     await ca.setPolicy({ Approvals: 2 });
@@ -146,6 +147,7 @@ describe('CaService', () => {
       'GetCRL',
       'GetProfileTemplates',
       'GetKeyProviders',
+      'GetServerMetadata',
       'ImportCrl',
       'GetPolicy',
       'SetPolicy',

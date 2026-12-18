@@ -28,6 +28,7 @@ import { NextPage } from "./types";
 import { Issuer } from "./pkix";
 import { IssuerStatus_Enum } from "./pkix";
 import { Certificate } from "./pkix";
+import { IssuerURLs } from "./pkix";
 import { KeyProvider } from "./pkix";
 import { X509Extension } from "./pkix";
 import { IssuerConfig } from "./pkix";
@@ -149,6 +150,30 @@ export interface KeyProvidersResponse {
      * @generated from protobuf field: repeated pb.KeyProvider Providers = 1
      */
     Providers: KeyProvider[];
+}
+/**
+ * GetServerMetadataRequest specifies a request for the metadata of the
+ * server
+ *
+ * @generated from protobuf message pb.GetServerMetadataRequest
+ */
+export interface GetServerMetadataRequest {
+}
+/**
+ * ServerMetadata describes what the deployment offers to the issuers of an
+ * org. It is the configuration of the server, the same for every org.
+ *
+ * @generated from protobuf message pb.ServerMetadata
+ */
+export interface ServerMetadata {
+    /**
+     * IssuerURLs are the public addresses the certificates of an issuer
+     * point at. It is always returned: an address the operator did not
+     * configure has the mode Unconfigured.
+     *
+     * @generated from protobuf field: pb.IssuerURLs IssuerURLs = 1
+     */
+    IssuerURLs?: IssuerURLs;
 }
 /**
  * ImportIssuerRequest specifies a request to import an existing issuer
@@ -2293,6 +2318,90 @@ class KeyProvidersResponse$Type extends MessageType<KeyProvidersResponse> {
  * @generated MessageType for protobuf message pb.KeyProvidersResponse
  */
 export const KeyProvidersResponse = new KeyProvidersResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class GetServerMetadataRequest$Type extends MessageType<GetServerMetadataRequest> {
+    constructor() {
+        super("pb.GetServerMetadataRequest", []);
+    }
+    create(value?: PartialMessage<GetServerMetadataRequest>): GetServerMetadataRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<GetServerMetadataRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: GetServerMetadataRequest): GetServerMetadataRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: GetServerMetadataRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message pb.GetServerMetadataRequest
+ */
+export const GetServerMetadataRequest = new GetServerMetadataRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class ServerMetadata$Type extends MessageType<ServerMetadata> {
+    constructor() {
+        super("pb.ServerMetadata", [
+            { no: 1, name: "IssuerURLs", kind: "message", localName: "IssuerURLs", jsonName: "IssuerURLs", T: () => IssuerURLs }
+        ]);
+    }
+    create(value?: PartialMessage<ServerMetadata>): ServerMetadata {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<ServerMetadata>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ServerMetadata): ServerMetadata {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* pb.IssuerURLs IssuerURLs */ 1:
+                    message.IssuerURLs = IssuerURLs.internalBinaryRead(reader, reader.uint32(), options, message.IssuerURLs);
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: ServerMetadata, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* pb.IssuerURLs IssuerURLs = 1; */
+        if (message.IssuerURLs)
+            IssuerURLs.internalBinaryWrite(message.IssuerURLs, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message pb.ServerMetadata
+ */
+export const ServerMetadata = new ServerMetadata$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class ImportIssuerRequest$Type extends MessageType<ImportIssuerRequest> {
     constructor() {
@@ -6330,6 +6439,7 @@ export const CA = new ServiceType("pb.CA", [
     { name: "SignIssuerCertificate", options: { "es.api.allowed_roles": "Admin", "es.api.scopes": "ca:write" }, I: SignIssuerCertificateRequest, O: IssuerCertificateResponse },
     { name: "DeleteIssuer", options: { "es.api.allowed_roles": "Admin", "es.api.scopes": "ca:write" }, I: DeleteIssuerRequest, O: Empty },
     { name: "GetKeyProviders", options: { "es.api.allowed_roles": "Admin", "es.api.scopes": "ca:read" }, I: GetKeyProvidersRequest, O: KeyProvidersResponse },
+    { name: "GetServerMetadata", options: { "es.api.allowed_roles": "Viewer,APIKey", "es.api.scopes": "ca:read" }, I: GetServerMetadataRequest, O: ServerMetadata },
     { name: "GetIssuer", options: { "es.api.allowed_roles": "Viewer,APIKey", "es.api.scopes": "ca:read" }, I: GetIssuerRequest, O: Issuer },
     { name: "ListIssuers", options: { "es.api.allowed_roles": "Viewer,APIKey", "es.api.scopes": "ca:read" }, I: ListIssuersRequest, O: IssuersResponse },
     { name: "RegisterRoot", options: { "es.api.allowed_roles": "Admin", "es.api.scopes": "ca:write" }, I: RegisterRootRequest, O: RootCertificate },
