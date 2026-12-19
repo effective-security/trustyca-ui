@@ -94,7 +94,6 @@ describe('Setup guide', () => {
       ['Approvals', '/org/approvals'],
       ['Members', '/org/members'],
     ]);
-    expect(el.querySelector('.step-command')).toBeNull();
     expect(el.querySelector('.setup-done')).toBeNull();
     // the ceremonies that wait, by status: found however many have ended since
     expect(api.ca.listCeremonies.mock.calls.map(([req]) => req)).toEqual([
@@ -174,7 +173,16 @@ describe('Setup guide', () => {
       '2 profiles to issue certificates with: server, client.',
     ]);
     expect(texts(el, '.step-certificate .step-summary')).toEqual(['5 certificates issued.']);
-    expect(el.querySelector('.step-command')).toBeNull();
+  });
+
+  it('sends who has an issuer and a profile to the issue page, with what it resolved', async () => {
+    const h = await open('/issuers/setup');
+    const el = page(h);
+    expect(texts(el, '.step-certificate app-status-chip')).toEqual(['Next']);
+    expect(links(el, 'certificate')).toEqual([
+      ['Issue certificate', '/certificates/issue?project=&profile=server'],
+      ['Certificates', '/certificates'],
+    ]);
   });
 
   it('switches tiers without carrying over a sibling project’s authority or approval count', async () => {

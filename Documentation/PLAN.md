@@ -590,13 +590,21 @@ the longer deadline.
       subject, SAN, validity, key usages, extensions, AIA and CRL URLs),
       metadata editor (`UpdateCertificateLabel`), downloads (leaf, chain,
       bundle), live status (`CIS.GetCertificateStatus`).
-- [ ] Issue certificate (`SignCertificate`): profile and issuer selection,
+- [x] Issue certificate (`SignCertificate`): profile and issuer selection,
       resolve active profiles and issuers project-first. Exclude CA profiles.
       Send `IssuerLabel` for an allowed wildcard. Use the guide's selected
       project and replace the CLI hint with the issue page.
       CSR paste or file (PEM or DER), SAN, subject override, validity within
       the profile, label and metadata; result with downloads; the longer
       deadline and the conflict handling of phase 4.
+      Built as `/certificates/issue` (`features/certificates/issue-certificate.ts`,
+      rules in `issue.model.ts`): the page resolves profiles and issuers as the
+      registry of the server does, shows a profile whose issuer does not sign
+      as disabled with the reason, and opens from the setup guide with
+      `?project=&profile=&issuer=`. A DER file is wrapped into a PEM block and
+      sent as PEM. Verified with the fake service only: the verification
+      below (a real request against a backend with an active issuer) is
+      still to do.
 - [ ] Revoke dialog with the RFC 5280 reasons (without `RemoveFromCRL`),
       note, confirmation; `RevokeCertificate`.
 - [ ] Lookup page (CIS): by ID, SKID, SHA-256 or issuer and serial; issuer

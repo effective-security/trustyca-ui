@@ -319,7 +319,7 @@ organization:
 Dashboard
 Issuers                 /issuers               (also /issuers/setup, the setup guide)
 Ceremonies              /ceremonies            (key operations that wait for approvals or execution)
-Certificates            /certificates
+Certificates            /certificates          (also /certificates/issue, a certificate from a request)
 Profiles                /profiles              (also /profiles/catalog, the templates of the deployment)
 Trust anchors           /roots
 Revocation              /revocation            (CRLs per issuer, revoked certificates)
@@ -561,15 +561,33 @@ PEM download. `RegisterRoot{Pem, Trust}` for an external anchor.
 - **Revoke**: dialog with the `ReasonCode` list (RFC 5280; `RemoveFromCRL`
   omitted, since the server refuses it), free text, confirm;
   `RevokeCertificate{ID, Reason, ReasonText, ProjectID}`.
-- **Issue** (`SignCertificate`, planned): resolve `Profile` and issuer in
-  `ProjectID` first, then org-wide. A shadowing inactive row blocks fallback.
-  Require an active end-entity profile and active signer. With `*`, send
-  `IssuerLabel` and require the issuer to list the profile in
+- **Issue** (`SignCertificate`, `/certificates/issue`): resolve `Profile` and
+  issuer in `ProjectID` first, then org-wide. A shadowing inactive row blocks
+  fallback. Require an active end-entity profile and active signer. With `*`,
+  send `IssuerLabel` and require the issuer to list the profile in
   `AllowedProfiles`. CA requests go to Sign CA request (§8.9).
-  Accept a pasted CSR or file (PEM or DER), optional SAN, subject override,
-  validity within the profile expiry, label and metadata. The result shows the certificate with
-  download buttons. Writing the private key for the user is out of scope:
-  the console signs requests, it does not generate keys.
+  - The form: project (the toolbar's, or `?project=` of a link), profile,
+    and the issuer only for a `*` profile; the only usable profile and the
+    only signer are chosen for the person. A profile whose issuer is missing
+    or not active, or a `*` profile no active issuer allows, is listed
+    disabled with the reason. CA profiles and inactive profiles are not
+    listed. `IssuerLabel` is sent for a `*` profile only.
+  - The request: pasted, or a file in PEM or DER; a DER file becomes a
+    `CERTIFICATE REQUEST` block and `RequestFormat` is always PEM. The page
+    shows its SHA-256.
+  - Optional: SAN (when given, they replace the names of the request),
+    subject fields (a filled field replaces the one of the request), "Valid
+    until" (end of that day in UTC, checked against now − backdate + the
+    profile `Expiry`; an expiry the console cannot read is left to the
+    server), label (260 bytes) and metadata as `key=value` lines.
+  - A refusal stays with the form (`app-request-error`), which keeps its
+    values. The result replaces the form: subject, issuer, serial, validity,
+    SHA-256, PEM viewers for the certificate and the chain, one file with
+    both, and "Issue another" with the same project, profile and issuer.
+  - Without `/pb.CA/SignCertificate` the page loads nothing and says so, and
+    the Certificates page does not link to it.
+  Writing the private key for the user is out of scope: the console signs
+  requests, it does not generate keys.
 
 ### 8.5 Revocation
 
@@ -787,7 +805,7 @@ action approves or executes a ceremony automatically.
 | People and approvals | Effective `GetPolicy{ProjectID}` and open policy changes. Use Members to grant Security at the policy scope. Wait for the second approver to sign in before requesting two approvals. |
 | Certification authority | Local active and pending issuers, open key, import, signing and activation ceremonies. Open the pending issuer's Chain tab or a ceremony with its own project in the URL. Offer root, intermediate, issuing and import paths for a new tier. |
 | Profiles | Resolve issuer and profile labels in the project before org-wide fallback. Require an active binding or explicit wildcard allowance. An OCSP responder does not satisfy the end-entity step. A tier with only active roots or intermediates needs a CA profile for a subordinate. |
-| First certificate | A parent tier links to Sign CA request. An issuing tier with a matching profile shows `trustyca ca cert sign` with the project ID and, for `*`, issuer label. `GetSummary{ProjectID}` counts certificate records of all statuses, including subordinate CAs. The count cannot prove a specific TLS leaf was issued or verified. |
+| First certificate | A parent tier links to Sign CA request. An issuing tier with a matching profile links to Issue certificate (§8.4) with the project, the profile and, for `*`, the issuer label, for callers who may sign. `GetSummary{ProjectID}` counts certificate records of all statuses, including subordinate CAs. The count cannot prove a specific TLS leaf was issued or verified. |
 
 Read visible issuers and profiles across pages so inherited definitions
 remain available. For policy, summary and each `ListCeremonies` status

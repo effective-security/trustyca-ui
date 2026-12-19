@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
+import { AuthStore } from '../../core/auth/auth.store';
 import { EmptyState } from '../../shared/empty-state/empty-state';
 import { Icon } from '../../shared/icon/icon';
 import { PageHeading } from '../../shared/page-heading/page-heading';
@@ -11,7 +12,13 @@ import { PageHeading } from '../../shared/page-heading/page-heading';
   template: ` <app-page-heading
       title="Certificates"
       description="A home for every certificate in your infrastructure."
-    />
+    >
+      @if (canIssue()) {
+        <a mat-flat-button routerLink="/certificates/issue" class="issue-link">
+          <app-icon name="plus" />Issue certificate
+        </a>
+      }
+    </app-page-heading>
     <section class="panel" aria-labelledby="certificates-title">
       <header class="panel-header">
         <div>
@@ -23,14 +30,14 @@ import { PageHeading } from '../../shared/page-heading/page-heading';
       <app-empty-state
         icon="certificate"
         title="Your certificate inventory starts here"
-        description="Once your authority is connected, this space will bring your certificates and their issuers into view."
+        description="The list, the details and the revocation of certificates arrive in a later step. A certificate can be issued from a request already."
       >
         <a mat-stroked-button routerLink="/issuers">Explore issuers <app-icon name="arrow" /></a>
       </app-empty-state>
-      <div class="panel-footnote">
-        Certificate management will be available when your authority is connected.
-      </div>
     </section>`,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class Certificates {}
+export class Certificates {
+  private readonly session = inject(AuthStore);
+  protected readonly canIssue = computed(() => this.session.can('/pb.CA/SignCertificate'));
+}

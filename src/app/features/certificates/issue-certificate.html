@@ -1,0 +1,261 @@
+<a class="back-link" routerLink="/certificates"><app-icon name="arrowLeft" />Certificates</a>
+<app-page-heading
+  title="Issue certificate"
+  description="Sign the request of a key that was made elsewhere. No key is made or kept here."
+/>
+@if (!canIssue()) {
+  <section class="panel">
+    <p class="panel-note not-allowed">Your role does not issue certificates.</p>
+  </section>
+} @else if (issued(); as c) {
+  <section class="panel issued-panel" aria-labelledby="issued-title">
+    <header class="panel-header">
+      <div>
+        <h2 id="issued-title">Certificate issued</h2>
+        <p>Give the certificate and its chain to who holds the key of the request.</p>
+      </div>
+    </header>
+    <app-kv-list [items]="issuedFacts()" />
+    <div class="panel-body result-files">
+      <app-pem-viewer
+        class="issued-certificate"
+        title="Certificate"
+        [pem]="c.Pem"
+        [fileName]="fileStem() + '.pem'"
+      />
+      @if (c.IssuersPem) {
+        <app-pem-viewer
+          class="issued-chain"
+          title="Chain"
+          [pem]="c.IssuersPem"
+          [fileName]="fileStem() + '.chain.pem'"
+        />
+      }
+      <div class="result-actions">
+        <button mat-stroked-button type="button" class="bundle-button" (click)="downloadBundle()">
+          <app-icon name="download" />Certificate and chain in one file
+        </button>
+        <button mat-flat-button type="button" class="another-button" (click)="another()">
+          <app-icon name="plus" />Issue another
+        </button>
+      </div>
+    </div>
+  </section>
+} @else if (unavailable()) {
+  <section class="panel">
+    <app-ca-unavailable [error]="lists.error()" (retry)="lists.reload()" />
+  </section>
+} @else {
+  <form class="panel" [formGroup]="form" (ngSubmit)="issue()" aria-labelledby="issue-title">
+    <header class="panel-header">
+      <div>
+        <h2 id="issue-title">Request and profile</h2>
+        <p>The profile sets the usages, the names it accepts and how long the certificate lasts.</p>
+      </div>
+    </header>
+    <div class="panel-body ca-form">
+      @if (lists.error()) {
+        <app-request-error
+          [error]="lists.error()"
+          context="Could not load the profiles and the issuers"
+          [allowRetry]="true"
+          (retry)="lists.reload()"
+        />
+      }
+      <div class="form-row">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Project</mat-label>
+          <mat-select formControlName="projectId" class="project-select">
+            @if (tenant.hasOrgWideRole()) {
+              <mat-option value="">Org-wide</mat-option>
+            }
+            @for (project of tenant.selectableProjects(); track project.ID) {
+              <mat-option [value]="project.ID">{{ project.Name || project.Alias }}</mat-option>
+            }
+          </mat-select>
+          <mat-hint
+            >The certificate belongs to it, and its profiles and issuers come first.</mat-hint
+          >
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Profile</mat-label>
+          <mat-select formControlName="profile" class="profile-select">
+            @for (o of options(); track o.profile.ID || o.profile.Label) {
+              <mat-option [value]="o.profile.Label" [disabled]="!!o.problem"
+                >{{ o.profile.Label
+                }}<small class="option-sub">{{
+                  o.problem || o.profile.Description || 'Certificate profile'
+                }}</small></mat-option
+              >
+            } @empty {
+              <mat-option value="" disabled>{{
+                lists.error()
+                  ? 'Profiles unavailable'
+                  : !lists.hasValue()
+                    ? 'Loading the profiles…'
+                    : 'No profile to issue with here: copy one from the catalog'
+              }}</mat-option>
+            }
+          </mat-select>
+          @if (form.controls.profile.hasError('required')) {
+            <mat-error>Choose the profile.</mat-error>
+          }
+        </mat-form-field>
+      </div>
+      @if (option(); as o) {
+        <p class="profile-facts">{{ facts() }}</p>
+        @if (o.profile.IssuerLabel === anyIssuer) {
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Issuer</mat-label>
+            <mat-select formControlName="issuer" class="issuer-select">
+              @for (i of o.signers; track i.ID) {
+                <mat-option [value]="i.Label"
+                  >{{ i.Label }}<small class="option-sub">{{ i.Subject }}</small></mat-option
+                >
+              }
+            </mat-select>
+            <mat-hint
+              >The profile is of any issuer that allows it: choose the one that signs.</mat-hint
+            >
+          </mat-form-field>
+          @if (form.controls.issuer.touched && !signer()) {
+            <p class="digest-mismatch issuer-missing" role="alert">Choose the issuer.</p>
+          }
+        } @else if (signer(); as s) {
+          <p class="signer-line">
+            Signed by <strong>{{ s.Label }}</strong
+            >, {{ s.Subject }}
+          </p>
+        }
+      }
+      <app-pem-input
+        class="request-input"
+        label="Certificate request"
+        [control]="form.controls.request"
+        [required]="true"
+        [expected]="block"
+        [derType]="block"
+        hint="A PKCS #10 request, pasted or from a file in PEM or DER."
+      />
+      @if (digest()) {
+        <p class="request-digest">
+          <span>SHA-256 of this request</span><code>{{ group(digest()) }}</code>
+        </p>
+      }
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Subject alternative names</mat-label>
+        <textarea
+          matInput
+          class="san-input"
+          rows="2"
+          formControlName="san"
+          spellcheck="false"
+          placeholder="www.acme.test, 10.0.0.7"
+        ></textarea>
+        <mat-hint
+          >Optional: DNS names, IP addresses, email addresses or URIs. When given, they replace the
+          names of the request.</mat-hint
+        >
+      </mat-form-field>
+      <details class="subject-override">
+        <summary>Change the subject of the request</summary>
+        <p>
+          A field filled in here replaces the one of the request; an empty one keeps what the
+          profile copies from it.
+        </p>
+        <div class="form-row">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Common name</mat-label>
+            <input matInput class="common-name" formControlName="commonName" autocomplete="off" />
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Organization</mat-label>
+            <input matInput formControlName="organisation" autocomplete="off" />
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Organizational unit</mat-label>
+            <input matInput formControlName="organisationalUnit" autocomplete="off" />
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Country</mat-label>
+            <input
+              matInput
+              class="country"
+              formControlName="country"
+              maxlength="2"
+              autocomplete="off"
+            />
+            <mat-error>Two letters, as in US.</mat-error>
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>State or province</mat-label>
+            <input matInput formControlName="state" autocomplete="off" />
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Locality</mat-label>
+            <input matInput formControlName="locality" autocomplete="off" />
+          </mat-form-field>
+        </div>
+      </details>
+      <div class="form-row">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Valid until</mat-label>
+          <input
+            matInput
+            type="date"
+            class="not-after"
+            formControlName="notAfter"
+            [min]="firstDay"
+            [max]="lastDay()"
+          />
+          <mat-hint
+            >Optional: a shorter validity than the profile gives, to the end of that day in
+            UTC.</mat-hint
+          >
+          @if (form.controls.notAfter.errors?.['day']; as problem) {
+            <mat-error>{{ problem }}</mat-error>
+          }
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Certificate label</mat-label>
+          <input
+            matInput
+            class="certificate-label"
+            formControlName="label"
+            [maxlength]="maxLabel"
+            autocomplete="off"
+          />
+          <mat-hint>Optional: a name to find the certificate by.</mat-hint>
+          @if (form.controls.label.hasError('maxBytes')) {
+            <mat-error>At most {{ maxLabel }} bytes: fewer characters outside ASCII.</mat-error>
+          }
+        </mat-form-field>
+      </div>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Metadata</mat-label>
+        <textarea
+          matInput
+          class="metadata-input"
+          rows="2"
+          formControlName="metadata"
+          spellcheck="false"
+          placeholder="owner=payments-team"
+        ></textarea>
+        <mat-hint>Optional: one key=value per line, kept with the certificate.</mat-hint>
+        @if (form.controls.metadata.errors?.['metadata']; as problem) {
+          <mat-error>{{ problem }}</mat-error>
+        }
+      </mat-form-field>
+      <app-request-error [error]="op.error()" context="The certificate was not issued" />
+      @if (op.busy()) {
+        <mat-progress-bar mode="indeterminate" aria-label="Signing the certificate" />
+      }
+      <div class="form-actions">
+        <a mat-button routerLink="/certificates" [class.disabled]="op.busy()">Cancel</a>
+        <button mat-flat-button type="submit" class="issue-button" [disabled]="op.busy()">
+          {{ op.busy() ? 'Signing…' : 'Issue certificate' }}
+        </button>
+      </div>
+    </div>
+  </form>
+}

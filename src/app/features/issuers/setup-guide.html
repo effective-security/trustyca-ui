@@ -58,9 +58,6 @@
                 }
               </ul>
             }
-            @if (step.command) {
-              <code class="step-command">{{ step.command }}</code>
-            }
             @if (actions(step); as links) {
               @if (links.length > 0) {
                 <div class="step-actions">
