@@ -382,9 +382,29 @@ are asked for as ceremonies (section 8.10) and the page opens the ceremony.
     BE-11) and `Config.AllowedProfiles` resolved with `ListProfiles{Labels}`,
     linking to the profile pages; an allowed label that no profile answers is
     pointed out, since signing with it fails.
-  - Revocation: `CrlNumber`, the current CRL (`CA.GetCRL{IKID}`: number,
-    this and next update, download), "Publish CRL" (`PublishCrls{IKID,
-    Force}`), and the revoked certificates of the issuer.
+  - Revocation: the CRL the deployment serves for the key of the issuer
+    (`CA.GetCRL{IKID: SKID}`; NOT_FOUND is "none yet") and the certificates
+    of the issuer that were revoked, with the rules and the table of the
+    Revocation page (section 8.5). What the tab offers follows where the
+    CRL comes from (`crlSource` of `revocation.model.ts`), and the two
+    kinds of CRL are never mixed:
+
+    | The issuer | The CRL | Offered |
+    | ---------- | ------- | ------- |
+    | Active or Archived, with cRLSign | The one it signs here: its state against its schedule, number, signer, this and next update, the renewal window, the PEM with copy and download | "Publish CRL" (`PublishCrls{ProjectID: the issuer's, IKID, Force: true}`, Admin or Security), unless its certificate has ended |
+    | External (upstream CA), with cRLSign | The one its tier signed, as imported: the same facts, and the state against the window of the row (`Config.CrlRenewal`, 30 days when the row is made), which asks for the next CRL of that tier | "Import CRL" in the heading of the page. Never Publish: the server refuses it |
+    | Destroyed, with cRLSign | The last one it signed, without a state: none follows | Nothing |
+    | Any status, without cRLSign (`Issuer.CrlSign` false: a CA made from the STIR/SHAKEN templates) | None, and none is asked of the server: the tab says that another party signs the CRL its certificates name | Nothing |
+    | Pending | None: no certificate yet | The tab is not shown |
+
+    After a publish or an import the issuer is read again and the CRL
+    with it, whatever the answer; the CRL in place stays on the page
+    meanwhile. The revoked certificates are
+    `ListRevokedCertificates{ProjectID: '', IKID: SKID}`: the certificates
+    an issuer signs are records of the project each was issued in, so the
+    list names no project and does not follow the toolbar; it has no
+    issuer column. It is left out for an upstream CA, whose certificates
+    are records of its own tier, and for a caller who may not list them.
   - Configuration: `IssuerConfig` form (AIA, OCSP and CRL URL templates with
     `:ISSUER_ID` or `${ISSUER_ID}`, CRL expiry and renewal, OCSP expiry, delegated OCSP
     profile, required with an OCSP URL since the issuer key signs no OCSP
@@ -476,9 +496,10 @@ are asked for as ceremonies (section 8.10) and the page opens the ceremony.
   organization whose keys are absent from the deployment (`authorities.md`
   section 9). An ancestor in another project on this deployment need not
   produce an External row. The prefix `upstream-` is reserved.
-  The External issuer page has the Overview and Chain tabs only, since it signs
-  nothing here, a note that says what it is, and the CRL its tier signed, as
-  the organization serves it (`GetCRL{IKID: SKID}`; none imported yet is said
+  The External issuer page has the Overview, Chain and Revocation tabs, without
+  Profiles and Configuration since it signs nothing here, a note that says
+  what it is, and on its Revocation tab the CRL its tier signed, as the
+  organization serves it (`GetCRL{IKID: SKID}`; none imported yet is said
   in words). "Import CRL" (`ImportCrl{Crl}`, `Admin` or `Security`) takes a PEM
   text or a file in PEM or DER, which the console wraps in a `X509 CRL` block;
   the server finds the CA by the key identifier and refuses a CRL that is not
@@ -651,7 +672,8 @@ PEM download. `RegisterRoot{Pem, Trust}` for an external anchor.
     the cRLSign key usage (`Issuer.CrlSign`). The CRL of an upstream CA is
     signed in its tier and imported on its issuer page; the certificates
     of an issuer without cRLSign name the CRL of another party. Neither
-    is a row.
+    is a row. The Revocation tab of an issuer page (section 8.1) shows
+    the CRL of that one issuer, of either kind.
   - **State**, as the server counts it (`internal/ca/crl.go`): no CRL yet;
     overdue when the next update is not after now; due when it is within
     the renewal period (`Config.CrlRenewal`, 12h when it names none or
@@ -676,7 +698,9 @@ PEM download. `RegisterRoot{Pem, Trust}` for an external anchor.
 - **Revoked certificates**: `ListRevokedCertificates{ProjectID, IKID}`: certificate, revoked at, reason, note; links to the certificate.
   Newest revocation first, paged; the issuer filter has the issuers that
   may have signed in the scope and starts empty in another scope. The
-  panel is left out for a caller who may not list them.
+  panel is left out for a caller who may not list them. The table is
+  `app-revoked-table` (`features/revocation/revoked-table.ts`), which the
+  Revocation tab of an issuer page shows too, without the issuer column.
 
 ### 8.6 Lookup (CIS)
 
@@ -918,13 +942,36 @@ action approves or executes a ceremony automatically.
 | People and approvals | Effective `GetPolicy{ProjectID}` and open policy changes. Use Members to grant Security at the policy scope. Wait for the second approver to sign in before requesting two approvals. |
 | Certification authority | Local active and pending issuers, open key, import, signing and activation ceremonies. Open the pending issuer's Chain tab or a ceremony with its own project in the URL. Offer root, intermediate, issuing and import paths for a new tier. |
 | Profiles | Resolve issuer and profile labels in the project before org-wide fallback. Require an active binding or explicit wildcard allowance. An OCSP responder does not satisfy the end-entity step. A tier with only active roots or intermediates needs a CA profile for a subordinate. |
-| First certificate | A parent tier links to Sign CA request. An issuing tier with a matching profile links to Issue certificate (§8.4) with the project, the profile and, for `*`, the issuer label, for callers who may sign. `GetSummary{ProjectID}` counts certificate records of all statuses, including subordinate CAs. The count cannot prove a specific TLS leaf was issued or verified. |
+| First certificate | A parent tier links to Sign CA request. An issuing tier with a matching profile links to Issue certificate (§8.4) with the project, the profile and, for `*`, the issuer label, for callers who may sign. The step is decided by what the certificate records are, below, never by the count of `GetSummary{ProjectID}`. |
+
+**What was issued.** A certificate signed for a CA below is a record of
+the project that signed it, as an end-entity certificate is a record of
+the project it was issued in. `GetSummary` counts both, of every status,
+so its number proves no first certificate: the overview of an
+organization that keeps its tiers has two records before any subscriber
+has one. The guide reads the newest records of the scope
+(`ListCertificates{ProjectID, Limit: 50}`, one page) and reads each
+certificate itself (`recordKind` of `setup.model.ts`, with
+`shared/pki/x509.ts`): a CA by its basic constraints, a delegated OCSP
+responder by its extended key usage, an end-entity certificate otherwise.
+
+| The scope | Done when | The step says |
+| --------- | --------- | ------------- |
+| An issuing tier, and the overview | An end-entity certificate is among the records read | Which one, with a link to it, and that the guide reads it was issued, not that it is valid: the person verifies it against the root and the intermediates |
+| A parent tier (its active issuers are roots and intermediates) | The certificate of a CA is among them | Which one, and that the record says signed, not that the tier below activated its CA |
+
+A record that is neither is named in a note: of a CA or a responder in an
+issuing tier, one the console could not read, and that only the newest
+were read when the list has more. A caller who reads the summary and may
+not list the certificates is told the number and that the guide cannot
+tell what the records are; the step stays open. Nothing in the guide says
+verified: the console checks no signature and no chain (section 8.4).
 
 Read visible issuers and profiles across pages so inherited definitions
-remain available. For policy, summary and each `ListCeremonies` status
-(`Pending`, `Approved`, `Failed`), use the selected project or an empty
-`ProjectID` for the overview. Omit restricted reads. Expired ceremonies do
-not count as waiting.
+remain available. For policy, summary, the certificate records and each
+`ListCeremonies` status (`Pending`, `Approved`, `Failed`), use the selected
+project or an empty `ProjectID` for the overview. Omit restricted reads.
+Expired ceremonies do not count as waiting.
 
 **Three-tier example** from the server's local walkthrough. The names below
 are examples from the dev catalog and provider configuration. Load available
@@ -1066,39 +1113,68 @@ CA, the profiles, the trust anchors, and the CRLs.
 
 ## 9. Dashboard
 
-The dashboard answers "is my PKI healthy and what needs attention". Tiles
-first, then detail panels:
+The dashboard answers "is my PKI healthy and what needs attention": the
+counts as tiles, then the trust map and the rows that ask for something to
+be done. Its scope is the project of the toolbar, or the organization:
+org-wide and every project the caller reads. The page is a route of
+`features/ca/ca.routes.ts`, as it calls the CA; its rules are
+`features/dashboard/dashboard.model.ts`, without Angular.
 
-| Tile                   | Fallback source, without `CA.GetSummary` (see below)                |
-| ---------------------- | ------------------------------------------------------------------- |
-| Issuers                | `ListIssuers` by status: active, pending (needs activation), archived |
-| Certificates           | `ListCertificates{Status: Active}` first page and the issuance of the last 24 h and 7 days from `CreatedAt` of the newest pages |
-| Expiring               | `ListCertificates{ExpiringBefore: now + 30d, Status: Active}`, with 7 and 90 day buckets |
-| Revoked                | `ListRevokedCertificates` newest page                               |
-| CRLs                   | per issuer `GetCRL`: next update, due and overdue count             |
+**Tiles.** One `CA.GetSummary{ProjectID}` (BE-4) a load gives the counts:
+exact, taken at one time (`At`, shown under the tiles), every status and
+bucket present with zero when empty. A `wfe` that answers `UNIMPLEMENTED`
+has them derived from the lists instead, one first page of 100 each; a
+count of a list that goes on (`NextPage`) reads "100+", and the note under
+the tiles says so. Any other failure of the summary fails the page, with
+Retry; `UNAVAILABLE` shows the CA unavailable state (section 3).
 
-Panels: expiring certificates (table with "renew by"), pending issuers with
-"Activate", CRLs due with "Publish", the trust map of the scaffold filled
-with the real chain (roots → intermediates → issuing, from `ParentID`),
-recent activity.
+| Tile         | Number                             | Next to it                         | From `GetSummary`               | Derived, without it |
+| ------------ | ---------------------------------- | ---------------------------------- | ------------------------------- | ------------------- |
+| Issuers      | Active                             | pending, archived, upstream        | `Issuers` by status             | `ListIssuers`, every page, by status |
+| Certificates | Active                             | expired                            | `Certificates` by status        | `ListCertificates{Status: Active}`; the expired are not counted |
+| Expiring     | Active, ending within 30 days      | within 7 days, within 90           | `Expiring` (cumulative buckets) | `ListCertificates{Status: Active, ExpiringBefore}` for 30 and 90 days, without the ones already past their end |
+| Revoked      | Revoked                            |                                    | `Certificates` by status        | `ListRevokedCertificates`, the newest page |
+| CRLs         | To renew: due, overdue or none yet | current of all, overdue, without one | `Crls`                        | `GetCRL` an issuer, with the state rule of section 8.5 |
 
-The tiles read `CA.GetSummary` (BE-4, done in `trustyca`): one call per
-dashboard load, for the org or the selected project as `ProjectID`, which
-returns the issuers by status, the certificates by status, the Active
-certificates expiring within 7, 30 and 90 days (cumulative) and the
-issuers that publish CRLs by the state of their CRL (current, due, overdue,
-missing), with `At`, the time of the counts; a member with project grants
-only gets the org-wide rows and those of its projects. The counts are
-exact: every status and bucket is present, with zero when empty. Deriving
-the numbers from pages, with "100+" when `NextPage` is set, stays the
-fallback of a `wfe` without the method. The activity panel reads
-`Orgs.ListEvents` (BE-3, done in `trustyca`):
-the newest page of the org, or of the selected project as `ProjectID`, with
-`Type`, `After` and `Before` filters and cursor paging; a member with project
-grants only gets the org-wide events and those of its projects.
+A tile is a link to the page that lists what it counts. It is marked when
+its number asks for something: a pending issuer, a certificate that ends
+within 7 days, a CRL that is overdue or not there. A CRL within its renewal
+period is counted and not marked: the server renews it on its next run. A
+group the role does not read has no tile.
 
-Charts (issuance per day, expiry timeline) use a small SVG or Chart.js
-component behind an interface, so the chart library is a build-time choice.
+**Trust map.** The issuers as the chains they form, each under the one
+that signed it, the roots first and the siblings by label: the signer is
+the issuer `ParentID` names, or else the one whose key the certificate
+names (`IKID` against `SKID`), which hangs an issuer that another tier
+signed under its upstream CA. A selected project shows its issuers with the
+chain above each, wherever that is kept. A Destroyed issuer shows only
+while something under it is not. Each row links to the issuer and carries
+its status when that is not Active. Without any issuer the panel leads to
+the setup guide (section 8.9).
+
+**What needs attention.** Three panels, each present when the role reads
+its source:
+
+| Panel | Rows | Each row |
+| ----- | ---- | -------- |
+| Expiring certificates | The Active ones whose validity ends within 30 days and has not ended, the soonest first, eight of them; from `ListCertificates{Status: Active, ExpiringBefore: now + 30d, Limit: 100}` | Opens the certificate; the date to renew by |
+| Issuers waiting for their certificate | The Pending issuers of the scope, the oldest first | "Activate" for who may ask for the ceremony, "Open" otherwise: the Chain tab of the issuer |
+| CRLs to renew | Overdue, then none yet, then due, for the issuers that publish a CRL and the upstream CAs whose CRL is imported, without an issuer whose certificate has ended | "Publish" (`PublishCrls{ProjectID, IKID, Force}`) for who may publish; "Import" to the Revocation tab for an upstream CA, never Publish |
+
+Reading the CRLs is one `GetCRL` an issuer, so the dashboard does it only
+when the summary counts a CRL to renew, or when there is no summary. A
+publish reads the dashboard again, whatever its answer. The due and
+overdue rule, the publish request and its notice are those of the
+Revocation page (`revocation.model.ts`, `loadCrls` of `crl-list.ts`).
+
+**Not built yet.** The activity panel reads `Orgs.ListEvents` (BE-3, done
+in `trustyca`): the newest page of the org, or of the selected project as
+`ProjectID`, with `Type`, `After` and `Before` filters and cursor paging;
+a member with project grants only gets the org-wide events and those of
+its projects. Charts (issuance per day, expiry timeline) use a small SVG
+or Chart.js component behind an interface, so the chart library is a
+build-time choice; the issuance of the last day and week belongs with
+them, as the summary does not count it.
 
 ## 10. Data access layer
 

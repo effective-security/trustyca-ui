@@ -136,61 +136,10 @@
         </mat-select>
       </mat-form-field>
     </div>
-    @if (revokedUnavailable()) {
-      <app-ca-unavailable [error]="revoked.error()" (retry)="revoked.reload()" />
-    } @else {
-      <app-data-table
-        class="revoked-table"
-        label="Revoked certificates"
-        [paged]="revoked"
-        [(pageSize)]="pageSize"
-        [rowId]="revokedId"
-        [clickable]="true"
-        emptyIcon="ban"
-        [emptyTitle]="ikid() ? 'No revoked certificate of this issuer' : 'No revoked certificates'"
-        emptyDescription="A certificate is listed here once it is revoked on its page."
-        (rowClick)="open($event)"
-      >
-        <ng-container
-          *appColumn="'Certificate' of revoked; header: 'Certificate'; primary: true; let r"
-        >
-          @if (r.Certificate; as c) {
-            @if (c.Label) {
-              {{ c.Label }}<small class="row-sub" [title]="c.Subject">{{ c.Subject }}</small>
-            } @else {
-              <span class="row-clip subject" [title]="c.Subject">{{ c.Subject || '—' }}</span>
-            }
-          }
-        </ng-container>
-        <ng-container *appColumn="'Issuer' of revoked; header: 'Issuer'; width: '160px'; let r">
-          @if (r.Certificate; as c) {
-            @if (tenant.issuerLabel(c.IKID); as label) {
-              <span class="row-clip" [title]="label">{{ label }}</span>
-            } @else {
-              <span class="row-clip row-muted" [title]="c.Issuer">{{ c.Issuer || '—' }}</span>
-            }
-          }
-        </ng-container>
-        <ng-container *appColumn="'Serial' of revoked; header: 'Serial'; width: '160px'; let r"
-          ><span class="row-clip row-mono" [title]="r.Certificate?.SerialNumber ?? ''">{{
-            r.Certificate?.SerialNumber
-          }}</span></ng-container
-        >
-        <ng-container *appColumn="'RevokedAt' of revoked; header: 'Revoked'; width: '170px'; let r">
-          {{ r.RevokedAt | rfc3339Date }}
-        </ng-container>
-        <ng-container *appColumn="'Reason' of revoked; header: 'Reason'; width: '170px'; let r">
-          {{ r.Reason | enumName: 'ReasonCode' }}
-          @if (r.ReasonText) {
-            <small class="row-hint note" [title]="r.ReasonText">{{ r.ReasonText }}</small>
-          }
-        </ng-container>
-        <ng-container *appColumn="'Project' of revoked; header: 'Project'; width: '140px'; let r"
-          ><span class="row-muted">{{
-            r.Certificate?.ProjectID ?? '' | scopeName
-          }}</span></ng-container
-        >
-      </app-data-table>
-    }
+    <app-revoked-table
+      [revoked]="revoked"
+      [(pageSize)]="pageSize"
+      [emptyTitle]="ikid() ? 'No revoked certificate of this issuer' : 'No revoked certificates'"
+    />
   </section>
 }

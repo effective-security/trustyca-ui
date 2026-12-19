@@ -222,6 +222,7 @@ describe('Issuers', () => {
         'Overview',
         'Chain',
         'Profiles',
+        'Revocation',
         'Configuration',
       ]);
       expect(el.querySelector('.archive-button')).not.toBeNull();
@@ -1911,22 +1912,23 @@ describe('Issuers', () => {
       expect(el.querySelector('.upstream-note')?.textContent).toContain(
         'whose key is in another tier',
       );
-      expect(texts(el, '.issuer-tabs a')).toEqual(['Overview', 'Chain']);
+      expect(texts(el, '.issuer-tabs a')).toEqual(['Overview', 'Chain', 'Revocation']);
       expect(el.querySelector('.archive-button')).toBeNull();
       expect(el.querySelector('.sign-link')).toBeNull();
       expect(el.querySelector('.activate-button')).toBeNull();
       expect(el.textContent).toContain('None: the key is in another tier');
-      // no CRL of its tier was imported yet
-      expect(api.ca.getCRL).toHaveBeenCalledWith({
-        IKID: '0f1e2d3c4b5a69788796a5b4c3d2e1f0a1b2c3d4',
-      });
-      expect(el.querySelector('.crl-missing')?.textContent).toContain('No CRL has been imported');
+      // no CRL of its tier was imported yet; the CRL itself is on the Revocation tab
       expect(el.textContent).toContain('No CRL imported yet');
+      expect(api.ca.getCRL).not.toHaveBeenCalled();
     });
 
     it('imports the CRL its tier signed and shows it', async () => {
-      const h = await open('/issuers/u1');
+      const h = await open('/issuers/u1/revocation');
       const el = page(h);
+      expect(api.ca.getCRL).toHaveBeenCalledWith({
+        IKID: '0f1e2d3c4b5a69788796a5b4c3d2e1f0a1b2c3d4',
+      });
+      expect(el.querySelector('.crl-panel')?.textContent).toContain('No CRL has been imported');
       click(el, '.import-crl-button');
       await flush(h);
       const dialog = document.querySelector('app-import-crl-dialog');
@@ -1942,8 +1944,8 @@ describe('Issuers', () => {
       await flush(h);
       expect(api.ca.importCrl).toHaveBeenCalledWith({ Crl: CRL_PEM });
       expect(document.querySelector('app-import-crl-dialog')).toBeNull();
-      expect(el.querySelector('.crl-missing')).toBeNull();
-      expect(el.querySelector('.upstream-crl .pem-text')?.textContent).toBe(CRL_PEM);
+      expect(el.querySelector('.crl-panel')?.textContent).not.toContain('No CRL has been imported');
+      expect(el.querySelector('.crl-panel .pem-text')?.textContent).toBe(CRL_PEM);
       expect(texts(el, '.crl-facts dd')[0]).toBe('1');
     });
 
@@ -1957,7 +1959,7 @@ describe('Issuers', () => {
       api.ca.issuers = [...api.ca.issuers, above];
       // the server finds the CA by the key that signed the CRL
       api.ca.crlSignerId = 'u2';
-      const h = await open('/issuers/u1');
+      const h = await open('/issuers/u1/revocation');
       click(page(h), '.import-crl-button');
       await flush(h);
       const dialog = document.querySelector('app-import-crl-dialog');
@@ -1967,7 +1969,10 @@ describe('Issuers', () => {
       expect(document.body.textContent).toContain(
         'CRL 1 imported for another upstream CA: CN=Trusty Root CA, O=Trusty',
       );
-      expect(page(h).querySelector('.crl-missing')).not.toBeNull();
+      expect(page(h).querySelector('.crl-panel')?.textContent).toContain(
+        'No CRL has been imported',
+      );
+      expect(page(h).querySelector('.crl-panel .pem-text')).toBeNull();
     });
 
     it('keeps the refusal of an older CRL in the dialog', async () => {

@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { CeremonyStatus_Enum } from 'src/services/trustyca/protogen/pkix';
 import { isCaUnavailable } from 'src/services/trustyca/rpc/errors';
 import { ItemStatus_Enum } from 'src/services/trustyca/protogen/types';
-import { loadAllPages } from '../../core/api/paged-resource';
+import { INITIAL_CURSOR, loadAllPages } from '../../core/api/paged-resource';
 import { CA_SERVICE } from '../../core/api/tokens';
 import { AuthStore } from '../../core/auth/auth.store';
 import { TenantStore } from '../../core/tenant/tenant.store';
@@ -19,6 +19,12 @@ import { SetupAction, SetupStep, StepState, setupComplete, setupSteps } from './
 
 /** Page size for each waiting status */
 const CEREMONY_LIMIT = 100;
+/**
+ * How many of the newest certificate records the guide reads to find what
+ * was issued: one page, since the first certificate of a tier is among the
+ * first records it has
+ */
+const RECORD_LIMIT = 50;
 /** The statuses of a ceremony that waits: the server lists only those that have not expired */
 const WAITING: readonly CeremonyStatus_Enum[] = [
   CeremonyStatus_Enum.Pending,
@@ -43,9 +49,11 @@ const STATE_TONES: Record<StepState, StatusTone> = {
  * The setup guide (DESIGN.md section 8.9): the steps from a new
  * organization to its first certificate, each with where it stands and
  * the links that do it. It reads the issuers, the ceremonies that wait, the
- * profiles, the approval policy and the counts of the organization, and
- * stores nothing: a step done with the CLI or by another member shows as
- * done. What the caller cannot read is left out, and the step says less.
+ * profiles, the approval policy, the newest certificate records and the
+ * counts of the organization, and stores nothing: a step done with the CLI
+ * or by another member shows as done. What the caller cannot read is left
+ * out, and the step says less. The last step is decided by what the records
+ * are, not by how many the summary counts, and the guide verifies no chain.
  */
 @Component({
   selector: 'app-setup-guide',
@@ -167,7 +175,7 @@ export class SetupGuide {
         ? { orgId: this.session.orgId(), ProjectID: this.tenant.projectId() }
         : undefined,
     loader: async ({ params: { ProjectID } }) => {
-      const [issuers, profiles, ceremonies, policy, summary] = await Promise.all([
+      const [issuers, profiles, ceremonies, policy, summary, records] = await Promise.all([
         loadIssuers(this.ca),
         loadProfiles(this.ca, { ProjectID: '' }),
         // by status, so that the ones that wait are found however many have ended since
@@ -188,6 +196,10 @@ export class SetupGuide {
           : [],
         this.session.can('/pb.CA/GetPolicy') ? this.ca.getPolicy({ ProjectID }) : undefined,
         this.session.can('/pb.CA/GetSummary') ? this.ca.getSummary({ ProjectID }) : undefined,
+        // newest first: a certificate of a CA below and an end-entity one are both records
+        this.session.can('/pb.CA/ListCertificates')
+          ? this.ca.listCertificates({ ProjectID, Limit: RECORD_LIMIT, Cursor: INITIAL_CURSOR })
+          : undefined,
       ]);
       return {
         projectId: ProjectID,
@@ -196,6 +208,8 @@ export class SetupGuide {
         ceremonies: ceremonies.flat(),
         approvals: policy?.Approvals ?? 0,
         certificates: (summary?.Certificates ?? []).reduce((sum, c) => sum + c.Count, 0),
+        issued: records?.Certificates,
+        issuedMore: !!records?.NextPage?.Cursor,
       };
     },
   });

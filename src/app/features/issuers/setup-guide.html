@@ -35,7 +35,8 @@
     @if (complete()) {
       <p class="setup-done" role="status">
         {{ tenant.projectId() ? 'The project' : 'The organization' }} is set up. It has an
-        authority, profiles and a certificate record.
+        authority, profiles and a certificate it signed. The guide reads what was issued and
+        verifies no chain.
       </p>
     }
     <ol class="setup-steps">

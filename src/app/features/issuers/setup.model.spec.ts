@@ -1,8 +1,22 @@
 import { CeremonyStatus_Enum, CeremonyType_Enum } from 'src/services/trustyca/protogen/pkix';
 import { AuthorityType_Enum, IssuerStatus_Enum } from 'src/services/trustyca/protogen/pkix';
 import { ItemStatus_Enum } from 'src/services/trustyca/protogen/types';
-import { approval, ceremony, issuer, profile, upstreamIssuer } from '../../testing/fake-ca';
-import { SetupInput, SetupStepKey, setupComplete, setupSteps } from './setup.model';
+import {
+  approval,
+  ceremony,
+  certificate,
+  issuer,
+  LEAF_PEM,
+  profile,
+  upstreamIssuer,
+} from '../../testing/fake-ca';
+import {
+  X509_CA_PEM,
+  X509_EC_LEAF_PEM,
+  X509_OCSP_PEM,
+  X509_RSA_LEAF_PEM,
+} from '../../testing/x509-fixtures';
+import { SetupInput, SetupStepKey, recordKind, setupComplete, setupSteps } from './setup.model';
 
 const input = (over: Partial<SetupInput> = {}): SetupInput => ({
   orgName: 'Acme',
@@ -330,16 +344,153 @@ describe('setup guide model', () => {
     ).toBe('current');
   });
 
-  it('is complete with the first certificate', () => {
-    const over = { issuers: [issuer()], profiles: [profile()], certificates: 1 };
-    const steps = setupSteps(input(over));
-    expect(steps.every((s) => s.state === 'done')).toBe(true);
-    expect(setupComplete(steps)).toBe(true);
-    expect(step(over, 'certificate').summary).toBe('1 certificate issued.');
-    // once a certificate exists the step is done: the Certificates page has the action
-    expect(issue(over)).toBeUndefined();
-    expect(step({ ...over, certificates: 12 }, 'certificate').summary).toBe(
-      '12 certificates issued.',
-    );
+  describe('the last step', () => {
+    /** An issuing tier with an issuer and a profile: only the certificate is left */
+    const tier = { issuers: [issuer()], profiles: [profile()] };
+    const leaf = certificate({ ID: 'c7', Label: 'web', Pem: X509_EC_LEAF_PEM });
+    const subordinate = certificate({
+      ID: 'c2',
+      Subject: 'CN=Acme L2 CA, O=Acme',
+      Profile: 'issuing_ca',
+      Pem: X509_CA_PEM,
+    });
+    const responder = certificate({ ID: 'c3', Profile: 'ocsp', Pem: X509_OCSP_PEM });
+    /** A parent tier: a root with a CA profile */
+    const parent = {
+      projectId: 'root',
+      issuers: [
+        issuer({ ID: 'root-id', Label: 'root', Type: AuthorityType_Enum.Root, ProjectID: 'root' }),
+      ],
+      profiles: [
+        profile({
+          Label: 'l1_ca',
+          IssuerLabel: 'root',
+          ProjectID: 'root',
+          CAConstraint: { IsCA: true },
+        }),
+      ],
+    };
+
+    it('reads what a certificate record is from the certificate', () => {
+      expect(recordKind(X509_EC_LEAF_PEM)).toBe('leaf');
+      expect(recordKind(X509_RSA_LEAF_PEM)).toBe('leaf');
+      expect(recordKind(X509_CA_PEM)).toBe('ca');
+      expect(recordKind(X509_OCSP_PEM)).toBe('responder');
+      // a text that is no certificate decides nothing
+      expect(recordKind(LEAF_PEM)).toBe('unread');
+      expect(recordKind('')).toBe('unread');
+    });
+
+    it('is complete with the first end-entity certificate, named by its label', () => {
+      const over = { ...tier, certificates: 1, issued: [leaf] };
+      const steps = setupSteps(input(over));
+      expect(steps.every((s) => s.state === 'done')).toBe(true);
+      expect(setupComplete(steps)).toBe(true);
+      const last = step(over, 'certificate');
+      expect(last.summary).toBe('An end-entity certificate was issued: web.');
+      expect(last.actions).toEqual([
+        { label: 'Open the certificate', commands: ['/certificates', 'c7'] },
+        { label: 'Certificates', commands: ['/certificates'] },
+      ]);
+      // once a certificate exists the step is done: the Certificates page has the action
+      expect(issue(over)).toBeUndefined();
+      // by its subject when it has no label
+      expect(
+        step({ ...over, issued: [certificate({ Pem: X509_RSA_LEAF_PEM })] }, 'certificate').summary,
+      ).toBe('An end-entity certificate was issued: CN=server.acme.test, O=Acme.');
+    });
+
+    it('says issued, never verified', () => {
+      const last = step({ ...tier, certificates: 1, issued: [leaf] }, 'certificate');
+      expect(last.summary).not.toMatch(/verif|valid/i);
+      expect(last.notes).toEqual([
+        'The guide reads that it was issued, not that it is valid where it is used: verify it against the root and the intermediates there, as openssl verify does.',
+      ]);
+    });
+
+    it('does not take the count of the summary for a certificate', () => {
+      // a summary that counts records the list does not show: nothing was read to be one
+      const counted = { ...tier, certificates: 12, issued: [] };
+      expect(step(counted, 'certificate').state).toBe('current');
+      expect(step(counted, 'certificate').summary).toBe('No certificate issued yet.');
+      expect(setupComplete(setupSteps(input(counted)))).toBe(false);
+      expect(issue(counted)).toBeDefined();
+    });
+
+    it('does not take the certificate of a subordinate CA for a first certificate', () => {
+      // the overview of an organization that keeps its tiers: the root signed the L1, the L1 the L2
+      const over = { ...tier, certificates: 2, issued: [subordinate, subordinate] };
+      const last = step(over, 'certificate');
+      expect(last.state).toBe('current');
+      expect(last.summary).toBe('No end-entity certificate issued yet.');
+      expect(last.notes).toContain(
+        '2 certificate records are of a CA: a certificate signed for a CA below is a record of the project that signed it, and no first certificate.',
+      );
+      expect(issue(over)).toBeDefined();
+      expect(setupComplete(setupSteps(input(over)))).toBe(false);
+      // the leaf issued after them completes the step, whatever is around it
+      expect(step({ ...over, issued: [subordinate, leaf, subordinate] }, 'certificate').state).toBe(
+        'done',
+      );
+    });
+
+    it('does not take a delegated OCSP responder for a first certificate', () => {
+      const last = step({ ...tier, certificates: 1, issued: [responder] }, 'certificate');
+      expect(last.state).toBe('current');
+      expect(last.notes).toContain(
+        '1 certificate record is of an OCSP responder, which serves the CA.',
+      );
+    });
+
+    it('says what it could not read, and that it read the newest records only', () => {
+      const unread = step({ ...tier, certificates: 1, issued: [certificate()] }, 'certificate');
+      expect(unread.state).toBe('current');
+      expect(unread.notes).toContain(
+        'The console could not read 1 certificate record: open the Certificates page to see what it is.',
+      );
+      const more = step(
+        { ...tier, certificates: 80, issued: [subordinate, subordinate], issuedMore: true },
+        'certificate',
+      );
+      expect(more.state).toBe('current');
+      expect(more.notes).toContain(
+        'Only the newest 2 records were read: the Certificates page has the older ones.',
+      );
+    });
+
+    it('does not guess for a caller who reads the count and not the records', () => {
+      const last = step({ ...tier, certificates: 3 }, 'certificate');
+      expect(last.state).toBe('current');
+      expect(last.summary).toBe(
+        '3 certificate records, which your role does not list: the guide cannot tell what they are.',
+      );
+      expect(step({ ...tier, certificates: 0 }, 'certificate').summary).toBe(
+        'No certificate issued yet.',
+      );
+    });
+
+    it('is done on a parent tier once a CA certificate was signed there, not activated', () => {
+      expect(step(parent, 'certificate').title).toBe('Sign a CA request');
+      expect(step({ ...parent, issued: [] }, 'certificate').state).toBe('current');
+      expect(step({ ...parent, issued: [] }, 'certificate').summary).toBe(
+        'No CA request signed yet.',
+      );
+      // an end-entity certificate is not what a parent tier is for
+      expect(step({ ...parent, certificates: 1, issued: [leaf] }, 'certificate').state).toBe(
+        'current',
+      );
+      const over = { ...parent, certificates: 1, issued: [subordinate] };
+      const last = step(over, 'certificate');
+      expect(last.state).toBe('done');
+      expect(last.summary).toBe('A CA certificate was signed here: CN=Acme L2 CA, O=Acme.');
+      expect(last.notes[0]).toBe(
+        'The record says that the certificate was signed, not that the tier below activated its CA with it: that shows on the issuer of that tier.',
+      );
+      expect(last.actions.map((a) => a.commands)).toEqual([
+        ['/certificates', 'c2'],
+        ['/issuers', 'root-id', 'sign'],
+      ]);
+      expect(setupComplete(setupSteps(input(over)))).toBe(true);
+    });
   });
 });

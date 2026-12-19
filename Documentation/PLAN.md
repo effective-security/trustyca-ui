@@ -725,13 +725,37 @@ reads.
       Tested with the fakes, which now publish and list as the server
       does: 664 tests on 2026-12-19. Not run against the dev `trustycasvc`
       (no organization for `local+user1`); not looked at in a browser.
-- [ ] Issuer page Revocation tab reuses the same components. Separate
+- [x] Issuer page Revocation tab reuses the same components. Separate
       imported upstream CRLs from publishable local CRLs. Exclude issuers
       without cRLSign, including the shipped STIR/SHAKEN profiles.
+      Built as `/issuers/:id/revocation`
+      (`features/issuers/issuer-revocation.ts`), with the rules of
+      `revocation.model.ts` and the revoked table of the Revocation page,
+      now `app-revoked-table` (`features/revocation/revoked-table.ts`).
+      `crlSource` says where the CRL of an issuer comes from, and the tab
+      follows it: an Active or Archived issuer with cRLSign has the CRL it
+      signs, its state, and Publish CRL (forced, in the project of the
+      issuer) unless its certificate has ended; an upstream CA has the CRL
+      its tier signed, judged against the window of its row, and is told
+      to import the next one, never to publish; a Destroyed issuer has its
+      last CRL without a state; an issuer without cRLSign has none, no
+      `GetCRL` is sent for it, and the tab says that another party signs
+      the CRL. A Pending issuer has no tab. The CRL panel of an upstream
+      CA moved from the Overview to this tab, so an upstream CA has three
+      tabs; Import CRL stays in the heading. The revoked certificates of
+      the issuer name no project and do not follow the toolbar: an
+      org-wide issuer signs for every project. They are still listed for
+      an issuer without cRLSign, whose certificates are revoked as any
+      other, and left out for an upstream CA.
+      Tested with the fakes: 709 tests on 2026-12-19. Not run against the
+      dev `trustycasvc` (no organization for `local+user1`); not looked at
+      in a browser.
 - [x] Tests: due and overdue computation; publish request per scope (org,
       project, one issuer).
       In `revocation.model.spec.ts`, and through the page in
-      `revocation.spec.ts`. The tab of the issuer page brings its own.
+      `revocation.spec.ts`. The tab of the issuer page has
+      `issuer-revocation.spec.ts`, and the rules of the two kinds of CRL
+      are in the model spec.
 
 Verification: revoke a certificate, publish the CRL, download it, and
 verify with `openssl crl -text` that the serial is listed.
@@ -792,22 +816,51 @@ an API key and call `Auth.AuthenticateAPIKey` with it from the CLI.
 
 Goal: the landing page reports the health of the tenant's PKI.
 
-- [ ] Tiles from the lists (DESIGN.md §9) with "100+" when `NextPage` is
+- [x] Tiles from the lists (DESIGN.md §9) with "100+" when `NextPage` is
       set; expiring certificates panel; pending issuers panel; CRLs due
       panel; the trust map built from `ParentID`.
+      The scaffold page is replaced. The dashboard is now a route of
+      `features/ca/ca.routes.ts` and its rules are `dashboard.model.ts`.
+      The trust map hangs an issuer under the one `ParentID` names, or
+      else under the one whose key signed it, so an issuer signed in
+      another tier sits under its upstream CA; a selected project shows
+      the chain above its issuers. The expiring panel lists the Active
+      certificates that end within 30 days and have not ended, the soonest
+      eight. A pending issuer links to its Chain tab, "Activate" for who
+      may ask for the ceremony. The CRL panel publishes one CRL for who
+      may, and sends an upstream CA to its import. The derived tiles count
+      one first page of 100 of each list and say "at least" past it; they
+      do not count the expired certificates, and the issuance of the last
+      day and week is left to the charts. Three scaffold panels are gone:
+      the picture of a chain, quick access and the organization tile,
+      which repeated the shell.
 - [ ] Charts behind a `ChartComponent` interface (SVG first; Chart.js only
       if a chart needs it).
-- [ ] Tiles from `CA.GetSummary` (BE-4, done in `trustyca`): the issuer,
+- [x] Tiles from `CA.GetSummary` (BE-4, done in `trustyca`): the issuer,
       certificate, expiring (7, 30, 90 days) and CRL counts of the org or
       of the selected project as `ProjectID`, exact, with `At` as the
       "as of" time; the derived tiles of the first bullet stay the fallback
       of a `wfe` without the method.
+      One `GetSummary` a load, read again on a change of project and on
+      Refresh; the time of the counts and their scope are under the tiles.
+      Only `UNIMPLEMENTED` falls back to the lists: any other failure
+      shows with Retry. The CRLs are read (`GetCRL` an issuer) only when
+      the summary counts one to renew. A role without `GetSummary` gets
+      the tiles of the lists it reads.
 - [ ] The recent activity panel from `Orgs.ListEvents` (BE-3, done in
       `trustyca`) and an Audit tab under Organization: newest first, the
       `Type`, `After` and `Before` filters, cursor paging, the selected
       project as `ProjectID`.
-- [ ] Tests: tile derivation from fixture pages; due computations shared
+- [x] Tests: tile derivation from fixture pages; due computations shared
       with phase 7.
+      `dashboard.model.spec.ts` (the counts of the summary and of the
+      lists, the tiles, the rows that need attention, the trust map) and
+      `dashboard.spec.ts` (the page against the fakes, by role and by
+      project). The due rule is `crlState` of `revocation.model.ts`, and
+      the Revocation page reads its CRLs with the same `loadCrls`. Tested
+      with the fakes: 763 tests on 2026-12-19. Not run against the dev
+      `trustycasvc`; not looked at in a browser. The tests of the charts
+      and of the activity panel come with those items.
 
 Verification: an organization with a few issued, one revoked and one
 expiring certificate shows the right numbers and the right "needs
@@ -989,9 +1042,26 @@ organization, projects, profiles and authorities explicitly.
 - [ ] Complete the browser checks below in both session modes. Confirm
       cookie rotation on selection, reload after a committed registration,
       and denial with `auth.require_invitations` on a restricted deployment.
-- [ ] With phase 6, distinguish a verified TLS leaf from a nonzero summary
+- [x] With phase 6, distinguish a verified TLS leaf from a nonzero summary
       count. A subordinate certificate is a record in the signing project.
       Never infer successful chain verification from `GetSummary`.
+      The last step of the guide no longer follows the count. The guide
+      reads the newest 50 certificate records of the scope
+      (`ListCertificates`) and what each is from the certificate itself
+      (`recordKind` in `setup.model.ts`, with `shared/pki/x509.ts`): a CA,
+      a delegated OCSP responder, or an end-entity certificate. An issuing
+      tier and the overview are done with an end-entity certificate; a
+      parent tier is done with the certificate of a CA it signed. The step
+      names the certificate and links to it, and says issued or signed,
+      never verified: the console checks no chain, and a record does not
+      say that the tier below activated its CA. Records that are not what
+      the step asks for are named in its notes, as is a list that has
+      older records. A caller who may not list the certificates is told
+      the count and that the guide cannot tell what they are. The console
+      verifies no chain; `openssl verify` stays the check of the person.
+      Tested with the fakes and certificates made by openssl, a responder
+      among them: 720 tests on 2026-12-19. Not run against the dev
+      `trustycasvc`; not looked at in a browser.
 
 The 2026-12-18 checks cover the guide, the first-project flow and the
 public addresses with the Angular router and fake services (468 tests).
@@ -1082,7 +1152,7 @@ database and leave existing keys and organizations intact.
   forwards their calls.
 - The CA pages are lazy routes under `features/ca/ca.routes.ts`, which
   provide `CA_SERVICE` and `CIS_SERVICE` (`provideCaApi()`); phases 4 to 7
-  add their pages there, and phase 9 moves the dashboard there when its
+  add their pages there, and phase 9 moved the dashboard there, as its
   tiles call the CA. Code the login loads never imports a CA module.
 - Services are tested against `FakeTransport`, pages and stores against the
   fakes of `src/app/testing/test-api.ts`; `vi.mock` of project files is not

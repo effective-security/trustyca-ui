@@ -2,18 +2,24 @@ import { Crl, IssuerConfig, IssuerStatus_Enum } from 'src/services/trustyca/prot
 import { issuer } from '../../testing/test-api';
 import {
   CRL_STATES,
+  CrlSource,
+  CrlState,
   DEFAULT_CRL_RENEWAL_MS,
+  crlAdvice,
   crlFileName,
   crlRenewalMs,
   crlRows,
+  crlSource,
   crlState,
   goDurationMs,
   isDue,
+  issuesHere,
   publishDueRequest,
   publishIssuerRequest,
   publishedText,
   publishesCrl,
   revokedListRequest,
+  servesCrl,
 } from './revocation.model';
 
 const HOUR = 3_600_000;
@@ -99,6 +105,86 @@ describe('revocation rules', () => {
     expect(signs(IssuerStatus_Enum.Destroyed)).toBe(false);
     // its certificates name the CRL of another party
     expect(signs(IssuerStatus_Enum.Active, false)).toBe(false);
+  });
+
+  describe('the CRL of one issuer', () => {
+    const source = (Status: IssuerStatus_Enum, CrlSign = true) => crlSource({ Status, CrlSign });
+    const STATUSES = [
+      IssuerStatus_Enum.Unknown,
+      IssuerStatus_Enum.Pending,
+      IssuerStatus_Enum.Active,
+      IssuerStatus_Enum.Archived,
+      IssuerStatus_Enum.Destroyed,
+      IssuerStatus_Enum.External,
+    ];
+
+    it('keeps the CRL an issuer signs apart from the one imported for an upstream CA', () => {
+      expect(source(IssuerStatus_Enum.Active)).toBe('published');
+      expect(source(IssuerStatus_Enum.Archived)).toBe('published');
+      expect(source(IssuerStatus_Enum.External)).toBe('imported');
+      // the key is gone: the last CRL stays
+      expect(source(IssuerStatus_Enum.Destroyed)).toBe('ended');
+      // no certificate yet, whatever the flag says
+      expect(source(IssuerStatus_Enum.Pending)).toBe('pending');
+      expect(source(IssuerStatus_Enum.Pending, false)).toBe('pending');
+      expect(source(IssuerStatus_Enum.Unknown)).toBe('pending');
+    });
+
+    it('has no CRL of an issuer whose certificate does not sign CRLs', () => {
+      // a STIR/SHAKEN authority: the policy administrator signs the CRL
+      expect(source(IssuerStatus_Enum.Active, false)).toBe('other');
+      expect(source(IssuerStatus_Enum.Archived, false)).toBe('other');
+      expect(source(IssuerStatus_Enum.Destroyed, false)).toBe('other');
+      // the server takes no CRL for such an upstream CA either
+      expect(source(IssuerStatus_Enum.External, false)).toBe('other');
+    });
+
+    it('agrees with the rows of the Revocation page on who publishes', () => {
+      for (const Status of STATUSES) {
+        for (const CrlSign of [true, false]) {
+          expect(crlSource({ Status, CrlSign }) === 'published').toBe(
+            publishesCrl({ Status, CrlSign }),
+          );
+        }
+      }
+    });
+
+    it('reads a CRL where the deployment may have one', () => {
+      const sources: CrlSource[] = ['published', 'imported', 'ended', 'pending', 'other'];
+      expect(sources.filter(servesCrl)).toEqual(['published', 'imported', 'ended']);
+    });
+
+    it('lists revoked certificates for an issuer that signed some here', () => {
+      const sources: CrlSource[] = ['published', 'imported', 'ended', 'pending', 'other'];
+      // an issuer without cRLSign issues, and its certificates are revoked as any other
+      expect(sources.filter(issuesHere)).toEqual(['published', 'ended', 'other']);
+    });
+
+    it('says what a state asks for: a publish here, an import for an upstream CA', () => {
+      const states: CrlState[] = ['missing', 'due', 'overdue', 'expired'];
+      for (const state of states) {
+        expect(crlAdvice('published', state)).not.toBe('');
+        expect(crlAdvice('imported', state)).not.toBe('');
+        expect(crlAdvice('published', state)).not.toBe(crlAdvice('imported', state));
+      }
+      expect(crlAdvice('published', 'due')).toContain('a publish signs it now');
+      expect(crlAdvice('published', 'overdue')).toContain('Publish a new one');
+      expect(crlAdvice('published', 'missing')).toContain('No CRL has been published yet');
+      expect(crlAdvice('imported', 'due')).toContain('import it');
+      expect(crlAdvice('imported', 'overdue')).toContain('Import the CRL');
+      expect(crlAdvice('imported', 'missing')).toContain('No CRL has been imported');
+      // an upstream CA is never told to publish
+      for (const state of states) {
+        expect(crlAdvice('imported', state).toLowerCase()).not.toContain('publish a');
+        expect(crlAdvice('imported', state)).not.toContain('a publish');
+      }
+      // nothing to do for a current CRL, and nothing to say where none is renewed
+      expect(crlAdvice('published', 'current')).toBe('');
+      expect(crlAdvice('imported', 'current')).toBe('');
+      expect(crlAdvice('ended', 'overdue')).toBe('');
+      expect(crlAdvice('other', 'missing')).toBe('');
+      expect(crlAdvice('pending', 'missing')).toBe('');
+    });
   });
 
   describe('rows', () => {

@@ -67,6 +67,46 @@ export function publishesCrl(issuer: Pick<Issuer, 'Status' | 'CrlSign'>): boolea
 }
 
 /**
+ * Where the CRL of an issuer comes from, which is what its page offers:
+ * - `published`: the issuer signs it here, on its schedule or on request
+ * - `imported`: an upstream CA, whose tier signs the CRL; it is imported
+ * - `ended`: the key is destroyed: the last CRL it signed stays, none follows
+ * - `pending`: no certificate yet, so nothing was issued and nothing revoked
+ * - `other`: the certificate has no cRLSign key usage: the certificates of
+ *   the issuer name the CRL of another party, and no CRL is imported for
+ *   an upstream CA
+ */
+export type CrlSource = 'published' | 'imported' | 'ended' | 'pending' | 'other';
+
+export function crlSource(issuer: Pick<Issuer, 'Status' | 'CrlSign'>): CrlSource {
+  switch (issuer.Status) {
+    case IssuerStatus_Enum.Active:
+    case IssuerStatus_Enum.Archived:
+      return issuer.CrlSign ? 'published' : 'other';
+    case IssuerStatus_Enum.External:
+      return issuer.CrlSign ? 'imported' : 'other';
+    case IssuerStatus_Enum.Destroyed:
+      return issuer.CrlSign ? 'ended' : 'other';
+    default:
+      return 'pending';
+  }
+}
+
+/** True when the deployment may have a CRL of the issuer to read */
+export function servesCrl(source: CrlSource): boolean {
+  return source === 'published' || source === 'imported' || source === 'ended';
+}
+
+/**
+ * True when the issuer has signed certificates the organization keeps, so
+ * some may be revoked: not a Pending one, and not an upstream CA, whose
+ * certificates are records of its own tier
+ */
+export function issuesHere(source: CrlSource): boolean {
+  return source !== 'pending' && source !== 'imported';
+}
+
+/**
  * Where the CRL of an issuer stands, as the server counts it:
  * - `expired`: the certificate of the issuer has ended, it publishes none
  * - `missing`: no CRL was published yet
@@ -107,6 +147,43 @@ export const CRL_STATES: Readonly<Record<CrlState, { label: string; tone: Status
   missing: { label: 'No CRL yet', tone: 'pending' },
   expired: { label: 'Issuer expired', tone: 'neutral' },
 };
+
+/**
+ * What the state of a CRL asks of the person, by where the CRL comes from:
+ * a published one is signed again, an imported one is brought from the tier
+ * that has the key. '' when there is nothing to do or to know.
+ */
+export function crlAdvice(source: CrlSource, state: CrlState): string {
+  if (source === 'imported') {
+    switch (state) {
+      case 'expired':
+        return 'The certificate of this CA has ended: the server takes no CRL for it any more.';
+      case 'missing':
+        return 'No CRL has been imported for this CA. A relying party that checks its CRL finds none at its address: import the one its tier published.';
+      case 'overdue':
+        return 'Past its next update: a relying party no longer accepts it. Import the CRL the tier with the key has published since.';
+      case 'due':
+        return 'Close to its next update: bring the next CRL from the tier that has the key and import it.';
+      default:
+        return '';
+    }
+  }
+  if (source !== 'published') {
+    return '';
+  }
+  switch (state) {
+    case 'expired':
+      return 'The certificate of the issuer has ended: it publishes no CRL any more.';
+    case 'missing':
+      return 'No CRL has been published yet. The server signs the first one on its schedule; a publish signs it now.';
+    case 'overdue':
+      return 'Past its next update: a relying party no longer accepts it. Publish a new one.';
+    case 'due':
+      return 'Within the renewal period: the server signs the next one on its schedule; a publish signs it now.';
+    default:
+      return '';
+  }
+}
 
 export interface CrlRow {
   readonly issuer: Issuer;

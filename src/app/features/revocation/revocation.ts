@@ -10,8 +10,7 @@ import {
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
-import { Router, RouterLink } from '@angular/router';
-import { RpcError } from '@protobuf-ts/runtime-rpc';
+import { RouterLink } from '@angular/router';
 import { PartialMessage } from '@protobuf-ts/runtime';
 import { PublishCrlsRequest } from 'src/services/trustyca/protogen/ca';
 import {
@@ -34,12 +33,13 @@ import { downloadText } from '../../shared/files/download';
 import { Icon } from '../../shared/icon/icon';
 import { NotifyService } from '../../shared/notify/notify';
 import { PageHeading } from '../../shared/page-heading/page-heading';
-import { Rfc3339DatePipe, RelativeTimePipe } from '../../shared/pipes/date.pipes';
+import { RelativeTimePipe, Rfc3339DatePipe } from '../../shared/pipes/date.pipes';
 import { EnumNamePipe } from '../../shared/pipes/enum-name.pipe';
 import { ScopeNamePipe } from '../../shared/pipes/scope-name.pipe';
 import { StatusChip } from '../../shared/status-chip/status-chip';
 import { issuerOptions } from '../certificates/certificates.model';
 import { loadIssuers } from '../issuers/issuer-list';
+import { loadCrls } from './crl-list';
 import {
   CRL_STATES,
   CrlRow,
@@ -49,8 +49,10 @@ import {
   publishDueRequest,
   publishIssuerRequest,
   publishedText,
+  publishesCrl,
   revokedListRequest,
 } from './revocation.model';
+import { RevokedTable } from './revoked-table';
 
 /** The issuers of the organization with the current CRL of each, by its key identifier */
 interface CrlData {
@@ -92,6 +94,7 @@ const DUE = 'due';
     PageHeading,
     RelativeTimePipe,
     Rfc3339DatePipe,
+    RevokedTable,
     ScopeNamePipe,
     StatusChip,
   ],
@@ -118,19 +121,11 @@ const DUE = 'due';
     .row-hint.due {
       color: #86481b;
     }
-    .note {
-      display: block;
-      max-width: 220px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Revocation {
   private readonly ca = inject(CA_SERVICE);
-  private readonly router = inject(Router);
   private readonly notify = inject(NotifyService);
   protected readonly session = inject(AuthStore);
   protected readonly tenant = inject(TenantStore);
@@ -149,27 +144,10 @@ export class Revocation {
           issuers.filter((i) => i.SKID).map((i) => [i.SKID, i.Label] as const),
         );
       }
-      const publishing = crlRows(issuers, new Map(), '');
-      const found = await Promise.all(
-        publishing.map(({ issuer }) =>
-          this.ca.getCRL({ IKID: issuer.SKID }).then(
-            (res) => res.Crl,
-            (err: unknown) => {
-              if (err instanceof RpcError && err.code === 'NOT_FOUND') {
-                return undefined;
-              }
-              throw err;
-            },
-          ),
-        ),
+      const crls = await loadCrls(
+        this.ca,
+        issuers.filter((i) => publishesCrl(i)),
       );
-      const crls = new Map<string, Crl>();
-      publishing.forEach(({ issuer }, i) => {
-        const crl = found[i];
-        if (crl) {
-          crls.set(issuer.SKID, crl);
-        }
-      });
       return { issuers, crls, at: Date.now() };
     },
   });
@@ -221,11 +199,9 @@ export class Revocation {
       return { items: res.RevokedCertificates, next: res.NextPage?.Cursor ?? '' };
     },
   });
-  protected readonly revokedUnavailable = computed(() => isCaUnavailable(this.revoked.error()));
   protected readonly issuerChoices = computed(() =>
     issuerOptions(this.loaded()?.issuers ?? [], this.tenant.projectId()),
   );
-  protected readonly revokedId = (r: RevokedCertificate): string => r.Certificate?.ID ?? '';
   protected readonly activeIssuer = IssuerStatus_Enum.Active;
 
   protected reload(): void {
@@ -256,13 +232,6 @@ export class Revocation {
       '',
       'The due CRLs were not all published',
     );
-  }
-
-  protected open(revoked: RevokedCertificate): void {
-    const id = revoked.Certificate?.ID;
-    if (id) {
-      void this.router.navigate(['/certificates', id]);
-    }
   }
 
   /**
