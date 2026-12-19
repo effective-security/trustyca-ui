@@ -1,11 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  resource,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { firstValueFrom } from 'rxjs';
@@ -23,6 +16,7 @@ import { EnumNamePipe, enumName } from '../../shared/pipes/enum-name.pipe';
 import { StatusChip } from '../../shared/status-chip/status-chip';
 import { AddMemberDialog } from './add-member-dialog';
 import { ChangeRoleDialog } from './change-role-dialog';
+import { RowAction } from './row-action';
 import { MemberRow, canManage, grantableRoles, isInvite, isLastOwner } from './members.model';
 
 /**
@@ -54,8 +48,6 @@ export class OrgMembers {
     () => this.canChange() || this.canRemove() || this.canDeleteInvite(),
   );
   protected readonly isInvite = isInvite;
-  /** The row whose request is in flight: its actions and the others wait */
-  protected readonly busy = signal(false);
 
   protected readonly members = resource({
     params: () =>
@@ -77,6 +69,9 @@ export class OrgMembers {
   });
   protected readonly rowId = (row: MemberRow): string =>
     (isInvite(row) ? 'invite-' : 'member-') + row.ID;
+  /** The request of a row: one at a time, the list read again after it */
+  private readonly action = new RowAction(this.notify, () => this.members.reload());
+  protected readonly busy = this.action.busy;
 
   /** True for the grant of the person signed in: another Admin changes it */
   protected isSelf(member: Membership): boolean {
@@ -161,7 +156,7 @@ export class OrgMembers {
     if (!confirmed) {
       return;
     }
-    await this.run(
+    await this.action.run(
       () => this.orgs.deleteMember({ UserID: member.UserID, ProjectID: member.ProjectID }),
       `${member.Email} removed · ${scope}`,
       'Could not remove the member',
@@ -180,37 +175,10 @@ export class OrgMembers {
     if (!confirmed) {
       return;
     }
-    await this.run(
+    await this.action.run(
       () => this.orgs.deleteInvite({ Email: invite.Email, ProjectID: invite.ProjectID }),
       `Invitation of ${invite.Email} deleted · ${scope}`,
       'Could not delete the invitation',
     );
-  }
-
-  /**
-   * One request at a time; the list is read again whatever the answer, since
-   * a refusal may mean it changed. A failure that may pass (the server did
-   * not answer) is shown with Retry, which sends the same request again: the
-   * person confirmed it already. The notice stays for seconds, so the list
-   * and the other rows do not wait for it.
-   */
-  private async run(request: () => Promise<void>, done: string, failed: string): Promise<void> {
-    if (this.busy()) {
-      return;
-    }
-    this.busy.set(true);
-    let failure: { readonly error: unknown } | undefined;
-    try {
-      await request();
-      this.notify.info(done);
-    } catch (error) {
-      failure = { error };
-    } finally {
-      this.busy.set(false);
-      this.members.reload();
-    }
-    if (failure && (await this.notify.error(failure.error, failed))) {
-      await this.run(request, done, failed);
-    }
   }
 }

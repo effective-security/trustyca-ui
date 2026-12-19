@@ -19,6 +19,8 @@ import {
   DeleteProjectRequest,
   MembersResponse,
   Membership,
+  APIKey,
+  APIKeysResponse,
   EventsResponse,
   GetProjectRequest,
   ListProjectsRequest,
@@ -36,7 +38,7 @@ import {
   UserOrgsResponse,
 } from 'src/services/trustyca/protogen/orgs';
 import { ServerStatusResponse } from 'src/services/trustyca/protogen/status';
-import { ItemStatus_Enum } from 'src/services/trustyca/protogen/types';
+import { ItemStatus_Enum, RecordsResult } from 'src/services/trustyca/protogen/types';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { AuthorizeOptions, IAuthService } from 'src/services/trustyca/rpc/AuthService';
 import { IOrgsService } from 'src/services/trustyca/rpc/OrgsService';
@@ -88,6 +90,8 @@ export const OWNER_METHODS = [
   '/pb.Orgs/DeleteMember',
   '/pb.Orgs/DeleteInvite',
   '/pb.Orgs/ListAPIKeys',
+  '/pb.Orgs/CreateAPIKey',
+  '/pb.Orgs/DeleteAPIKey',
   '/pb.Orgs/ListEvents',
   '/pb.CA/ListIssuers',
   '/pb.CA/GetIssuer',
@@ -340,6 +344,45 @@ export class FakeOrgsService implements Partial<IOrgsService> {
     this.members.Invites = this.members.Invites.filter(
       (i) => !(i.Email === req.Email && i.ProjectID === (req.ProjectID ?? '')),
     );
+  });
+
+  /** The API keys of the org, newest first as the server lists them; none carries its secret */
+  apiKeys: APIKey[] = [];
+  private nextKeyId = 100;
+  listAPIKeys = vi.fn<IOrgsService['listAPIKeys']>(async (req) => {
+    const all = this.apiKeys.filter((k) => !req.ProjectID || k.ProjectID === req.ProjectID);
+    const start = !req.Cursor || req.Cursor === 'initial' ? 0 : Number(req.Cursor);
+    const end = start + (req.Limit || 500);
+    return APIKeysResponse.create({
+      APIKeys: all.slice(start, end),
+      NextPage: end < all.length ? { Cursor: String(end) } : undefined,
+    });
+  });
+  /** The secret is in the answer of the creation only, as on the server */
+  createAPIKey = vi.fn<IOrgsService['createAPIKey']>(async (req) => {
+    const id = String(this.nextKeyId++);
+    const key = APIKey.create({
+      ID: id,
+      OrgID: 'org1',
+      ProjectID: req.ProjectID ?? '',
+      Label: req.Label ?? '',
+      Key: `sk_org1_${id}`,
+      Scopes: req.Scopes ?? [],
+      Status: ItemStatus_Enum.Active,
+      CreatedAt: new Date().toISOString(),
+      ExpiresAt: req.ExpiresAt ?? '',
+      Metadata: [{ Key: 'created_by', Value: USER_ONE.email }],
+    });
+    this.apiKeys = [key, ...this.apiKeys];
+    return APIKey.create({ ...key, Secret: `secret-of-${id}` });
+  });
+  deleteAPIKey = vi.fn<IOrgsService['deleteAPIKey']>(async (req) => {
+    const key = this.apiKeys.find((k) => k.ID === req.ID);
+    if (!key || (req.ProjectID && key.ProjectID !== req.ProjectID)) {
+      throw new RpcError('unable to get API key', 'NOT_FOUND');
+    }
+    this.apiKeys = this.apiKeys.filter((k) => k !== key);
+    return RecordsResult.create({ Deleted: '1' });
   });
 
   private nextProjectId = 10;

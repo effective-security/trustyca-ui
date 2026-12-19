@@ -127,7 +127,7 @@ src/app/
     auth/             landing, org selection, no-org and no-role notices, auth layout
     login/            providers, email sign-in, remember me
     ca/               lazy routes of the CA pages, with the CA services
-    org/              organization page: General, Projects, Members, Approvals (API keys later)
+    org/              organization page: General, Projects, Members, API keys, Approvals
     dashboard/ issuers/ certificates/ profiles/ roots/ revocation/ lookup/ account/ settings/
   shared/             brand, SVG icons, page heading, empty state, data table, status chip,
                       PEM viewer, key-value list, confirm dialog, notify (snackbar), pipes, validators

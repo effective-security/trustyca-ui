@@ -1,0 +1,90 @@
+<section class="panel" aria-labelledby="api-keys-title">
+  <header class="panel-header">
+    <div>
+      <h2 id="api-keys-title">API keys</h2>
+      <p>
+        @if (tenant.projectId()) {
+          Showing the keys of {{ tenant.scopeLabel(tenant.projectId()) }}.
+        } @else {
+          Showing the keys of the organization and of its projects.
+        }
+        A key signs in a program with the scopes it holds, until it expires.
+      </p>
+    </div>
+    @if (canRead() && canCreate()) {
+      <button mat-flat-button type="button" class="register-button" (click)="create()">
+        <app-icon name="plus" />Create key
+      </button>
+    }
+  </header>
+  @if (canRead()) {
+    <app-data-table
+      label="API keys"
+      [paged]="keys"
+      [rowId]="rowId"
+      emptyIcon="key"
+      emptyTitle="No API key yet"
+      emptyDescription="A key gives a program access to the organization or to one project, with scopes and an expiry."
+    >
+      <ng-container *appColumn="'Label' of keys; header: 'Key'; primary: true; let key">
+        {{ key.Label }}
+        <small class="row-sub key-name" [title]="key.Key">{{ key.Key }}</small>
+      </ng-container>
+      <ng-container *appColumn="'Scope' of keys; header: 'Scope'; let key">{{
+        tenant.scopeLabel(key.ProjectID)
+      }}</ng-container>
+      <ng-container *appColumn="'Scopes' of keys; header: 'Scopes'; let key">
+        <span class="scope-chips">
+          @for (scope of key.Scopes; track scope) {
+            <code class="scope-chip" [title]="scopeLabel(scope)">{{ scope }}</code>
+          }
+        </span>
+      </ng-container>
+      <ng-container *appColumn="'Status' of keys; header: 'Status'; width: '150px'; let key">
+        <app-status-chip [label]="state(key).label" [tone]="state(key).tone" />
+        @if (key.ExpiresAt) {
+          <small class="row-sub key-expiry" [title]="key.ExpiresAt | rfc3339Date">{{
+            key.ExpiresAt | expiresIn
+          }}</small>
+        }
+      </ng-container>
+      <ng-container *appColumn="'UsedAt' of keys; header: 'Last used'; width: '140px'; let key">
+        @if (key.UsedAt) {
+          <span [title]="key.UsedAt | rfc3339Date">{{ key.UsedAt | relativeTime }}</span>
+          <small class="row-sub"
+            >{{ key.UsedCount }} {{ key.UsedCount === 1 ? 'sign-in' : 'sign-ins' }}</small
+          >
+        } @else {
+          <span class="row-muted">Never</span>
+        }
+      </ng-container>
+      <ng-container *appColumn="'CreatedAt' of keys; header: 'Created'; width: '170px'; let key">
+        {{ key.CreatedAt | rfc3339Date: 'date' }}
+        @if (createdBy(key)) {
+          <small class="row-sub">{{ createdBy(key) }}</small>
+        }
+      </ng-container>
+      @if (canDelete()) {
+        <ng-container
+          *appColumn="'Actions' of keys; header: ''; align: 'end'; width: '60px'; let key"
+        >
+          <span class="row-actions">
+            <button
+              mat-icon-button
+              type="button"
+              class="delete-key"
+              title="Delete key"
+              [attr.aria-label]="'Delete the API key ' + key.Label"
+              [disabled]="busy()"
+              (click)="remove(key)"
+            >
+              <app-icon name="trash" />
+            </button>
+          </span>
+        </ng-container>
+      }
+    </app-data-table>
+  } @else {
+    <p class="panel-note">Your role does not allow you to view API keys.</p>
+  }
+</section>

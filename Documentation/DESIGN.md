@@ -632,11 +632,37 @@ Tabs under `/org`:
   request runs at a time, and the list is read again after each, also after
   a refusal, which often means the list had changed. `can()` is the verdict
   at org scope, so an Admin of a project only does not see the actions yet.
-- **API keys** (planned): `ListAPIKeys{ProjectID?, Status, Limit, Cursor}`, create (label, scopes
-  from the known list `org:read`, `project:read`, `ca:read`, `ca:write`,
-  `certs:read`, `certs:issue`, `certs:revoke`, wildcards; project; expiry,
-  90 days default) with the secret shown exactly once in a copy dialog;
-  delete.
+- **API keys**: `ListAPIKeys{ProjectID, Limit, Cursor}` for the organization
+  or the project of the toolbar, newest first, a page of 50 at a time. A row
+  shows the label and the name of the key (`sk_<org>_…`, what a client
+  sends, not a secret), its scope, its scopes as chips, its state, its last
+  sign-in with the count, and who created it. The state is what the sign-in
+  of the server does: a key past its expiry is refused though its status
+  stays Active, so it is shown as Expired. The list has no status filter:
+  the server filters on the stored status, which an expiry does not change.
+
+  Create (`CreateAPIKey{Label, ProjectID, Scopes, ExpiresAt}`) takes a
+  label, the organization or one project, the scopes and an expiry. The
+  scopes are the ones the server knows (`api-keys.model.ts`): `org:read`,
+  `project:read`, `ca:read`, `ca:write`, `certs:read`, `certs:issue`,
+  `certs:revoke`, each with what an API key may do with it, the wildcards
+  `ca:*` and `certs:*`, and `*`. A wildcard also covers what the server adds
+  later, and the form says so; the scopes it covers follow it, and the
+  request carries the least scopes that say the same. The form starts with
+  the three scopes the server gives a key without any, and requires one. The
+  expiry is 30, 90 (the default of the server), 180 or 365 days from the
+  request, or the end of a day.
+
+  The answer carries the secret, this once. It goes from the form to one
+  dialog, which shows the name and the secret with a copy button each and
+  closes with its button only, not with Escape or a click outside. Nothing
+  else holds it: the page keeps no reference, the list never has it, and
+  `log.debug` redacts `Secret`. A lost secret means a new key.
+
+  Delete (`DeleteAPIKey{ID, ProjectID}`) asks first, and says that a token
+  the key already got lasts up to an hour. It runs as the member actions do
+  (`row-action.ts`): one request at a time, the list read again after it,
+  and Retry on a failure that may pass sends the same request again.
 - **Approvals**: `CA.GetPolicy{ProjectID}` for the organization or a project,
   initially the toolbar selection. It shows the number of approvals with what it means for who asks, how long a ceremony
   waits, and whether a project has a policy of its own or inherits the one of
