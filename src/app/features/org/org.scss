@@ -59,8 +59,37 @@
   color: var(--muted);
   font-family: var(--mono);
 }
+.self-tag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--muted);
+  background: #eef2ea;
+}
 .row-muted {
   color: var(--muted);
+}
+.key-name {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scope-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.scope-chip {
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--canvas);
+  font-family: var(--mono);
+  font-size: 10px;
+  white-space: nowrap;
 }
 .row-actions {
   display: inline-flex;

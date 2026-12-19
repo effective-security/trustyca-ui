@@ -37,13 +37,19 @@
     >
       <ng-container *appColumn="'Email' of rows(); header: 'Member'; primary: true; let row">
         {{ row.Email }}
+        @if (!isInvite(row) && isSelf(row)) {
+          <span class="self-tag">You</span>
+        }
         @if ('Name' in row && row.Name) {
           <small class="row-sub">{{ row.Name }}</small>
         }
       </ng-container>
-      <ng-container *appColumn="'Role' of rows(); header: 'Role'; let row">{{
-        row.Role | enumName: 'Role'
-      }}</ng-container>
+      <ng-container *appColumn="'Role' of rows(); header: 'Role'; let row">
+        {{ row.Role | enumName: 'Role' }}
+        @if (hasActions() && !isInvite(row) && lastOwner(row)) {
+          <small class="row-sub last-owner">The organization keeps one Owner</small>
+        }
+      </ng-container>
       <ng-container *appColumn="'Scope' of rows(); header: 'Scope'; let row">{{
         tenant.scopeLabel(row.ProjectID)
       }}</ng-container>
@@ -57,6 +63,56 @@
           <app-status-chip label="Member" tone="active" />
         }
       </ng-container>
+      @if (hasActions()) {
+        <ng-container
+          *appColumn="'Actions' of rows(); header: ''; align: 'end'; width: '110px'; let row"
+        >
+          <span class="row-actions">
+            @if (isInvite(row)) {
+              @if (canDeleteInvite()) {
+                <button
+                  mat-icon-button
+                  type="button"
+                  class="delete-invite"
+                  title="Delete invitation"
+                  [attr.aria-label]="'Delete the invitation of ' + row.Email"
+                  [disabled]="busy()"
+                  (click)="deleteInvite(row)"
+                >
+                  <app-icon name="trash" />
+                </button>
+              }
+            } @else {
+              @if (changes(row)) {
+                <button
+                  mat-icon-button
+                  type="button"
+                  class="change-role"
+                  title="Change role"
+                  [attr.aria-label]="'Change the role of ' + row.Email"
+                  [disabled]="busy()"
+                  (click)="changeRole(row)"
+                >
+                  <app-icon name="edit" />
+                </button>
+              }
+              @if (removes(row)) {
+                <button
+                  mat-icon-button
+                  type="button"
+                  class="remove-member"
+                  title="Remove member"
+                  [attr.aria-label]="'Remove ' + row.Email"
+                  [disabled]="busy()"
+                  (click)="remove(row)"
+                >
+                  <app-icon name="trash" />
+                </button>
+              }
+            }
+          </span>
+        </ng-container>
+      }
     </app-data-table>
   } @else {
     <p class="panel-note">Your role does not allow you to view members.</p>

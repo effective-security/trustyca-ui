@@ -636,16 +636,36 @@ only `pb.Orgs`, so it can run in parallel with phases 4 to 7.
 - [x] List memberships and invitations by scope and role. Add a member
       by email, role and scope. Show grant errors inline. Test existing
       members, new invitations, role restrictions and read-only access.
-- [ ] Change roles, remove members and delete invitations.
-- [ ] API keys tab: list with status, scopes, expiry and usage
-      (`ListAPIKeys{ProjectID, Status, Limit, Cursor}`, paged since `3f181dc`,
-      newest first); create with
-      the known scopes and wildcards, project and expiry; the secret in a
-      copy-once dialog; delete.
+- [x] Change roles, remove members and delete invitations (DESIGN.md
+      §8.7). Each row acts at its own scope: `ChangeMemberRole{UserID, Role,
+      ProjectID}` in a dialog that keeps the refusal of the server,
+      `DeleteMember{UserID, ProjectID}` and `DeleteInvite{Email, ProjectID}`
+      after a confirmation. `members.model.ts` holds the rules of the server
+      without Angular (`grantableRoles`, `isLastOwner`, `canManage`), and Add
+      member takes its roles from it. The own grant and the last Owner have
+      no action. Tested with the fake service, which keeps the last Owner as
+      the server does (474 tests on 2026-12-18). Not yet run against the dev
+      `trustycasvc`.
+- [x] API keys tab (DESIGN.md §8.7): the list with state, scopes, expiry
+      and use (`ListAPIKeys{ProjectID, Limit, Cursor}`, pages of 50, newest
+      first, the project of the toolbar); Create key with the known scopes
+      and the wildcards `ca:*`, `certs:*` and `*`, the organization or a
+      project, and an expiry of 30 to 365 days or a date; the secret in one
+      dialog that only its button closes; Delete after a confirmation.
+      `api-keys.model.ts` holds the rules of the server without Angular
+      (`scopeCovers`, `requestedScopes`, `apiKeyState`, the expiry), and
+      `row-action.ts` the request of a row, shared with Members. An Active
+      key past its expiry shows as Expired. No status filter: the server
+      filters on the stored status, which an expiry does not change. Tested
+      with the fake service (492 tests on 2026-12-18). Not yet run against
+      the dev `trustycasvc`, and the key not yet used with
+      `Auth.AuthenticateAPIKey`.
 - [ ] Settings page: preferences in `AppUser` (page size, default project,
       date format) per user and per org.
-- [ ] Tests: member actions with a fake service; the secret dialog never
-      renders twice; scope chips.
+- [x] Tests: member actions with a fake service (`org.spec.ts`); the
+      secret is in one dialog, once, and nowhere after it closes; scope
+      chips; the pages, the refusals and Retry of the keys (`api-keys.spec.ts`,
+      `api-keys.model.spec.ts`).
 
 Verification: invite a new email, sign in with it through the `local`
 provider, see the invite accepted and the role in the members list; create

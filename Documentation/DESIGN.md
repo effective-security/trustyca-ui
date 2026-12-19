@@ -450,8 +450,12 @@ are asked for as ceremonies (section 8.10) and the page opens the ceremony.
   responder leaves `ocsp` unconfigured. The Configuration tab fills
   nothing: the address of the issuer is shown, and under a list it may stay
   (the server lets an update keep it) but cannot be chosen again once
-  changed. The two spellings of the placeholder are one template. The
-  lists decide, not `Mode`, as in the check of the server. A lookup that
+  changed. The two spellings of the placeholder are one template. `Restricted`
+  stands whatever its list: without a template in it the field offers
+  "none" only and refuses any address, except the one the issuer has. A
+  list restricts under any other mode too, as the check of the server does,
+  which is also what a mode this console does not know falls back on. A
+  lookup that
   fails otherwise is shown with a retry while the fields stay usable: the
   server checks what is sent.
 - **Import** (`ImportIssuer`): label, type, certificate, intermediates and
@@ -605,15 +609,60 @@ Tabs under `/org`:
   invitation expiry. `GetMembers{ProjectID}` lists direct project grants
   when a project is selected. All projects includes org-wide grants.
   `AddMember{Email, Role, ProjectID}` returns a membership or an invitation.
-  Changing a role, removing a member and deleting an invite are planned.
   Only an Owner can grant Owner. Projects exclude Owner
   and Billing. The last org Owner cannot be removed or demoted. An invite
   does not count towards the approval threshold until accepted at login.
-- **API keys** (planned): `ListAPIKeys{ProjectID?, Status, Limit, Cursor}`, create (label, scopes
-  from the known list `org:read`, `project:read`, `ca:read`, `ca:write`,
-  `certs:read`, `certs:issue`, `certs:revoke`, wildcards; project; expiry,
-  90 days default) with the secret shown exactly once in a copy dialog;
-  delete.
+
+  A row is changed at its own scope, the `ProjectID` of the grant, never the
+  toolbar selection: a person may hold a role in the org and another in a
+  project, and each is a grant of its own.
+
+  | Action | Row | Call |
+  | ------ | --- | ---- |
+  | Change role | A member | A dialog with the roles the caller grants at the scope, the current one chosen; `ChangeMemberRole{UserID, Role, ProjectID}`. The refusal of the server stays in the dialog |
+  | Remove | A member | A confirmation that names the role and the scope and says the other grants stay; `DeleteMember{UserID, ProjectID}` |
+  | Delete invitation | An invitation | A confirmation; `DeleteInvite{Email, ProjectID}` |
+
+  The actions follow the rules of the server (`members.model.ts`): the
+  caller changes or removes a grant whose role it may grant at that scope,
+  so an Admin does not reach an Owner, and Add member offers the same roles.
+  The only Owner of the org has no action and says why. The grant of the
+  person signed in has none either: another Admin changes it, so nobody
+  locks themselves out and the caller scope of the session stays true. One
+  request runs at a time, and the list is read again after each, also after
+  a refusal, which often means the list had changed. `can()` is the verdict
+  at org scope, so an Admin of a project only does not see the actions yet.
+- **API keys**: `ListAPIKeys{ProjectID, Limit, Cursor}` for the organization
+  or the project of the toolbar, newest first, a page of 50 at a time. A row
+  shows the label and the name of the key (`sk_<org>_…`, what a client
+  sends, not a secret), its scope, its scopes as chips, its state, its last
+  sign-in with the count, and who created it. The state is what the sign-in
+  of the server does: a key past its expiry is refused though its status
+  stays Active, so it is shown as Expired. The list has no status filter:
+  the server filters on the stored status, which an expiry does not change.
+
+  Create (`CreateAPIKey{Label, ProjectID, Scopes, ExpiresAt}`) takes a
+  label, the organization or one project, the scopes and an expiry. The
+  scopes are the ones the server knows (`api-keys.model.ts`): `org:read`,
+  `project:read`, `ca:read`, `ca:write`, `certs:read`, `certs:issue`,
+  `certs:revoke`, each with what an API key may do with it, the wildcards
+  `ca:*` and `certs:*`, and `*`. A wildcard also covers what the server adds
+  later, and the form says so; the scopes it covers follow it, and the
+  request carries the least scopes that say the same. The form starts with
+  the three scopes the server gives a key without any, and requires one. The
+  expiry is 30, 90 (the default of the server), 180 or 365 days from the
+  request, or the end of a day.
+
+  The answer carries the secret, this once. It goes from the form to one
+  dialog, which shows the name and the secret with a copy button each and
+  closes with its button only, not with Escape or a click outside. Nothing
+  else holds it: the page keeps no reference, the list never has it, and
+  `log.debug` redacts `Secret`. A lost secret means a new key.
+
+  Delete (`DeleteAPIKey{ID, ProjectID}`) asks first, and says that a token
+  the key already got lasts up to an hour. It runs as the member actions do
+  (`row-action.ts`): one request at a time, the list read again after it,
+  and Retry on a failure that may pass sends the same request again.
 - **Approvals**: `CA.GetPolicy{ProjectID}` for the organization or a project,
   initially the toolbar selection. It shows the number of approvals with what it means for who asks, how long a ceremony
   waits, and whether a project has a policy of its own or inherits the one of

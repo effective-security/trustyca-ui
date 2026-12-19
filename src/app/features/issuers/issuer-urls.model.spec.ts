@@ -27,7 +27,7 @@ describe('issuer URL model', () => {
   const suggested = urlPolicies(IssuerURLs.create({ AiaURL: entry(AIA) })).AiaURL;
   const restricted = urlPolicies(IssuerURLs.create({ AiaURL: entry(AIA, [AIA, ALT]) })).AiaURL;
 
-  it('reads an answer: one spelling of the placeholder, every address, the mode of its lists', () => {
+  it('reads an answer: one spelling of the placeholder, every address, its mode', () => {
     const policies = urlPolicies(
       IssuerURLs.create({
         AiaURL: entry(' http://pki.acme.test/v1/cert/${ISSUER_ID} ', [
@@ -47,6 +47,45 @@ describe('issuer URL model', () => {
     expect(isRestricted(policies.OcspURL)).toBe(false);
     expect(isRestricted(undefined)).toBe(false);
     expect(normalUrlTemplate(' http://a/${ISSUER_ID}/x ')).toBe('http://a/:ISSUER_ID/x');
+  });
+
+  it('keeps the mode Restricted of the server without a list: no address is accepted', () => {
+    const none = urlPolicies(
+      IssuerURLs.create({ OcspURL: entry('', [], IssuerURLMode_Enum.Restricted) }),
+    ).OcspURL;
+    expect(none).toEqual(entry('', [], IssuerURLMode_Enum.Restricted));
+    expect(isRestricted(none)).toBe(true);
+    expect(urlAccepted(none, '')).toBe(true);
+    expect(urlAccepted(none, OLD)).toBe(false);
+    // an update may still repeat the address the issuer has
+    expect(urlAccepted(none, OLD, OLD)).toBe(true);
+    expect(allowedUrl(none)(new FormControl(OLD, { nonNullable: true }))).toEqual({
+      urlNotAllowed: true,
+    });
+    expect(urlOptions(none, '')).toEqual([]);
+    expect(urlOptions(none, OLD)).toEqual([{ value: OLD, note: 'Not accepted by the server' }]);
+    expect(suggestedHost(none, OLD)).toBeUndefined();
+
+    // a default outside the list of a restricted address is not offered: it would be refused
+    const stray = urlPolicies(
+      IssuerURLs.create({
+        AiaURL: entry(OLD, [], IssuerURLMode_Enum.Restricted),
+        CrlURL: entry(OLD, [AIA], IssuerURLMode_Enum.Restricted),
+      }),
+    );
+    expect(stray.AiaURL.Default).toBe('');
+    expect(stray.CrlURL.Default).toBe('');
+    const form = issuerConfigForm();
+    offerUrlDefaults(form, stray);
+    expect(form.controls.AiaURL.value).toBe('');
+
+    // a list restricts under a mode that does not say so, as the check of the server does
+    const listed = urlPolicies(
+      IssuerURLs.create({ AiaURL: entry(AIA, [AIA], IssuerURLMode_Enum.Suggested) }),
+    ).AiaURL;
+    expect(listed.Mode).toBe(IssuerURLMode_Enum.Restricted);
+    expect(urlAccepted(listed, OLD)).toBe(false);
+    expect(isRestricted(entry('', [AIA], IssuerURLMode_Enum.Unknown))).toBe(true);
   });
 
   it('accepts what the server accepts: none, any without a list, a listed one, the one in place', () => {

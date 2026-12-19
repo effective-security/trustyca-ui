@@ -12,6 +12,8 @@ import {
   Issuer,
   IssuerConfig,
   IssuerStatus_Enum,
+  IssuerURLMode_Enum,
+  IssuerURLTemplates,
   IssuerURLs,
 } from 'src/services/trustyca/protogen/pkix';
 import { ItemStatus_Enum } from 'src/services/trustyca/protogen/types';
@@ -1173,6 +1175,54 @@ describe('Issuers', () => {
           OcspURL: ISSUER_CONFIG.OcspURL,
           CrlURL: '',
         });
+      });
+    });
+
+    it('takes no address where the server restricts one without listing any', async () => {
+      api.ca.issuerUrls = IssuerURLs.create({
+        AiaURL: urlTemplates(),
+        OcspURL: IssuerURLTemplates.create({ Mode: IssuerURLMode_Enum.Restricted }),
+        CrlURL: urlTemplates(),
+      });
+      const h = await open('/issuers/register');
+      const el = page(h);
+      setValue(el.querySelector('input[formControlName="label"]'), 'issuing2');
+      await next(h);
+      await next(h);
+      setValue(el.querySelector('input[formControlName="CommonName"]'), 'Issuing 2');
+      await next(h);
+      await next(h);
+      await select(h, '.parent-select', 'issuing');
+      await select(h, '.profile-select', 'tenant_ca');
+      await next(h);
+      expect(step(h)).toBe('Configuration');
+      // a choice, not a text: the OCSP URL of the parent is shown and refused
+      expect(el.querySelector('.ocsp-url input')).toBeNull();
+      expect(address(el, '.ocsp-url')).toBe(ISSUER_CONFIG.OcspURL);
+      expect(hint(el, '.ocsp-url')).toBe(
+        'The server does not accept this address: choose another, or none.',
+      );
+      await next(h);
+      expect(step(h)).toBe('Configuration');
+      const loader = TestbedHarnessEnvironment.loader(h.fixture);
+      const list = await loader.getHarness(
+        MatSelectHarness.with({ selector: '.ocsp-url .url-select' }),
+      );
+      await list.open();
+      expect(await Promise.all((await list.getOptions()).map((o) => o.getText()))).toEqual([
+        'None: the certificates carry no address',
+        `${ISSUER_CONFIG.OcspURL} Not accepted by the server`,
+      ]);
+      await list.clickOptions({ text: /^None/ });
+      await flush(h);
+      expect(hint(el, '.ocsp-url')).toBe('The server accepts no address here.');
+      await next(h);
+      expect(step(h)).toBe('Review');
+      click(el, '.register-button');
+      await flush(h);
+      expect(api.ca.createCeremony.mock.lastCall?.[0].IssuerKey?.Config).toMatchObject({
+        AiaURL: ISSUER_CONFIG.AiaURL,
+        OcspURL: '',
       });
     });
 
