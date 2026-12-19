@@ -48,6 +48,7 @@ import {
   SignCertificateRequest,
   SignIssuerCertificateRequest,
   SummaryResponse,
+  UpdateCertificateLabelRequest,
   UpdateIssuerRequest,
 } from 'src/services/trustyca/protogen/ca';
 import {
@@ -74,6 +75,7 @@ import {
   IssuerURLs,
   KeyProvider,
   KeyProviderKind_Enum,
+  ReasonCode_Enum,
   RootCertificate,
   Trust_Enum,
   X509Subject,
@@ -330,8 +332,8 @@ const TRANSITIONS: Partial<Record<IssuerStatus_Enum, IssuerStatus_Enum>> = {
  * filters of the lists, a profile replaced by its label in its scope, a
  * ceremony that collects the approvals of its policy and then runs the
  * operation it wraps, the CRL of an upstream CA, the filters of the
- * certificate list); the other certificate methods answer empty messages
- * until their phase.
+ * certificate list, a certificate by its ID and its label); the revocation
+ * methods answer empty messages until their phase.
  */
 export class FakeCaService implements ICaService {
   issuers: Issuer[] = [
@@ -788,12 +790,18 @@ export class FakeCaService implements ICaService {
     this.certificates = [certificate, ...this.certificates];
     return CertificateResponse.create({ Certificate: certificate });
   });
-  /** The certificate of a signing step, by the RefID of its ceremony; empty otherwise */
-  getCertificate = vi.fn(async (req: PartialMessage<GetCertificateRequest> = {}) =>
-    CertificateResponse.create({
-      Certificate: [...this.signed.values()].find((r) => r.Certificate?.ID === req.ID)?.Certificate,
-    }),
-  );
+  /** When and why the Revoked certificates were revoked, by the ID of the certificate */
+  revocations = new Map<string, { RevokedAt: string; Reason: ReasonCode_Enum }>();
+  /** A certificate of the org by its ID: one of the list, or the one a signing step made */
+  getCertificate = vi.fn(async (req: PartialMessage<GetCertificateRequest> = {}) => {
+    const found =
+      this.certificates.find((c) => c.ID === req.ID) ??
+      [...this.signed.values()].find((r) => r.Certificate?.ID === req.ID)?.Certificate;
+    if (!found) {
+      throw new RpcError('certificate not found', 'NOT_FOUND');
+    }
+    return CertificateResponse.create({ Certificate: found });
+  });
   /**
    * The certificates as the server filters them: the stored status, the
    * key of the issuer, the label of the profile, and a validity that ends
@@ -812,7 +820,33 @@ export class FakeCaService implements ICaService {
       ),
     });
   });
-  updateCertificateLabel = vi.fn(async () => CertificateResponse.create());
+  /**
+   * Replaces the label, and the metadata when the request carries entries:
+   * a request without any keeps the metadata, as the server does. A
+   * certificate of another project than the one named is not found.
+   */
+  updateCertificateLabel = vi.fn(
+    async (req: PartialMessage<UpdateCertificateLabelRequest> = {}) => {
+      const label = req.Label ?? '';
+      if (new TextEncoder().encode(label).length > 260) {
+        throw new RpcError('invalid label length', 'INVALID_ARGUMENT');
+      }
+      const found = this.certificates.find((c) => c.ID === req.ID);
+      if (!found || (req.ProjectID && found.ProjectID !== req.ProjectID)) {
+        throw new RpcError('certificate not found', 'NOT_FOUND');
+      }
+      const entries = Object.entries(req.Metadata ?? {}).filter(
+        (entry): entry is [string, string] => entry[1] !== undefined,
+      );
+      const updated = Certificate.create({
+        ...found,
+        Label: label,
+        Metadata: entries.length > 0 ? Object.fromEntries(entries) : found.Metadata,
+      });
+      this.certificates = this.certificates.map((c) => (c === found ? updated : c));
+      return CertificateResponse.create({ Certificate: updated });
+    },
+  );
   revokeCertificate = vi.fn(async () => RevokedCertificateResponse.create());
   listRevokedCertificates = vi.fn(async () => RevokedCertificatesResponse.create());
   getCRL = vi.fn(async (req: PartialMessage<GetCrlRequest> = {}) => {
@@ -1259,6 +1293,27 @@ export class FakeCisService implements ICisService {
     void req;
     return CertificateResponse.create();
   });
-  getCertificateStatus = vi.fn(async () => CertificateStatusResponse.create());
+  /**
+   * The status of a certificate of the CA fake by its ID, as the CIS
+   * answers it: Expired once the validity of an Active one ended, and the
+   * time and the reason of a revocation
+   */
+  getCertificateStatus = vi.fn(async (req: PartialMessage<GetCertificateInfoRequest> = {}) => {
+    const found = this.ca.certificates.find((c) => c.ID === req.ID);
+    if (!found) {
+      throw new RpcError('certificate not found', 'NOT_FOUND');
+    }
+    const expired =
+      found.Status === CertificateStatus_Enum.Active && Date.parse(found.NotAfter) < Date.now();
+    return CertificateStatusResponse.create({
+      IKID: found.IKID,
+      SerialNumber: found.SerialNumber,
+      Status: expired ? CertificateStatus_Enum.Expired : found.Status,
+      NotAfter: found.NotAfter,
+      ...(found.Status === CertificateStatus_Enum.Revoked
+        ? this.ca.revocations.get(found.ID)
+        : undefined),
+    });
+  });
   getCRL = vi.fn(async () => CrlResponse.create());
 }

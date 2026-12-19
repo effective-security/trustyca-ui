@@ -600,16 +600,36 @@ the longer deadline.
       project. An issuer key of a page that the label cache does not hold
       is asked for once a visit (`ListIssuers{IKIDs}`, BE-6); a certificate
       of an issuer the organization no longer has shows the name it
-      carries. A row opens nothing until the details step. Tested with the
+      carries. A row opens the certificate. Tested with the
       fake service, which filters as the server does and whose `IKIDs` now
       match the SKID of an issuer (538 tests on 2026-12-19). The live check
       from Node signed in on 2026-12-19, but the dev database has no
       organization for `local+user1`, so no request of the list ran
       against the server; not looked at in a browser.
-- [ ] Certificate details with the parsed summary (client-side X.509 decode:
+- [x] Certificate details with the parsed summary (client-side X.509 decode:
       subject, SAN, validity, key usages, extensions, AIA and CRL URLs),
       metadata editor (`UpdateCertificateLabel`), downloads (leaf, chain,
       bundle), live status (`CIS.GetCertificateStatus`).
+      Built as `/certificates/:id` (`features/certificates/certificate-details.ts`,
+      rules in `certificate-details.model.ts`), opened from a row of the list
+      and from the result of the issue page. The record of `GetCertificate{ID}`
+      with the issuer of the organization linked (`ListIssuers{IKIDs}`); the
+      status of `CIS.GetCertificateStatus{ID}` with the time and the reason of
+      a revocation, and the recorded status with a retry when the CIS does
+      not answer. The label and the metadata are edited in place as
+      `key=value` lines and sent with the project of the certificate. The
+      server keeps the metadata when a request carries none, so the form
+      refuses to empty it, and it changes the label alone when an entry
+      cannot be written as a line. `shared/pki/x509.ts` reads the DER
+      without a dependency: the key, the signature algorithm, the names, the
+      usages, the constraints, AIA, CRL distribution points and policies; an
+      extension it knows and cannot follow is named, a text that is no
+      certificate is said so and the record and the file stay. It verifies
+      nothing. Tested with the fakes and with certificates made by openssl
+      (RSA, ECDSA, a CA; an ML-DSA root was read by hand): 569 tests on
+      2026-12-19. Not run against the dev `trustycasvc`, whose database has
+      no organization for `local+user1`; not looked at in a browser.
+      Revoke comes with the next item.
 - [x] Issue certificate (`SignCertificate`): profile and issuer selection,
       resolve active profiles and issuers project-first. Exclude CA profiles.
       Send `IssuerLabel` for an allowed wildcard. Use the guide's selected
@@ -846,8 +866,10 @@ Not built, on purpose:
 - The first certificate in the console: the certificate pages are phase 6. The
   guide shows the command of the CLI until then.
 - Sorting a dropped bundle into certificate, intermediates and root, and
-  reading what is in a certificate: the console has no X.509 decoder (DESIGN.md
+  reading what is in a certificate: the console had no X.509 decoder (DESIGN.md
   section 8.9, S1). The preview of the ceremony is the reading of the server.
+  Since phase 6 `shared/pki/x509.ts` reads an issued certificate for display;
+  a dropped bundle is still not sorted.
 - Registering the root above an activated issuer as a trust anchor
   automatically: anchors stay explicit, on the Trust anchors page.
 

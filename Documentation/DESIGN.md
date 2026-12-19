@@ -566,13 +566,34 @@ PEM download. `RegisterRoot{Pem, Trust}` for an external anchor.
   - An issuer the label cache does not know is asked for once a visit; a
     failed lookup does not fail the list, and a key no issuer of the
     organization answers shows the issuer name of the certificate.
-- **Details** `CA.GetCertificate{ID}`: subject, issuer, serial, SKID, IKID,
+- **Details** (`/certificates/:id`) `CA.GetCertificate{ID}`: subject, issuer,
+  serial, SKID, IKID,
   SHA-256, validity, profile, label, metadata (editable key-value list,
   `UpdateCertificateLabel`), locations, status with the revocation reason
   and time when revoked (`CIS.GetCertificateStatus`), PEM viewer for the
   certificate and the chain (download leaf, chain, full bundle), parsed
   extensions (SAN, key usages, basic constraints, AIA and CRL URLs) decoded
   client-side from the PEM.
+  - The issuer is linked when the organization still has the issuer with
+    that key (`ListIssuers{IKIDs}`). The status is the answer of the CIS;
+    until it answers, and when it fails, the page shows the recorded status
+    (Expired once the validity of an Active certificate ended) and offers
+    to check again.
+  - Label and metadata are edited in place: the label (260 bytes, empty
+    removes it) and the metadata as `key=value` lines, sent as
+    `UpdateCertificateLabel{ID, Label, Metadata, ProjectID}` with the
+    project of the certificate. The server replaces the metadata only when
+    the request carries entries, so the last entry cannot be removed here
+    and the form says so. Metadata with an entry a line cannot hold (a key
+    with `=`, a value over several lines) is left alone: the form then
+    changes the label only.
+  - "In the certificate" is read in the browser by `shared/pki/x509.ts`, a
+    DER reader without a dependency: the public key with its size or
+    curve, the signature algorithm, the serial in hex, the alternative
+    names, the usages, the basic constraints, the OCSP, CA issuers and CRL
+    addresses, the policies, and every extension by name or OID with its
+    critical mark. It verifies no signature and no chain. A certificate it
+    cannot read is said so; the record and the files stay.
 - **Revoke**: dialog with the `ReasonCode` list (RFC 5280; `RemoveFromCRL`
   omitted, since the server refuses it), free text, confirm;
   `RevokeCertificate{ID, Reason, ReasonText, ProjectID}`.
@@ -887,7 +908,7 @@ Decisions of the earlier design, as they were closed:
 
 | ID | Decision | Outcome |
 | -- | -------- | ------- |
-| S1 | Who reads a request and a certificate in the browser | The server: the preview of the ceremony says what is in them. The console has no X.509 decoder; it only digests the DER |
+| S1 | Who reads a request and a certificate in the browser | The server: the preview of the ceremony says what is in them. The handoff pages only digest the DER. The page of an issued certificate reads it for display (section 8.4), which decides nothing |
 | S2 | A rehearsal of the setup | The preview of the ceremony |
 | S3 | Two persons: one asks, another approves | The approval policy of the server, enforced there; the requester counts as one |
 | S4 | CRLs of the offline root and L1 | `ImportCrl` for the upstream CAs of the organization (section 8.1) |

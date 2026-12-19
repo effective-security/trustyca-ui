@@ -60,6 +60,8 @@ describe('Trust anchors', () => {
     expect(texts(sections[0], 'td.primary')).toEqual(['CN=Payments Root CA, O=AcmeSKID 5B:1D:01']);
     expect(texts(sections[0], 'app-status-chip')).toEqual(['Private']);
     expect(sections).toHaveLength(1);
+    // the clipped key identifier says on hover what it shows
+    expect(el.querySelector('.row-sub')?.getAttribute('title')).toBe('SKID 5B:1D:01');
     expect(el.querySelector('.register-button')).not.toBeNull();
 
     sections[0].querySelectorAll<HTMLButtonElement>('.view-root')[0].click();

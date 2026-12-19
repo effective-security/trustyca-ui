@@ -37,7 +37,9 @@ import { expiresIn, formatTime } from '../../shared/pipes/time';
 import { groupDigest, pemSha256 } from '../../shared/pki/digest';
 import { loadIssuers } from '../issuers/issuer-list';
 import { ANY_ISSUER, allowedFieldsText, loadProfiles } from '../profiles/profile.model';
+import { certificateBundle } from './certificate-details.model';
 import {
+  MAX_CERTIFICATE_LABEL,
   buildSignRequest,
   certificateFileStem,
   dayProblem,
@@ -50,7 +52,7 @@ import {
 /** The PEM block of a PKCS #10 request */
 const REQUEST_BLOCK = 'CERTIFICATE REQUEST';
 /** The longest label of a certificate */
-const MAX_LABEL = 260;
+const MAX_LABEL = MAX_CERTIFICATE_LABEL;
 
 /**
  * Issue certificate (DESIGN.md section 8.4): `SignCertificate` for the
@@ -320,12 +322,7 @@ export class IssueCertificate {
   protected downloadBundle(): void {
     const c = this.issued();
     if (c) {
-      const bundle = [c.Pem, c.IssuersPem].map((p) => p.trim()).filter(Boolean);
-      downloadText(
-        `${this.fileStem()}.bundle.pem`,
-        bundle.join('\n') + '\n',
-        'application/x-pem-file',
-      );
+      downloadText(`${this.fileStem()}.bundle.pem`, certificateBundle(c), 'application/x-pem-file');
     }
   }
 

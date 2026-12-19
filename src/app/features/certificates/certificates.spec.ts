@@ -139,11 +139,28 @@ describe('Certificates', () => {
       'CN=Payments Issuing CA, O=Acme',
       'CN=late.acme.test, O=Acme',
     ]);
-    expect(column(el, 2)).toEqual(['issuing', 'issuing', 'legacy', 'payments-root', 'issuing']);
+    // the label of the issuer, with the name the certificate carries under it
+    expect(column(el, 2)).toEqual([
+      'issuingCN=Acme Issuing CA, O=Acme',
+      'issuingCN=Acme Issuing CA, O=Acme',
+      'legacyCN=Legacy Issuing CA, O=Acme',
+      'payments-rootCN=Payments Root CA, O=Acme',
+      'issuingCN=Acme Issuing CA, O=Acme',
+    ]);
     expect(column(el, 3)).toEqual(['server', 'client', 'server', 'payments-ca', 'server']);
     expect(column(el, 4)).toEqual(['77005', '77004', '77003', '77002', '77001']);
     expect(column(el, 7)).toEqual(['Org-wide', 'Org-wide', 'Org-wide', 'Payments', 'Org-wide']);
     expect(el.querySelector('.panel-header')?.textContent).toContain('the whole organization');
+  });
+
+  it('gives a clipped cell its own text as the hover title', async () => {
+    // the label of an issuer is clipped like the name under it: each says what it shows
+    const el = page(await open());
+    const clipped = Array.from(el.querySelectorAll('.row-clip, .row-sub'));
+    expect(clipped.length).toBeGreaterThan(0);
+    for (const cell of clipped) {
+      expect(cell.getAttribute('title')).toBe(cell.textContent?.trim());
+    }
   });
 
   it('shows what the dates say until the server marks a certificate Expired', async () => {
@@ -324,11 +341,11 @@ describe('Certificates', () => {
       ]);
       // an issuer the organization no longer has is named as the certificate names it
       expect(column(el, 2)).toEqual([
-        'issuing',
-        'issuing',
-        'legacy',
-        'payments-root',
-        'issuing',
+        'issuingCN=Acme Issuing CA, O=Acme',
+        'issuingCN=Acme Issuing CA, O=Acme',
+        'legacyCN=Legacy Issuing CA, O=Acme',
+        'payments-rootCN=Payments Root CA, O=Acme',
+        'issuingCN=Acme Issuing CA, O=Acme',
         'CN=Removed CA, O=Acme',
       ]);
       expect(TestBed.inject(TenantStore).issuerLabel('skid-old')).toBe('legacy');

@@ -10,7 +10,7 @@ import {
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import {
   Certificate,
   CertificateStatus_Enum,
@@ -75,8 +75,8 @@ const EXPIRY_FILTERS: readonly FilterOption<number>[] = [
  * 8.4): ListCertificates, newest first, with the issuer, profile, status
  * and expiry filters and cursor paging. The label of an issuer comes from
  * the labels the CA pages remembered; the keys of a page they do not hold
- * are asked for once (`ListIssuers{IKIDs}`). Issue certificate for who may
- * sign.
+ * are asked for once (`ListIssuers{IKIDs}`). A row opens its certificate;
+ * Issue certificate for who may sign.
  */
 @Component({
   selector: 'app-certificates',
@@ -102,6 +102,7 @@ const EXPIRY_FILTERS: readonly FilterOption<number>[] = [
 })
 export class Certificates {
   private readonly ca = inject(CA_SERVICE);
+  private readonly router = inject(Router);
   protected readonly session = inject(AuthStore);
   protected readonly tenant = inject(TenantStore);
   protected readonly statusFilters = STATUS_FILTERS;
@@ -183,6 +184,10 @@ export class Certificates {
 
   /** The issuer keys the server was asked about in this visit, by org: it is asked once */
   private readonly asked = new Set<string>();
+
+  protected open(certificate: Certificate): void {
+    void this.router.navigate(['/certificates', certificate.ID]);
+  }
 
   protected setExpiring(days: number): void {
     this.expiring.set(days);
