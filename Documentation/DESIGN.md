@@ -597,6 +597,22 @@ PEM download. `RegisterRoot{Pem, Trust}` for an external anchor.
 - **Revoke**: dialog with the `ReasonCode` list (RFC 5280; `RemoveFromCRL`
   omitted, since the server refuses it), free text, confirm;
   `RevokeCertificate{ID, Reason, ReasonText, ProjectID}`.
+  - Offered on the certificate page for a certificate that is not revoked,
+    to who may call the method. The server revokes an expired certificate
+    too, so the page offers it.
+  - The dialog is the confirmation. It says what cannot be taken back: the
+    status is Revoked at once, the CRL lists the certificate when its
+    issuer publishes the next one, and an OCSP answer already given lasts
+    until it expires.
+  - `CertificateHold` is offered with a warning: the server has no call
+    that releases a hold, so the certificate stays revoked.
+  - The note is at most 260 bytes of UTF-8 (`MaxLenForName`), kept with
+    the revocation and not published. The CIS does not answer it, so the
+    page shows the note of a revocation it made itself only.
+  - `ProjectID` is the project of the certificate, the scope a role
+    granted in a project is authorized at.
+  - A certificate revoked meanwhile is a failed precondition, kept in the
+    dialog; the page asks the CIS for the status when the dialog closes.
 - **Issue** (`SignCertificate`, `/certificates/issue`): resolve `Profile` and
   issuer in `ProjectID` first, then org-wide. A shadowing inactive row blocks
   fallback. Require an active end-entity profile and active signer. With `*`,
@@ -640,6 +656,38 @@ find by ID, SKID, SHA-256, or issuer key ID and serial
 (`CIS.GetCertificate`, `CIS.GetCertificateStatus`), show the issuer chain
 and its AIA, CRL and OCSP URLs (`CIS.GetIssuer{IKID}`), fetch a CRL
 (`CIS.GetCRL`). Results carry no org, profile, label or metadata.
+
+- **What is typed**: the server compares a key identifier and a thumbprint
+  as lowercase hexadecimal and a serial number as decimal, each as it
+  stored it. The form accepts what openssl prints and people paste:
+  colons, spaces, capitals and `0x` are removed from hexadecimal; a serial
+  number of digits alone is decimal, and one with `0x`, a colon or a
+  letter is hexadecimal. A lookup by serial number needs the key
+  identifier of the issuer, since a serial number is unique under one
+  issuer only. A SHA-256 is 64 digits, an ID a positive number. What is
+  wrong is said at its field, and nothing is sent.
+- **The address** names the lookup (`/lookup?by=serial|sha256|skid|id&q=`
+  and `ikid=` with a serial number) as it was typed, so a result is linked
+  and Back returns to it. The same lookup asked again asks the server
+  again.
+- **By subject key** the CIS answers the newest certificate of the key: a
+  renewed key keeps its identifier.
+- **The result**: the public view, the status now with the time and the
+  reason of a revocation (the recorded status with a retry when the
+  status call fails), what the console reads in the certificate (section
+  8.4, verifying nothing), and the files.
+- **The issuer** by the issuer key identifier of the certificate: label,
+  type, status, validity, the CRL, OCSP and CA issuers addresses as the
+  server expands them ("Not published" when it has none), the issuer
+  certificate, the intermediates and the root. An issuer the service does
+  not have (a certificate under a key it never held) is said so. The
+  current CRL is fetched on request, with its number and its times.
+- **The record**: the view does not say whose the certificate is. The
+  page asks `CA.GetCertificate{ID}` when the caller may; an answer means
+  the certificate is one of the organization that the caller reads, and
+  the page links to its record. A refusal links to nothing.
+- "No certificate found" is a state of its own, in the words of the
+  lookup; any other failure offers a retry.
 
 ### 8.7 Organization
 

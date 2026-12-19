@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  Injector,
   computed,
   inject,
   resource,
@@ -121,6 +122,7 @@ export class CertificateDetails {
   private readonly tenant = inject(TenantStore);
   private readonly notify = inject(NotifyService);
   private readonly dialog = inject(MatDialog);
+  private readonly injector = inject(Injector);
   private readonly id = toSignal(
     inject(ActivatedRoute).paramMap.pipe(map((params) => params.get('id') ?? '')),
     { initialValue: '' },
@@ -162,11 +164,19 @@ export class CertificateDetails {
   private readonly liveStatus = computed(() =>
     this.live.hasValue() ? this.live.value() : undefined,
   );
-  /** The revocation this page made, with its note: the CIS does not answer the note */
   private readonly revocation = signal<RevokedCertificate | undefined>(undefined);
+  /** The revocation this page made of its certificate, with the note: the CIS does not answer the note */
+  private readonly made = computed(() => {
+    const made = this.revocation();
+    return made && made.Certificate?.ID === this.certificate()?.ID ? made : undefined;
+  });
   /** The status of the CIS, and until it answers what the record and the dates say */
   protected readonly status = computed(() => {
     const c = this.certificate();
+    // a revocation is not undone: an answer of the CIS from before it is not the status
+    if (c?.Status === CertificateStatus_Enum.Revoked) {
+      return CertificateStatus_Enum.Revoked;
+    }
     const live = this.liveStatus()?.Status;
     if (live) {
       return live;
@@ -204,16 +214,16 @@ export class CertificateDetails {
       return [];
     }
     const live = this.liveStatus();
-    const made = this.revocation();
-    const note = made?.Certificate?.ID === c.ID ? made.ReasonText : '';
-    const revoked: KvItem[] =
-      live?.Status === CertificateStatus_Enum.Revoked
-        ? [
-            { key: 'Revoked', value: formatTime(live.RevokedAt, 'long') },
-            { key: 'Reason', value: enumName('ReasonCode', live.Reason) },
-            ...(note ? [{ key: 'Note', value: note }] : []),
-          ]
-        : [];
+    const made = this.made();
+    // as the CIS answers it, and until it does as the revocation of this page was answered
+    const revocation = live?.Status === CertificateStatus_Enum.Revoked ? live : made;
+    const revoked: KvItem[] = revocation
+      ? [
+          { key: 'Revoked', value: formatTime(revocation.RevokedAt, 'long') },
+          { key: 'Reason', value: enumName('ReasonCode', revocation.Reason) },
+          ...(made?.ReasonText ? [{ key: 'Note', value: made.ReasonText }] : []),
+        ]
+      : [];
     return [
       { key: 'Subject', value: c.Subject },
       { key: 'Issuer', value: c.Issuer },
@@ -320,19 +330,18 @@ export class CertificateDetails {
 
   /**
    * Revokes after the dialog, which is the confirmation. The answer is the
-   * certificate of the page, and the CIS is asked again for the status.
+   * certificate of the page. The CIS is asked again for the status either
+   * way: a dialog left after the server said that the certificate is
+   * revoked already shows it.
    */
   protected async revoke(c: Certificate): Promise<void> {
-    const revocation = await RevokeDialog.open(this.dialog, c);
-    if (!revocation) {
-      return;
-    }
-    this.revocation.set(revocation);
-    if (revocation.Certificate) {
+    const revocation = await RevokeDialog.open(this.dialog, this.injector, c);
+    if (revocation?.Certificate) {
+      this.revocation.set(revocation);
       this.row.set(revocation.Certificate);
+      this.notify.info('Certificate revoked');
     }
     this.live.reload();
-    this.notify.info('Certificate revoked');
   }
 
   protected downloadBundle(c: Certificate): void {

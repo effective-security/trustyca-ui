@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Injector,
+  computed,
+  effect,
+  inject,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -163,15 +170,21 @@ export class RevokeDialog {
     });
   }
 
-  /** Opens the dialog; resolves the revocation, or undefined when it was closed without one */
+  /**
+   * Opens the dialog with the injector of the page, whose route provides
+   * the CA service: MatDialog alone creates it from the root injector,
+   * which has none. Resolves the revocation, or undefined when the dialog
+   * was closed without one.
+   */
   static open(
     dialog: MatDialog,
+    injector: Injector,
     certificate: Certificate,
   ): Promise<RevokedCertificate | undefined> {
-    const ref = dialog.open<RevokeDialog, Certificate, RevokedCertificate>(
-      RevokeDialog,
-      wideDialog(certificate),
-    );
+    const ref = dialog.open<RevokeDialog, Certificate, RevokedCertificate>(RevokeDialog, {
+      ...wideDialog(certificate),
+      injector,
+    });
     return firstValueFrom(ref.afterClosed());
   }
 

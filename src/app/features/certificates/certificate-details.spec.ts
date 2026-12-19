@@ -1,5 +1,7 @@
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { MatSelectHarness } from '@angular/material/select/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { RpcError } from '@protobuf-ts/runtime-rpc';
@@ -296,6 +298,199 @@ describe('CertificateDetails', () => {
       const el = page(await open('c5'));
       expect(facts(el, '.label-facts')['Label']).toBe('web-frontend');
       expect(el.querySelector('.edit-button')).toBeNull();
+    });
+  });
+
+  describe('revoke', () => {
+    const dialog = () => document.querySelector<HTMLElement>('app-revoke-dialog');
+    /** Opens the dialog from the page and returns its reason select */
+    const openDialog = async (h: RouterTestingHarness) => {
+      click(page(h), '.revoke-button');
+      await flush(h);
+      return TestbedHarnessEnvironment.documentRootLoader(h.fixture).getHarness(
+        MatSelectHarness.with({ selector: 'app-revoke-dialog .reason-select' }),
+      );
+    };
+    const note = (value: string) => {
+      const input = dialog()?.querySelector<HTMLTextAreaElement>('.revoke-note');
+      expect(input).not.toBeNull();
+      if (input) {
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+      }
+    };
+    const confirm = async (h: RouterTestingHarness) => {
+      dialog()?.querySelector('form')?.dispatchEvent(new Event('submit'));
+      await flush(h);
+      // the dialog leaves the page after its closing animation
+      await flush(h);
+    };
+
+    it('offers the reasons of RFC 5280, and no release from a hold', async () => {
+      const h = await open('c5');
+      const reason = await openDialog(h);
+      expect(text(dialog(), 'h2')).toBe('Revoke certificate');
+      expect(text(dialog(), '.revoke-subject strong')).toBe('web-frontend');
+      expect(text(dialog(), '.revoke-subject code')).toBe('serial 15123918387413440488');
+      expect(text(dialog(), '.revoke-consequence')).toContain('cannot be undone');
+      expect(await reason.getValueText()).toBe('Unspecified');
+      await reason.open();
+      const options = await reason.getOptions();
+      const names = await Promise.all(options.map((o) => o.getText()));
+      expect(names.map((name) => name.replace(/\s+/g, ' '))).toEqual([
+        'Unspecified No reason is given in the CRL',
+        'Key Compromise The private key is, or may be, known to someone else',
+        'CA Compromise The key of the CA that holds this certificate is compromised',
+        'Affiliation Changed A name or other information in the certificate no longer holds',
+        'Superseded Another certificate replaces this one',
+        'Cessation of Operation The certificate is no longer needed for what it was issued for',
+        'Certificate Hold Meant as temporary, but nothing here releases a hold',
+        'Privilege Withdrawn A privilege the certificate carries was withdrawn',
+        'AA Compromise For attribute certificates: the attribute authority is compromised',
+      ]);
+      expect(api.ca.revokeCertificate).not.toHaveBeenCalled();
+    });
+
+    it('revokes with the reason and the note, and shows the revocation', async () => {
+      const h = await open('c5');
+      const el = page(h);
+      expect(text(el, 'app-status-chip')).toBe('Active');
+      const reason = await openDialog(h);
+      await reason.open();
+      await reason.clickOptions({ text: /^Key Compromise/ });
+      expect(await reason.getValueText()).toBe('Key Compromise');
+      note('  laptop stolen ');
+      await confirm(h);
+      expect(api.ca.revokeCertificate).toHaveBeenCalledTimes(1);
+      expect(api.ca.revokeCertificate).toHaveBeenCalledWith({
+        ID: 'c5',
+        Reason: ReasonCode_Enum.KeyCompromise,
+        ReasonText: 'laptop stolen',
+        ProjectID: '',
+      });
+      expect(dialog()).toBeNull();
+      expect(text(el, 'app-status-chip')).toBe('Revoked');
+      const record = facts(el, '.record-facts');
+      expect(record['Status']).toBe('Revoked');
+      expect(record['Revoked']).toBeTruthy();
+      expect(record['Reason']).toBe('Key Compromise');
+      expect(record['Note']).toBe('laptop stolen');
+      // revoked once: nothing more to revoke, and the CIS was asked again
+      expect(el.querySelector('.revoke-button')).toBeNull();
+      expect(api.cis.getCertificateStatus).toHaveBeenCalledTimes(2);
+      // the certificate and its files stay
+      expect(el.querySelector('.certificate-pem')).not.toBeNull();
+    });
+
+    it('shows the revocation it made when the CIS does not answer after it', async () => {
+      const h = await open('c5');
+      const el = page(h);
+      const reason = await openDialog(h);
+      await reason.open();
+      await reason.clickOptions({ text: /^Superseded/ });
+      api.cis.getCertificateStatus.mockRejectedValueOnce(new RpcError('try later', 'UNAVAILABLE'));
+      await confirm(h);
+      expect(text(el, '.status-error')).toContain('Could not check the status now');
+      expect(text(el, 'app-status-chip')).toBe('Revoked');
+      expect(facts(el, '.record-facts')['Reason']).toBe('Superseded');
+      expect(facts(el, '.record-facts')['Note']).toBeUndefined();
+      expect(el.querySelector('.revoke-button')).toBeNull();
+    });
+
+    it('names the project of the certificate', async () => {
+      const h = await open('c2');
+      await openDialog(h);
+      expect(text(dialog(), '.revoke-subject')).toContain('CN=Payments Issuing CA, O=Acme');
+      await confirm(h);
+      expect(api.ca.revokeCertificate).toHaveBeenCalledWith({
+        ID: 'c2',
+        Reason: ReasonCode_Enum.Unspecified,
+        ReasonText: '',
+        ProjectID: 'p1',
+      });
+    });
+
+    it('says that a hold is not released', async () => {
+      const h = await open('c5');
+      const reason = await openDialog(h);
+      expect(dialog()?.querySelector('.reason-warning')).toBeNull();
+      await reason.open();
+      await reason.clickOptions({ text: /^Certificate Hold/ });
+      await flush(h);
+      expect(text(dialog(), '.reason-warning')).toContain('A hold cannot be released');
+      await reason.open();
+      await reason.clickOptions({ text: /^Superseded/ });
+      await flush(h);
+      expect(dialog()?.querySelector('.reason-warning')).toBeNull();
+    });
+
+    it('refuses a note longer than the server keeps, counted in bytes', async () => {
+      const h = await open('c5');
+      await openDialog(h);
+      // 131 characters of two bytes each: under 260 characters, over 260 bytes
+      note('é'.repeat(131));
+      await confirm(h);
+      expect(api.ca.revokeCertificate).not.toHaveBeenCalled();
+      expect(text(dialog(), 'mat-error')).toContain('At most 260 bytes');
+      note('é'.repeat(130));
+      await confirm(h);
+      expect(api.ca.revokeCertificate).toHaveBeenCalledTimes(1);
+      expect(dialog()).toBeNull();
+    });
+
+    it('keeps the refusal of the server in the dialog, and checks the status after it', async () => {
+      const h = await open('c5');
+      const el = page(h);
+      await openDialog(h);
+      // revoked by someone else since the page was read
+      const [c5] = api.ca.certificates;
+      api.ca.certificates = api.ca.certificates.map((c) =>
+        c === c5 ? { ...c5, Status: CertificateStatus_Enum.Revoked } : c,
+      );
+      api.ca.revocations.set('c5', {
+        RevokedAt: '2026-12-18T10:00:00Z',
+        Reason: ReasonCode_Enum.Superseded,
+      });
+      await confirm(h);
+      expect(text(dialog(), '.request-error')).toContain('The certificate was not revoked');
+      expect(text(dialog(), '.request-error')).toContain('certificate is already revoked');
+      expect(text(el, 'app-status-chip')).toBe('Active');
+      click(dialog(), '[mat-dialog-close]');
+      await flush(h);
+      await flush(h);
+      expect(dialog()).toBeNull();
+      expect(text(el, 'app-status-chip')).toBe('Revoked');
+      expect(facts(el, '.record-facts')['Reason']).toBe('Superseded');
+      expect(el.querySelector('.revoke-button')).toBeNull();
+    });
+
+    it('revokes nothing when the dialog is cancelled', async () => {
+      const h = await open('c5');
+      const el = page(h);
+      await openDialog(h);
+      click(dialog(), '[mat-dialog-close]');
+      await flush(h);
+      await flush(h);
+      expect(dialog()).toBeNull();
+      expect(api.ca.revokeCertificate).not.toHaveBeenCalled();
+      expect(text(el, 'app-status-chip')).toBe('Active');
+      expect(el.querySelector('.revoke-button')).not.toBeNull();
+    });
+
+    it('is not offered for a revoked certificate', async () => {
+      expect(page(await open('c3')).querySelector('.revoke-button')).toBeNull();
+    });
+
+    it('is offered for an expired certificate: the server does not refuse it', async () => {
+      const el = page(await open('c1'));
+      expect(text(el, 'app-status-chip')).toBe('Expired');
+      expect(el.querySelector('.revoke-button')).not.toBeNull();
+    });
+
+    it('is not offered to a Viewer', async () => {
+      api.auth.scope = callerScope(Role_Enum.Viewer, VIEWER_METHODS);
+      signIn(api.user, 'org1', 'Viewer');
+      expect(page(await open('c5')).querySelector('.revoke-button')).toBeNull();
     });
   });
 

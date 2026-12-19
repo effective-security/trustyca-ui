@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Injector,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -168,11 +175,19 @@ export class ActivateIssuerDialog {
   private readonly ca = inject(CA_SERVICE);
   protected readonly op = new Operation();
   protected readonly group = groupDigest;
-  /** Opens the dialog for the issuer; resolves the ceremony of the activation, or undefined */
-  static open(dialog: MatDialog, issuer: Issuer): Promise<Ceremony | undefined> {
+  /**
+   * Opens the dialog for the issuer with the injector of the page, whose
+   * route provides the CA service; resolves the ceremony of the
+   * activation, or undefined
+   */
+  static open(
+    dialog: MatDialog,
+    injector: Injector,
+    issuer: Issuer,
+  ): Promise<Ceremony | undefined> {
     const ref = dialog.open<ActivateIssuerDialog, ActivateIssuerData, Ceremony>(
       ActivateIssuerDialog,
-      wideDialog<ActivateIssuerData>({ issuer }),
+      { ...wideDialog<ActivateIssuerData>({ issuer }), injector },
     );
     return firstValueFrom(ref.afterClosed());
   }

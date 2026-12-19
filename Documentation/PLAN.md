@@ -629,7 +629,6 @@ the longer deadline.
       (RSA, ECDSA, a CA; an ML-DSA root was read by hand): 569 tests on
       2026-12-19. Not run against the dev `trustycasvc`, whose database has
       no organization for `local+user1`; not looked at in a browser.
-      Revoke comes with the next item.
 - [x] Issue certificate (`SignCertificate`): profile and issuer selection,
       resolve active profiles and issuers project-first. Exclude CA profiles.
       Send `IssuerLabel` for an allowed wildcard. Use the guide's selected
@@ -645,13 +644,51 @@ the longer deadline.
       sent as PEM. Verified with the fake service only: the verification
       below (a real request against a backend with an active issuer) is
       still to do.
-- [ ] Revoke dialog with the RFC 5280 reasons (without `RemoveFromCRL`),
+- [x] Revoke dialog with the RFC 5280 reasons (without `RemoveFromCRL`),
       note, confirmation; `RevokeCertificate`.
-- [ ] Lookup page (CIS): by ID, SKID, SHA-256 or issuer and serial; issuer
+      Built as `features/certificates/revoke-dialog.ts` (rules in
+      `revoke.model.ts`), opened by Revoke on the certificate page for who
+      may call `RevokeCertificate`, for a certificate that is not revoked
+      (an expired one included: the server does not refuse it). The dialog
+      is the confirmation: it names the certificate, says that a revocation
+      is not undone and when the CRL and OCSP show it, offers the nine
+      reasons with when each applies, and warns that a hold is never
+      released. The note is at most 260 bytes. The request names the
+      certificate by its ID and its project. A refusal stays in the dialog.
+      The page then shows the revocation as it was answered, with the note,
+      whatever the CIS answers after it, and asks the CIS again when the
+      dialog closes. Tested with the fakes: 588 tests on 2026-12-19. Not
+      run against the dev `trustycasvc`; not looked at in a browser. The
+      list has no revoke action: a certificate is revoked from its page.
+- [x] Lookup page (CIS): by ID, SKID, SHA-256 or issuer and serial; issuer
       chain with AIA, CRL and OCSP URLs.
-- [ ] Tests: filter to request mapping, `ExpiringBefore` computation,
+      Built as `/lookup` (`features/lookup/lookup.ts`, rules in
+      `lookup.model.ts`). The server compares the texts as it stored them,
+      so the form turns what is typed into that: key identifiers and
+      thumbprints to lowercase hexadecimal without colons, spaces or `0x`;
+      a serial number to decimal, read as hexadecimal when it has `0x`, a
+      colon or a letter. A lookup the server would refuse is said at its
+      field and not sent. The address keeps the lookup (`?by=&q=&ikid=`),
+      so a result can be linked. The result is the public view
+      (`CIS.GetCertificate`) with the status now (`GetCertificateStatus`),
+      what the console reads in the certificate, the issuer with its chain
+      and its CRL, OCSP and CA issuers addresses (`GetIssuer{IKID}`), the
+      current CRL on request (`GetCRL`), and the files. A certificate the
+      caller reads in the organization (`CA.GetCertificate{ID}` answers)
+      links to its record, where it is revoked.
+      Tested with the fakes, which now find a certificate, an issuer and a
+      CRL as the CIS does: 622 tests on 2026-12-19. Against the dev
+      `trustycasvc` (read-only, as `local+user1`, who has no organization):
+      the four kinds of lookup are accepted and answer NOT_FOUND, and an ID
+      that is no number is INVALID_ARGUMENT as the form says. No
+      certificate of that database could be named, so no result was read
+      from the real server; not looked at in a browser.
+- [x] Tests: filter to request mapping, `ExpiringBefore` computation,
       X.509 decode of fixtures (RSA, ECDSA, with SAN and policies), revoke
       dialog reasons, issue form with a fake service.
+      In `certificates.model.spec.ts`, `shared/pki/x509.spec.ts`,
+      `revoke.model.spec.ts` and `issue-certificate.spec.ts`, each with the
+      spec of its page; the lookup rules in `lookup.model.spec.ts`.
 
 Verification: generate a CSR with `openssl`, issue a certificate with the
 `server` profile, find it by serial in Lookup, revoke it, see it Revoked in

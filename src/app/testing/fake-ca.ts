@@ -1319,23 +1319,88 @@ export class FakeCisService implements ICisService {
       Roots: this.ca.roots.filter((r) => r.OrgID === (req.OrgID || this.callerOrgId())),
     }),
   );
-  getIssuer = vi.fn(async (req: PartialMessage<GetIssuerInfoRequest>) =>
-    IssuerInfo.create({ Label: 'issuing-' + req.IKID, Status: IssuerStatus_Enum.Active }),
-  );
-  getCertificate = vi.fn(async (req: PartialMessage<GetCertificateInfoRequest>) => {
-    void req;
-    return CertificateResponse.create();
+  /** The CRLs the CIS serves, by the key identifier of their issuer */
+  crls: Crl[] = [];
+  /**
+   * The public view of an issuer of the CA fake by its key identifier,
+   * with its addresses expanded; a Pending issuer has no certificate and
+   * is not found
+   */
+  getIssuer = vi.fn(async (req: PartialMessage<GetIssuerInfoRequest> = {}) => {
+    const found = this.ca.issuers.find((i) => i.SKID === req.IKID);
+    if (!found || found.Status === IssuerStatus_Enum.Pending || !found.Certificate) {
+      throw new RpcError('issuer not found', 'NOT_FOUND');
+    }
+    const url = (template = '') => template.replaceAll(':ISSUER_ID', found.SKID);
+    return IssuerInfo.create({
+      Label: found.Label,
+      Type: found.Type,
+      Status: found.Status,
+      SKID: found.SKID,
+      Subject: found.Subject,
+      NotBefore: found.NotBefore,
+      NotAfter: found.NotAfter,
+      Certificate: found.Certificate,
+      Intermediates: found.Intermediates,
+      Root: found.Root,
+      CrlURL: url(found.Config?.CrlURL),
+      OcspURL: url(found.Config?.OcspURL),
+      AiaURL: url(found.Config?.AiaURL),
+    });
   });
   /**
-   * The status of a certificate of the CA fake by its ID, as the CIS
+   * The certificate a request names, of any org, in the precedence of the
+   * server: by ID, by issuer and serial number, by thumbprint, or the
+   * newest of a subject key. The texts are compared as they are stored.
+   */
+  private find(req: PartialMessage<GetCertificateInfoRequest>): Certificate {
+    const by = req.IssuerSerial;
+    let found: Certificate | undefined;
+    if (req.ID) {
+      found = this.ca.certificates.find((c) => c.ID === req.ID);
+    } else if (by?.IKID || by?.SerialNumber) {
+      if (!by.IKID || !by.SerialNumber) {
+        throw new RpcError('issuer key ID and serial number are required', 'INVALID_ARGUMENT');
+      }
+      found = this.ca.certificates.find(
+        (c) => c.IKID === by.IKID && c.SerialNumber === by.SerialNumber,
+      );
+    } else if (req.Sha256) {
+      found = this.ca.certificates.find((c) => c.Sha256 === req.Sha256);
+    } else if (req.SKID) {
+      // the list of the fake is newest first, as the server sorts
+      found = this.ca.certificates.find((c) => c.SKID === req.SKID);
+    } else {
+      throw new RpcError(
+        'certificate ID, SKID, SHA-256 or issuer serial is required',
+        'INVALID_ARGUMENT',
+      );
+    }
+    if (!found) {
+      throw new RpcError('certificate not found', 'NOT_FOUND');
+    }
+    return found;
+  }
+  /** The public view: without the tenancy, the label, the metadata and the profile */
+  getCertificate = vi.fn(async (req: PartialMessage<GetCertificateInfoRequest> = {}) =>
+    CertificateResponse.create({
+      Certificate: {
+        ...this.find(req),
+        OrgID: '',
+        ProjectID: '',
+        Profile: '',
+        Label: '',
+        Metadata: {},
+      },
+    }),
+  );
+  /**
+   * The status of a certificate named as in getCertificate, as the CIS
    * answers it: Expired once the validity of an Active one ended, and the
    * time and the reason of a revocation
    */
   getCertificateStatus = vi.fn(async (req: PartialMessage<GetCertificateInfoRequest> = {}) => {
-    const found = this.ca.certificates.find((c) => c.ID === req.ID);
-    if (!found) {
-      throw new RpcError('certificate not found', 'NOT_FOUND');
-    }
+    const found = this.find(req);
     const expired =
       found.Status === CertificateStatus_Enum.Active && Date.parse(found.NotAfter) < Date.now();
     return CertificateStatusResponse.create({
@@ -1348,5 +1413,12 @@ export class FakeCisService implements ICisService {
         : undefined),
     });
   });
-  getCRL = vi.fn(async () => CrlResponse.create());
+  /** The current CRL of an issuer, without its org */
+  getCRL = vi.fn(async (req: PartialMessage<GetCrlRequest> = {}) => {
+    const found = this.crls.find((c) => c.IKID === req.IKID);
+    if (!found) {
+      throw new RpcError('CRL not found', 'NOT_FOUND');
+    }
+    return CrlResponse.create({ Crl: { ...found, OrgID: '' } });
+  });
 }
