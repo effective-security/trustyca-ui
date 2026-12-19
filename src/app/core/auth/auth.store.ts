@@ -3,9 +3,10 @@ import { Router } from '@angular/router';
 import { log } from 'src/libts/logging';
 import type { CallerScope } from 'src/services/trustyca/protogen/auth';
 import { Org, Role_Enum } from 'src/services/trustyca/protogen/orgs';
-import { IAppUser, IToken, IUserInfo } from 'src/types';
+import { IAppUser, IToken, IUserInfo, SCOPE_ORG } from 'src/types';
 import { APP_USER, AUTH_SERVICE, ORGS_SERVICE, STORAGE } from '../api/tokens';
 import { toUiError } from '../api/errors';
+import { PREF_START_PROJECT, startProject } from '../preferences/preferences.model';
 import { HOME_ROUTE, safeReturnUrl } from './return-url';
 
 /** A minute before the token expires the session counts as expired */
@@ -143,11 +144,24 @@ export class AuthStore {
     if (!this.user.orgId) {
       return this.noOrgRoute();
     }
+    this.openStartProject();
     if (!hasConsoleRole(await this.loadSession())) {
       return '/auth/norole';
     }
     const destination = safeReturnUrl(this.storage.useAfterAuthRoute()) || HOME_ROUTE;
     return this.needsFirstProject() ? '/auth/first-project' : destination;
+  }
+
+  /**
+   * A session that starts in an org opens the project the person chose for
+   * it in Settings, when there is one; else the one used last stays. A
+   * project the member has no grant in is replaced by the TenantStore.
+   */
+  private openStartProject(): void {
+    const start = startProject(this.user.getPreference(SCOPE_ORG, PREF_START_PROJECT));
+    if (start !== undefined && start !== this.user.projectId) {
+      this.user.setProjectId(start);
+    }
   }
 
   // Remember only the org being set up. Membership and projects come from the server.

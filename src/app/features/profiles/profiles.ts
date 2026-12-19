@@ -15,6 +15,7 @@ import { isCaUnavailable } from 'src/services/trustyca/rpc/errors';
 import { pagedResource } from '../../core/api/paged-resource';
 import { CA_SERVICE } from '../../core/api/tokens';
 import { AuthStore } from '../../core/auth/auth.store';
+import { PreferencesStore } from '../../core/preferences/preferences.store';
 import { TenantStore } from '../../core/tenant/tenant.store';
 import { CaUnavailable } from '../../shared/ca-state/ca-unavailable';
 import { ColumnDef } from '../../shared/data-table/column';
@@ -67,7 +68,8 @@ export class Profiles {
   protected readonly anyIssuer = ANY_ISSUER;
   protected readonly anyIssuerText = issuerLabelText(ANY_ISSUER);
   protected readonly issuerLabel = signal('');
-  protected readonly pageSize = signal(25);
+  /** Starts at the preference of the person (Settings); the footer changes it for this visit */
+  protected readonly pageSize = signal(inject(PreferencesStore).pageSize());
 
   protected readonly profiles = pagedResource<ProfileListParams, CertProfile>({
     params: () =>

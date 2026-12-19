@@ -4,7 +4,7 @@ import { ItemStatus_Enum, Scope_Enum } from 'src/services/trustyca/protogen/type
 import { ExpiresInPipe, RelativeTimePipe, Rfc3339DatePipe } from './date.pipes';
 import { EnumNamePipe } from './enum-name.pipe';
 import { FingerprintPipe } from './fingerprint.pipe';
-import { expiryState, parseTime } from './time';
+import { expiryState, formatTime, parseTime, setDateFormat } from './time';
 
 describe('pipes', () => {
   beforeEach(() => {
@@ -32,6 +32,33 @@ describe('pipes', () => {
     expect(pipe.transform('2026-10-31T11:25:07Z', 'long')).toMatch(/:\d{2}:\d{2}/);
     expect(pipe.transform('')).toBe('');
     expect(pipe.transform('0001-01-01T00:00:00Z')).toBe('');
+  });
+
+  it('writes a time in the format asked for, or in the one in force', () => {
+    const at = '2026-10-31T11:25:07Z';
+    expect(formatTime(at, 'medium', 'utc')).toBe('2026-10-31 11:25 UTC');
+    expect(formatTime(at, 'short', 'utc')).toBe('2026-10-31 11:25 UTC');
+    expect(formatTime(at, 'long', 'utc')).toBe('2026-10-31 11:25:07 UTC');
+    expect(formatTime(at, 'date', 'utc')).toBe('2026-10-31');
+    const local = new Date(at);
+    const two = (n: number) => String(n).padStart(2, '0');
+    const day = `${local.getFullYear()}-${two(local.getMonth() + 1)}-${two(local.getDate())}`;
+    expect(formatTime(at, 'date', 'iso')).toBe(day);
+    expect(formatTime(at, 'medium', 'iso')).toBe(
+      `${day} ${two(local.getHours())}:${two(local.getMinutes())}`,
+    );
+    expect(formatTime(at, 'medium', 'locale')).toMatch(/^Oct \d{1,2}, 2026, \d{1,2}:\d{2} [AP]M$/);
+    expect(formatTime('', 'medium', 'utc')).toBe('');
+
+    // the pipes follow the format in force
+    try {
+      setDateFormat('utc');
+      expect(new Rfc3339DatePipe().transform(at)).toBe('2026-10-31 11:25 UTC');
+      expect(formatTime(at)).toBe('2026-10-31 11:25 UTC');
+    } finally {
+      setDateFormat('locale');
+    }
+    expect(new Rfc3339DatePipe().transform(at)).not.toContain('UTC');
   });
 
   it('relativeTime and expiresIn speak about the present', () => {

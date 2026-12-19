@@ -115,7 +115,7 @@ describe('API keys tab', () => {
     const el = page(h);
     expect(api.orgs.listAPIKeys).toHaveBeenCalledWith({
       ProjectID: '',
-      Limit: 50,
+      Limit: 25,
       Cursor: 'initial',
     });
     expect(texts(el, 'th')).toEqual([
@@ -151,17 +151,17 @@ describe('API keys tab', () => {
   it('follows the selected project and the pages of the server', async () => {
     api.user.setProjectId('p1');
     api.orgs.apiKeys = [
-      ...Array.from({ length: 60 }, (_, i) => key(`p${i}`, `job-${i}`, { ProjectID: 'p1' })),
+      ...Array.from({ length: 40 }, (_, i) => key(`p${i}`, `job-${i}`, { ProjectID: 'p1' })),
       key('other', 'web-only', { ProjectID: 'p2' }),
     ];
     const h = await open();
     const el = page(h);
     expect(api.orgs.listAPIKeys).toHaveBeenLastCalledWith({
       ProjectID: 'p1',
-      Limit: 50,
+      Limit: 25,
       Cursor: 'initial',
     });
-    expect(el.querySelectorAll('tbody tr')).toHaveLength(50);
+    expect(el.querySelectorAll('tbody tr')).toHaveLength(25);
     expect(el.querySelector('.panel-header p')?.textContent).toContain(
       'Showing the keys of Payments',
     );
@@ -169,10 +169,10 @@ describe('API keys tab', () => {
     await flush(h);
     expect(api.orgs.listAPIKeys).toHaveBeenLastCalledWith({
       ProjectID: 'p1',
-      Limit: 50,
-      Cursor: '50',
+      Limit: 25,
+      Cursor: '25',
     });
-    expect(el.querySelectorAll('tbody tr')).toHaveLength(60);
+    expect(el.querySelectorAll('tbody tr')).toHaveLength(40);
     expect(rowOf(el, 'web-only')).toBeUndefined();
     expect(el.querySelector('.load-more')).toBeNull();
   });

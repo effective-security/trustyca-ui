@@ -633,7 +633,7 @@ Tabs under `/org`:
   a refusal, which often means the list had changed. `can()` is the verdict
   at org scope, so an Admin of a project only does not see the actions yet.
 - **API keys**: `ListAPIKeys{ProjectID, Limit, Cursor}` for the organization
-  or the project of the toolbar, newest first, a page of 50 at a time. A row
+  or the project of the toolbar, newest first, a page of the size chosen in Settings at a time. A row
   shows the label and the name of the key (`sk_<org>_…`, what a client
   sends, not a secret), its scope, its scopes as chips, its state, its last
   sign-in with the count, and who created it. The state is what the sign-in
@@ -677,9 +677,34 @@ Tabs under `/org`:
 
 Account: the profile from `UserInfo` (name, email, verified, provider), the
 memberships from `Orgs.GetUserMemberships`, the token expiry, "Sign out
-everywhere" (revoke). Settings: console preferences kept in `AppUser`
-preferences (theme, default project, page size, date format), per user and
-per org, as `secdi` scopes them.
+everywhere" (revoke).
+
+Settings: the preferences of the console, kept in the preferences of
+`AppUser` (`core/preferences`). A preference has a value of the person,
+which holds in every organization, and may have another one in the
+organization of the session, which wins there
+(`inForce(org, user, default)`). A change applies at once; choosing the
+default takes the stored value away.
+
+- **Rows per page** (25, 50 or 100; 25 by default): the `Limit` of the
+  lists that page. Issuers, profiles and ceremonies start their footer
+  selector at it; trust anchors and API keys load that many rows at a time.
+- **Dates and times**: in words in local time (`Oct 31, 2026, 11:25 AM`, the
+  default), in numbers in local time (`2026-10-31 11:25`), or in numbers in
+  UTC (`2026-10-31 10:25 UTC`). `formatTime` and the `rfc3339Date` pipe write
+  the format in force, which the `PreferencesStore` sets when the user
+  changes. The pipe is pure, so a page that is open keeps what it wrote: the
+  format shows on the pages opened next. Durations ("expires in 12 days")
+  do not change.
+- **Start in**, of an organization only: the project selected when a
+  session starts there (a sign-in, or a switch to the organization), every
+  project, or the one used last (the default). `AuthStore.completeSignIn`
+  applies it; a reload of the page keeps the selection of the visit.
+
+`AppUser` stores them per account in the storage "Remember me" selects: in
+the browser when the person asked to be remembered, else in the tab until
+it closes, and the page says which. Nothing goes to the server, so another
+browser has its own. There is no theme to choose: the console has one.
 
 ### 8.9 Tiers, onboarding and the setup guide
 

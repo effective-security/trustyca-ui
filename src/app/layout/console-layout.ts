@@ -22,6 +22,7 @@ import { ORGS_SERVICE, RUNTIME_CONFIG, STATUS_SERVICE } from '../core/api/tokens
 import { AuthStore } from '../core/auth/auth.store';
 import { safeReturnUrl } from '../core/auth/return-url';
 import { TenantStore } from '../core/tenant/tenant.store';
+import { PreferencesStore } from '../core/preferences/preferences.store';
 import { Brand } from '../shared/brand/brand';
 import { Icon, IconName } from '../shared/icon/icon';
 import { NotifyService } from '../shared/notify/notify';
@@ -96,6 +97,8 @@ export class ConsoleLayout {
   private readonly notify = inject(NotifyService);
   protected readonly session = inject(AuthStore);
   protected readonly tenant = inject(TenantStore);
+  /** Applies the preferences of the person (the format of the times) before a page renders */
+  private readonly preferences = inject(PreferencesStore);
   protected readonly appVersion = inject(RUNTIME_CONFIG).appVersion;
   protected readonly navOpen = signal(false);
   protected readonly isMobile = toSignal(

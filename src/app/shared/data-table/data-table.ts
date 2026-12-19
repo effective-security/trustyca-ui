@@ -12,14 +12,14 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatTableModule } from '@angular/material/table';
 import { toUiError } from '../../core/api/errors';
 import type { PagedResource } from '../../core/api/paged-resource';
+import { PAGE_SIZES } from '../../core/preferences/preferences.model';
 import { EmptyState } from '../empty-state/empty-state';
 import { Icon, IconName } from '../icon/icon';
 import { ColumnDef } from './column';
 
 export type TableState = 'rows' | 'loading' | 'error' | 'empty';
 
-/** The page sizes a list offers */
-export const PAGE_SIZES: readonly number[] = [25, 50, 100];
+export { PAGE_SIZES };
 
 /**
  * The list table of the console (DESIGN.md section 11): the columns come

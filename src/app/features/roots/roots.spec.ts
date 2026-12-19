@@ -54,7 +54,7 @@ describe('Trust anchors', () => {
   it('lists the roots of the org once', async () => {
     const h = await open('/roots');
     const el = page(h);
-    expect(api.ca.listRoots).toHaveBeenCalledWith({ Limit: 50, Cursor: 'initial' });
+    expect(api.ca.listRoots).toHaveBeenCalledWith({ Limit: 25, Cursor: 'initial' });
     expect(api.cis.getRoots).not.toHaveBeenCalled();
     const sections = el.querySelectorAll('section.panel');
     expect(texts(sections[0], 'td.primary')).toEqual(['CN=Payments Root CA, O=AcmeSKID 5B:1D:01']);
@@ -85,7 +85,7 @@ describe('Trust anchors', () => {
     expect(texts(organization, 'td.primary').length).toBe(1);
     organization.querySelector<HTMLButtonElement>('.load-more')?.click();
     await flush(h);
-    expect(api.ca.listRoots).toHaveBeenLastCalledWith({ Limit: 50, Cursor: 'r2' });
+    expect(api.ca.listRoots).toHaveBeenLastCalledWith({ Limit: 25, Cursor: 'r2' });
     expect(texts(organization, 'td.primary').length).toBe(2);
     expect(organization.querySelector('.load-more')).toBeNull();
   });

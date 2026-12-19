@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
@@ -8,12 +7,13 @@ import { toUiError } from '../../core/api/errors';
 import { ORGS_SERVICE } from '../../core/api/tokens';
 import { AuthStore } from '../../core/auth/auth.store';
 import { PageHeading } from '../../shared/page-heading/page-heading';
+import { Rfc3339DatePipe } from '../../shared/pipes/date.pipes';
 import { enumName } from '../../shared/pipes/enum-name.pipe';
 
 /** The profile of the token, the grants in the selected org and the session */
 @Component({
   selector: 'app-account',
-  imports: [DatePipe, MatButtonModule, PageHeading, RouterLink],
+  imports: [MatButtonModule, PageHeading, Rfc3339DatePipe, RouterLink],
   template: `<app-page-heading
       title="Account"
       description="Your identity in the Trusty CA console."
@@ -41,7 +41,7 @@ import { enumName } from '../../shared/pipes/enum-name.pipe';
           <dt>Session</dt>
           <dd>{{ sessionKind() }}</dd>
           <dt>Expires</dt>
-          <dd>{{ session.token().ExpiresAt | date: 'medium' }}</dd>
+          <dd>{{ session.token().ExpiresAt | rfc3339Date: 'long' }}</dd>
         </dl>
         <div class="panel-actions">
           <button mat-stroked-button type="button" (click)="session.signOut()">Sign out</button>

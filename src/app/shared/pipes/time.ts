@@ -25,10 +25,60 @@ const DATE_FORMATS = {
 
 export type DateStyle = keyof typeof DATE_FORMATS;
 
-/** A timestamp in local time, '' when unset */
-export function formatTime(value: string | Date | null | undefined, style: DateStyle = 'medium') {
+/**
+ * How the console writes a time (Settings): `locale` as "Oct 31, 2026,
+ * 11:25 AM" in local time, `iso` as "2026-10-31 11:25" in local time, `utc`
+ * as "2026-10-31 10:25 UTC"
+ */
+export type DateFormat = 'locale' | 'iso' | 'utc';
+export const DATE_FORMAT_VALUES: readonly DateFormat[] = ['locale', 'iso', 'utc'];
+export const DEFAULT_DATE_FORMAT: DateFormat = 'locale';
+
+let dateFormat: DateFormat = DEFAULT_DATE_FORMAT;
+
+/**
+ * Sets the format of every time written from now on: the preference of
+ * the person signed in, applied by the PreferencesStore
+ */
+export function setDateFormat(format: DateFormat): void {
+  dateFormat = format;
+}
+
+/** The format in force */
+export function currentDateFormat(): DateFormat {
+  return dateFormat;
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** 2026-10-31, 2026-10-31 11:25 or 2026-10-31 11:25:07; a time in UTC says so */
+function numericTime(d: Date, style: DateStyle, utc: boolean): string {
+  const date = utc
+    ? `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`
+    : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  if (style === 'date') {
+    return date;
+  }
+  const [h, m, s] = utc
+    ? [d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()]
+    : [d.getHours(), d.getMinutes(), d.getSeconds()];
+  const time = style === 'long' ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(h)}:${pad(m)}`;
+  return `${date} ${time}${utc ? ' UTC' : ''}`;
+}
+
+/** A timestamp in the format in force, or in the one given; '' when unset */
+export function formatTime(
+  value: string | Date | null | undefined,
+  style: DateStyle = 'medium',
+  format: DateFormat = dateFormat,
+): string {
   const d = parseTime(value);
-  return d ? DATE_FORMATS[style].format(d) : '';
+  if (!d) {
+    return '';
+  }
+  return format === 'locale'
+    ? DATE_FORMATS[style].format(d)
+    : numericTime(d, style, format === 'utc');
 }
 
 /** 'in 3 days', '2 hours ago', '' when unset */
