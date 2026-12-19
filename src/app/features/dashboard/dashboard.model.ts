@@ -6,7 +6,8 @@ import {
   Issuer,
   IssuerStatus_Enum,
 } from 'src/services/trustyca/protogen/pkix';
-import { parseTime } from '../../shared/pipes/time';
+import { ChartPoint } from '../../shared/chart/chart.model';
+import { formatTime, parseTime } from '../../shared/pipes/time';
 import { CrlState, crlSource, crlState, isDue } from '../revocation/revocation.model';
 
 /**
@@ -14,13 +15,19 @@ import { CrlState, crlSource, crlState, isDue } from '../revocation/revocation.m
  * counts of the tiles, from `CA.GetSummary` or, for a server without it,
  * from the first pages of the lists; and the rows that need attention: the
  * certificates that expire, the issuers that wait for their certificate,
- * the CRLs to renew, and the trust map.
+ * the CRLs to renew, the trust map, and the points of the two charts.
  */
 
 const DAY_MS = 86_400_000;
 
 /** The rows of a list the dashboard reads to count without the summary: past them a count is "100+" */
 export const DERIVED_LIMIT = 100;
+/** The rows of the two lists the charts are drawn from: the most the server gives in a page */
+export const CHART_LIMIT = 500;
+/** The days of the issuance chart, today the last */
+export const ISSUED_DAYS = 14;
+/** The weeks of the expiry chart, from now */
+export const EXPIRY_WEEKS = 13;
 /** A certificate is listed as expiring within these days, the middle bucket of the summary */
 export const EXPIRING_DAYS = 30;
 
@@ -135,9 +142,8 @@ export interface DerivedInput {
   readonly crls?: ReadonlyMap<string, Crl>;
   /** The first page of the Active certificates of the scope */
   readonly active?: ListPage<Certificate>;
-  /** The first page of the Active ones whose validity ends within 30 days, and within 90 */
-  readonly month?: ListPage<Certificate>;
-  readonly quarter?: ListPage<Certificate>;
+  /** The first page of the Active ones whose validity ends within the weeks of the chart */
+  readonly expiring?: ListPage<Certificate>;
   /** The newest page of the revoked certificates of the scope */
   readonly revoked?: ListPage<unknown>;
 }
@@ -179,10 +185,10 @@ export function derivedCounts(input: DerivedInput): DashboardCounts {
       active: paged(input.active),
       revoked: input.revoked && paged(input.revoked),
     },
-    expiring: input.month && {
-      week: expiring(input.month, 7),
-      month: expiring(input.month, EXPIRING_DAYS),
-      quarter: input.quarter && expiring(input.quarter, 90),
+    expiring: input.expiring && {
+      week: expiring(input.expiring, 7),
+      month: expiring(input.expiring, EXPIRING_DAYS),
+      quarter: expiring(input.expiring, 90),
     },
     crls: states && {
       issuers: states.length,
@@ -455,4 +461,90 @@ export function trustRows(issuers: readonly Issuer[], projectId: string): TrustR
     add(issuer, 0);
   }
   return rows;
+}
+
+/** The points of a chart with what is said next to it */
+export interface ChartSeries {
+  readonly points: ChartPoint[];
+  /** The sum of the points */
+  readonly total: number;
+  /** True when the list the points are counted from went on: see each chart */
+  readonly partial: boolean;
+}
+
+const AXIS_DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+
+/** The start of the local day `back` days before the day of `now` */
+function dayStart(now: number, back: number): Date {
+  const d = new Date(now);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - back);
+}
+
+/**
+ * The certificates issued on each of the last days, today the last, from
+ * the newest records (`CreatedAt`, in local days). When the list went on,
+ * the records before the oldest one read are not known: the day of that
+ * one and the days before it are left out, so every column is a whole
+ * count, and `partial` says that the chart is shorter than asked.
+ */
+export function issuedPerDay(
+  certificates: readonly Pick<Certificate, 'CreatedAt'>[],
+  more: boolean,
+  now: number,
+  days = ISSUED_DAYS,
+): ChartSeries {
+  const times = certificates
+    .map((c) => parseTime(c.CreatedAt)?.getTime())
+    .filter((t): t is number => t !== undefined);
+  const oldest = more ? times.reduce((min, t) => Math.min(min, t), now) : -Infinity;
+  const points: ChartPoint[] = [];
+  let total = 0;
+  for (let back = days - 1; back >= 0; back--) {
+    const start = dayStart(now, back);
+    if (start.getTime() <= oldest) {
+      continue;
+    }
+    const end = dayStart(now, back - 1).getTime();
+    const value = times.filter((t) => t >= start.getTime() && t < end).length;
+    total += value;
+    points.push({ label: AXIS_DAY.format(start), name: formatTime(start, 'date'), value });
+  }
+  return { points, total, partial: points.length < days };
+}
+
+/** The sum of the last `days` points, or undefined when the chart does not reach that far back */
+export function issuedWithin(series: ChartSeries, days: number): number | undefined {
+  return series.points.length >= days
+    ? series.points.slice(-days).reduce((sum, p) => sum + p.value, 0)
+    : undefined;
+}
+
+/**
+ * The Active certificates whose validity ends in each of the coming weeks,
+ * a week being seven days from now. When the list went on, each column is
+ * at least its number, written with +, and `partial` says so.
+ */
+export function expiringPerWeek(
+  certificates: readonly Certificate[],
+  more: boolean,
+  now: number,
+  weeks = EXPIRY_WEEKS,
+): ChartSeries {
+  const WEEK_MS = 7 * DAY_MS;
+  const counts = new Array<number>(weeks).fill(0);
+  for (const c of expiringRows(certificates, now, weeks * 7)) {
+    const end = parseTime(c.NotAfter)?.getTime() ?? 0;
+    counts[Math.min(weeks - 1, Math.floor((end - now - 1) / WEEK_MS))]++;
+  }
+  const points = counts.map((value, week): ChartPoint => {
+    const start = new Date(now + week * WEEK_MS);
+    const last = new Date(now + (week + 1) * WEEK_MS);
+    return {
+      label: AXIS_DAY.format(start),
+      name: `${formatTime(start, 'date')} to ${formatTime(last, 'date')}`,
+      value,
+      text: more && value > 0 ? `${value}+` : undefined,
+    };
+  });
+  return { points, total: counts.reduce((sum, n) => sum + n, 0), partial: more };
 }

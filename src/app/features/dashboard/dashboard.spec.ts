@@ -158,8 +158,8 @@ describe('Dashboard', () => {
         /^Counted by the server at .+\. They are of the organization, org-wide and in every project you read\.$/,
       );
       expect(api.ca.getSummary).toHaveBeenCalledExactlyOnceWith({ ProjectID: '' });
-      // the counts are the server's: no list is read to count
-      expect(api.ca.listCertificates).toHaveBeenCalledTimes(1);
+      // the counts are the server's: the two lists of the charts are read, none to count
+      expect(api.ca.listCertificates).toHaveBeenCalledTimes(2);
       expect(api.ca.listRevokedCertificates).not.toHaveBeenCalled();
     });
 
@@ -202,7 +202,7 @@ describe('Dashboard', () => {
       expect(text(tile(el, 'crls'), '.metric-value')).toBe('1');
       expect(text(tile(el, 'crls'), '.metric-detail')).toBe('1 of 2 current · 1 without one');
       expect(text(el, '.counts-note')).toContain(
-        'Counted from the first 100 rows of each list: a number with + is at least that.',
+        'Counted from the first page of each list: a number with + is at least that.',
       );
       expect(api.ca.listRevokedCertificates).toHaveBeenCalledExactlyOnceWith({
         ProjectID: '',
@@ -276,15 +276,19 @@ describe('Dashboard', () => {
       expect(text(rows[0], '.attention-name')).toBe('CN=pay.acme.test, O=Acmepayments-root');
       expect(text(rows[1], '.attention-name')).toBe('lateissuing');
       expect(text(rows[0], '.attention-when small')).toMatch(/^expires in /);
-      expect(api.ca.listCertificates).toHaveBeenCalledExactlyOnceWith({
+      // one list, of the 13 weeks of the chart: the panel shows its first 30 days
+      const request = api.ca.listCertificates.mock.calls
+        .map(([req]) => req)
+        .find((req) => req?.ExpiringBefore);
+      expect(request).toEqual({
         ProjectID: '',
         Status: CertificateStatus_Enum.Active,
         ExpiringBefore: expect.any(String),
-        Limit: 100,
+        Limit: 500,
         Cursor: 'initial',
       });
-      const before = Date.parse(api.ca.listCertificates.mock.calls[0][0]?.ExpiringBefore ?? '');
-      expect(Math.abs(before - (Date.now() + 30 * DAY))).toBeLessThan(60_000);
+      const before = Date.parse(request?.ExpiringBefore ?? '');
+      expect(Math.abs(before - (Date.now() + 91 * DAY))).toBeLessThan(60_000);
     });
 
     it('leaves out one that has ended and still shows as Active', async () => {
@@ -399,6 +403,93 @@ describe('Dashboard', () => {
       expect(text(el, '.crls-panel .panel-note')).toBe(
         'The Revocation page lists the CRLs to renew.',
       );
+    });
+  });
+
+  describe('the charts', () => {
+    const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString();
+    const bars = (el: HTMLElement, panel: string) =>
+      el.querySelectorAll(`${panel} app-bar-chart path.bar`).length;
+
+    it('draw the certificates issued a day from the newest records of every status', async () => {
+      api.ca.certificates = [
+        certificate({ ID: 'n1', CreatedAt: ago(0) }),
+        certificate({ ID: 'n2', CreatedAt: ago(2) }),
+        certificate({ ID: 'n3', CreatedAt: ago(2), Status: CertificateStatus_Enum.Revoked }),
+        certificate({ ID: 'n4', CreatedAt: ago(60) }),
+      ];
+      const el = page(await open());
+      expect(text(el, '.issued-panel h2')).toBe('Issued per day');
+      expect(text(el, '.issued-panel .panel-header p')).toBe(
+        'Certificates of every status by the day they were issued: 3 in the last 7 days, 1 today.',
+      );
+      // a column for today and one for two days ago
+      expect(bars(el, '.issued-panel')).toBe(2);
+      expect(el.querySelector('.issued-panel svg')?.getAttribute('aria-label')).toBe(
+        'Certificates issued on each of the last 14 days',
+      );
+      expect(el.querySelector('.issued-panel .partial-note')).toBeNull();
+      expect(api.ca.listCertificates).toHaveBeenCalledWith({
+        ProjectID: '',
+        Limit: 500,
+        Cursor: 'initial',
+      });
+    });
+
+    it('say when nothing was issued', async () => {
+      api.ca.certificates = [certificate({ ID: 'old', CreatedAt: ago(60) })];
+      const el = page(await open());
+      expect(el.querySelector('.issued-panel app-bar-chart')).toBeNull();
+      expect(text(el, '.issued-panel .chart-note')).toBe(
+        'No certificate was issued in these 14 days.',
+      );
+    });
+
+    it('show the days a longer list covers, and say so', async () => {
+      api.ca.certificates = [
+        certificate({ ID: 'n1', CreatedAt: ago(0) }),
+        certificate({ ID: 'n2', CreatedAt: ago(3) }),
+      ];
+      api.ca.listCertificates.mockImplementation(async () =>
+        CertificatesResponse.create({
+          Certificates: api.ca.certificates,
+          NextPage: { Cursor: 'next' },
+        }),
+      );
+      const el = page(await open());
+      expect(text(el, '.issued-panel .panel-header p')).toContain('1 in the days shown.');
+      expect(text(el, '.issued-panel .partial-note')).toBe(
+        'The newest 500 certificates do not reach back 14 days: the chart shows the days they cover in whole.',
+      );
+    });
+
+    it('draw the Active certificates that end a week, and give them as a table', async () => {
+      const harness = await open();
+      const el = page(harness);
+      expect(text(el, '.ending-panel h2')).toBe('Expiring per week');
+      expect(text(el, '.ending-panel .panel-header p')).toBe(
+        'Active certificates by the week their validity ends, 13 weeks from now: 2 in all.',
+      );
+      // c3 ends in 3 days, c2 in 20: the first week and the third
+      expect(bars(el, '.ending-panel')).toBe(2);
+      el.querySelector<HTMLButtonElement>('.ending-panel .chart-toggle')?.click();
+      await flush(harness);
+      const rows = texts(page(harness), '.ending-panel .chart-table tbody td');
+      expect(rows.length).toBe(13);
+      expect(rows.slice(0, 3)).toEqual(['1', '0', '1']);
+    });
+
+    it('say when no certificate ends, and leave the charts out without the list', async () => {
+      api.ca.certificates = [certificate({ ID: 'c1' })];
+      let el = page(await open());
+      expect(text(el, '.ending-panel .chart-note')).toBe(
+        'No Active certificate ends within 13 weeks.',
+      );
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [provideRouter(routes), ...api.providers] });
+      api.auth.scope = callerScope(Role_Enum.Viewer, ['/pb.CA/GetSummary', '/pb.CA/ListIssuers']);
+      el = page(await open());
+      expect(el.querySelector('.chart-panel')).toBeNull();
     });
   });
 

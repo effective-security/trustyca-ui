@@ -1123,7 +1123,8 @@ org-wide and every project the caller reads. The page is a route of
 **Tiles.** One `CA.GetSummary{ProjectID}` (BE-4) a load gives the counts:
 exact, taken at one time (`At`, shown under the tiles), every status and
 bucket present with zero when empty. A `wfe` that answers `UNIMPLEMENTED`
-has them derived from the lists instead, one first page of 100 each; a
+has them derived from the lists instead, one first page each (100 rows;
+500 for the list of the expiring ones, which the chart below shares); a
 count of a list that goes on (`NextPage`) reads "100+", and the note under
 the tiles says so. Any other failure of the summary fails the page, with
 Retry; `UNAVAILABLE` shows the CA unavailable state (section 3).
@@ -1132,7 +1133,7 @@ Retry; `UNAVAILABLE` shows the CA unavailable state (section 3).
 | ------------ | ---------------------------------- | ---------------------------------- | ------------------------------- | ------------------- |
 | Issuers      | Active                             | pending, archived, upstream        | `Issuers` by status             | `ListIssuers`, every page, by status |
 | Certificates | Active                             | expired                            | `Certificates` by status        | `ListCertificates{Status: Active}`; the expired are not counted |
-| Expiring     | Active, ending within 30 days      | within 7 days, within 90           | `Expiring` (cumulative buckets) | `ListCertificates{Status: Active, ExpiringBefore}` for 30 and 90 days, without the ones already past their end |
+| Expiring     | Active, ending within 30 days      | within 7 days, within 90           | `Expiring` (cumulative buckets) | The list of the expiring certificates below, by window, without the ones already past their end |
 | Revoked      | Revoked                            |                                    | `Certificates` by status        | `ListRevokedCertificates`, the newest page |
 | CRLs         | To renew: due, overdue or none yet | current of all, overdue, without one | `Crls`                        | `GetCRL` an issuer, with the state rule of section 8.5 |
 
@@ -1157,7 +1158,7 @@ its source:
 
 | Panel | Rows | Each row |
 | ----- | ---- | -------- |
-| Expiring certificates | The Active ones whose validity ends within 30 days and has not ended, the soonest first, eight of them; from `ListCertificates{Status: Active, ExpiringBefore: now + 30d, Limit: 100}` | Opens the certificate; the date to renew by |
+| Expiring certificates | The Active ones whose validity ends within 30 days and has not ended, the soonest first, eight of them; from `ListCertificates{Status: Active, ExpiringBefore: now + 13 weeks, Limit: 500}`, the one list of the panel and of the expiry chart | Opens the certificate; the date to renew by |
 | Issuers waiting for their certificate | The Pending issuers of the scope, the oldest first | "Activate" for who may ask for the ceremony, "Open" otherwise: the Chain tab of the issuer |
 | CRLs to renew | Overdue, then none yet, then due, for the issuers that publish a CRL and the upstream CAs whose CRL is imported, without an issuer whose certificate has ended | "Publish" (`PublishCrls{ProjectID, IKID, Force}`) for who may publish; "Import" to the Revocation tab for an upstream CA, never Publish |
 
@@ -1167,14 +1168,41 @@ publish reads the dashboard again, whatever its answer. The due and
 overdue rule, the publish request and its notice are those of the
 Revocation page (`revocation.model.ts`, `loadCrls` of `crl-list.ts`).
 
+**Charts.** Two, under the trust map, each for a role that lists
+certificates:
+
+| Chart | Columns | From |
+| ----- | ------- | ---- |
+| Issued per day | The certificates of every status issued on each of the last 14 days, today the last, by the local day of `CreatedAt`; the heading says how many in the last 7 days and today | `ListCertificates{ProjectID, Limit: 500}`, the newest records; only their times are kept |
+| Expiring per week | The Active certificates whose validity ends in each of the next 13 weeks, a week being seven days from now | The list of the expiring certificates above |
+
+Neither chart draws what it did not read. When the newest 500 records do
+not reach back 14 days, the day of the oldest one and the days before it
+are left out, so every column is a whole count, and a note says that the
+chart is shorter. When more than 500 certificates end within 13 weeks,
+each week is written as at least its number, with a note. A chart with
+nothing to draw is a sentence.
+
+A page binds a chart through the `ChartComponent` interface
+(`shared/chart/chart.ts`): the points (`ChartPoint`: a short axis label,
+a full name, a value, and its text when that is not the number alone), the
+chart in a sentence, and the headings of its two columns as a table.
+`BarChart` (`app-bar-chart`) implements it in SVG, with the layout as
+plain functions (`chart.model.ts`): columns of at most 24 units on one
+baseline at 0 with a gap between them, a scale of whole numbers with a
+round top and at most four steps, the axis labelled where labels fit and
+always at the last band, the largest value written on its column. The
+pointer reads any column, a value of none too; "Show as a table" gives
+every value to the keyboard and to who does not see the drawing, and the
+SVG carries the sentence as its name. One series has one color, checked
+for contrast on the panel; text keeps the text colors. Chart.js stays
+out: a library would implement the same interface if a chart needs one.
+
 **Not built yet.** The activity panel reads `Orgs.ListEvents` (BE-3, done
 in `trustyca`): the newest page of the org, or of the selected project as
 `ProjectID`, with `Type`, `After` and `Before` filters and cursor paging;
 a member with project grants only gets the org-wide events and those of
-its projects. Charts (issuance per day, expiry timeline) use a small SVG
-or Chart.js component behind an interface, so the chart library is a
-build-time choice; the issuance of the last day and week belongs with
-them, as the summary does not count it.
+its projects.
 
 ## 10. Data access layer
 

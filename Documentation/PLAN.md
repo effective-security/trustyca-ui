@@ -829,13 +829,30 @@ Goal: the landing page reports the health of the tenant's PKI.
       eight. A pending issuer links to its Chain tab, "Activate" for who
       may ask for the ceremony. The CRL panel publishes one CRL for who
       may, and sends an upstream CA to its import. The derived tiles count
-      one first page of 100 of each list and say "at least" past it; they
+      one first page of each list (100 rows, 500 for the expiring ones,
+      a list the expiry chart shares) and say "at least" past it; they
       do not count the expired certificates, and the issuance of the last
-      day and week is left to the charts. Three scaffold panels are gone:
+      day and week is with the charts. Three scaffold panels are gone:
       the picture of a chain, quick access and the organization tile,
       which repeated the shell.
-- [ ] Charts behind a `ChartComponent` interface (SVG first; Chart.js only
+- [x] Charts behind a `ChartComponent` interface (SVG first; Chart.js only
       if a chart needs it).
+      `shared/chart`: the interface (`chart.ts`), `BarChart` in SVG
+      (`app-bar-chart`) and its layout as plain functions
+      (`chart.model.ts`). No chart library was added. The dashboard has
+      two charts under the trust map. "Issued per day" counts the newest
+      500 records of every status by the local day of `CreatedAt`, for 14
+      days; when they do not reach that far back, the days not covered in
+      whole are left out and a note says so. "Expiring per week" counts
+      the Active certificates that end in each of the next 13 weeks; the
+      expiring panel and the derived tile now share its one list, in
+      place of the two lists of 30 and 90 days. A list that went on
+      writes "at least". Each chart reads a column under the pointer and
+      shows as a table on request. The layout was looked at as a rendered
+      image of the SVG; the page itself was not looked at in a browser.
+      Tested with the fakes: 783 tests on 2026-12-19 (`chart.spec.ts`,
+      and the charts in the two dashboard specs). Not run against the dev
+      `trustycasvc`.
 - [x] Tiles from `CA.GetSummary` (BE-4, done in `trustyca`): the issuer,
       certificate, expiring (7, 30, 90 days) and CRL counts of the org or
       of the selected project as `ProjectID`, exact, with `At` as the

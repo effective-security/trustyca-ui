@@ -78,10 +78,23 @@ a.metric-card:hover {
   gap: 24px;
   align-items: start;
 }
+.overview,
 .attention {
   display: grid;
   gap: 24px;
   min-width: 0;
+}
+.chart-panel .panel-body {
+  padding-top: 14px;
+}
+.chart-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+app-bar-chart + .chart-note {
+  margin-top: 10px;
 }
 .panel-header a[mat-button] app-icon {
   width: 14px;
