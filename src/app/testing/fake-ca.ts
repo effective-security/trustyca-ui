@@ -40,6 +40,7 @@ import {
   RegisterProfileRequest,
   RegisterRootRequest,
   RejectCeremonyRequest,
+  RevokeCertificateRequest,
   RevokedCertificateResponse,
   RevokedCertificatesResponse,
   RootsResponse,
@@ -332,8 +333,9 @@ const TRANSITIONS: Partial<Record<IssuerStatus_Enum, IssuerStatus_Enum>> = {
  * filters of the lists, a profile replaced by its label in its scope, a
  * ceremony that collects the approvals of its policy and then runs the
  * operation it wraps, the CRL of an upstream CA, the filters of the
- * certificate list, a certificate by its ID and its label); the revocation
- * methods answer empty messages until their phase.
+ * certificate list, a certificate by its ID, its label and its revocation);
+ * the list of the revoked certificates answers an empty message until its
+ * phase.
  */
 export class FakeCaService implements ICaService {
   issuers: Issuer[] = [
@@ -847,7 +849,38 @@ export class FakeCaService implements ICaService {
       return CertificateResponse.create({ Certificate: updated });
     },
   );
-  revokeCertificate = vi.fn(async () => RevokedCertificateResponse.create());
+  /**
+   * Revokes as the server does: RemoveFromCRL and a note over 260 bytes
+   * are refused, a certificate of another project than the one named is
+   * not found, and one that is revoked already is a failed precondition
+   */
+  revokeCertificate = vi.fn(async (req: PartialMessage<RevokeCertificateRequest> = {}) => {
+    const reason = req.Reason ?? ReasonCode_Enum.Unspecified;
+    if (reason === ReasonCode_Enum.RemoveFromCRL) {
+      throw new RpcError(
+        'reason RemoveFromCRL releases a certificate from hold: not a revocation reason',
+        'INVALID_ARGUMENT',
+      );
+    }
+    const note = req.ReasonText ?? '';
+    if (new TextEncoder().encode(note).length > 260) {
+      throw new RpcError('invalid reason text length', 'INVALID_ARGUMENT');
+    }
+    const found = this.certificates.find((c) => c.ID === req.ID);
+    if (!found || (req.ProjectID && found.ProjectID !== req.ProjectID)) {
+      throw new RpcError('certificate not found', 'NOT_FOUND');
+    }
+    if (found.Status === CertificateStatus_Enum.Revoked) {
+      throw new RpcError('certificate is already revoked', 'FAILED_PRECONDITION');
+    }
+    const revoked = Certificate.create({ ...found, Status: CertificateStatus_Enum.Revoked });
+    const revokedAt = new Date().toISOString();
+    this.certificates = this.certificates.map((c) => (c === found ? revoked : c));
+    this.revocations.set(revoked.ID, { RevokedAt: revokedAt, Reason: reason });
+    return RevokedCertificateResponse.create({
+      Revoked: { Certificate: revoked, RevokedAt: revokedAt, Reason: reason, ReasonText: note },
+    });
+  });
   listRevokedCertificates = vi.fn(async () => RevokedCertificatesResponse.create());
   getCRL = vi.fn(async (req: PartialMessage<GetCrlRequest> = {}) => {
     const crl = this.crls.find((c) => c.IKID === req.IKID);

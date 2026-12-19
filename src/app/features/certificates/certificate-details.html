@@ -24,6 +24,18 @@
           </p>
         }
       </div>
+      @if (canRevoke() && status() !== revoked) {
+        <div class="issuer-actions">
+          <button
+            mat-stroked-button
+            type="button"
+            class="destroy-button revoke-button"
+            (click)="revoke(c)"
+          >
+            <app-icon name="ban" />Revoke
+          </button>
+        </div>
+      }
     </div>
 
     <section class="panel" aria-labelledby="record-title">

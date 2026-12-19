@@ -108,6 +108,7 @@ export const OWNER_METHODS = [
   '/pb.CA/ListCertificates',
   '/pb.CA/GetCertificate',
   '/pb.CA/UpdateCertificateLabel',
+  '/pb.CA/RevokeCertificate',
   '/pb.CA/SignCertificate',
   '/pb.CA/SignIssuerCertificate',
   '/pb.CA/DeleteIssuer',
