@@ -1,0 +1,273 @@
+<app-page-heading
+  title="Lookup"
+  description="Find any certificate by serial, key identifier or hash."
+/>
+
+<section class="panel" aria-labelledby="lookup-title">
+  <header class="panel-header">
+    <div>
+      <h2 id="lookup-title">Find a certificate</h2>
+      <p>
+        The public view of a certificate of any organization of this service, as a relying party
+        gets it: its status, its issuer and where to check it.
+      </p>
+    </div>
+  </header>
+  <form class="lookup-form" [formGroup]="form" (ngSubmit)="find()">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Find by</mat-label>
+      <mat-select formControlName="kind" class="kind-select">
+        @for (k of kinds; track k.value) {
+          <mat-option [value]="k.value">{{ k.label }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <div class="lookup-fields">
+      @if (kind() === 'serial') {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Issuer key identifier</mat-label>
+          <input
+            matInput
+            class="ikid-input"
+            formControlName="ikid"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <mat-hint>The authority key identifier of the certificate, in hexadecimal.</mat-hint>
+          @if (form.controls.ikid.errors?.['lookup']; as problem) {
+            <mat-error>{{ problem }}</mat-error>
+          }
+        </mat-form-field>
+      }
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ option().field }}</mat-label>
+        <input
+          matInput
+          class="value-input"
+          formControlName="value"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <mat-hint>{{ option().hint }}</mat-hint>
+        @if (form.controls.value.errors?.['lookup']; as problem) {
+          <mat-error>{{ problem }}</mat-error>
+        }
+      </mat-form-field>
+    </div>
+    <button mat-flat-button type="submit" class="find-button" [disabled]="found.isLoading()">
+      <app-icon name="search" />{{ found.isLoading() ? 'Looking…' : 'Find' }}
+    </button>
+  </form>
+</section>
+
+@if (certificate(); as c) {
+  <section class="panel certificate-result" aria-labelledby="result-title">
+    <header class="panel-header">
+      <div>
+        <h2 id="result-title">Certificate</h2>
+        <div class="result-chips">
+          <app-status-chip
+            [label]="status() | enumName: 'CertificateStatus'"
+            [tone]="statusTone(status())"
+          />
+          <span class="subtle-tag">Public view: no organization, project, profile or label</span>
+        </div>
+      </div>
+      @if (inOrganization()) {
+        <div class="panel-tools">
+          <a mat-stroked-button class="record-link" [routerLink]="['/certificates', c.ID]">
+            Open its record <app-icon name="arrow" />
+          </a>
+        </div>
+      }
+    </header>
+    @if (live.error()) {
+      <div class="panel-body padded">
+        <app-request-error
+          class="status-error"
+          [error]="live.error()"
+          context="Could not check the status now: the one shown is the recorded one"
+          [allowRetry]="true"
+          (retry)="live.reload()"
+        />
+      </div>
+    }
+    <app-kv-list class="certificate-facts" [items]="facts()" [wide]="true" />
+  </section>
+
+  <section class="panel" aria-labelledby="decoded-title">
+    <header class="panel-header">
+      <div>
+        <h2 id="decoded-title">In the certificate</h2>
+        <p>
+          Read from the certificate in this browser. Nothing is verified here: no signature, no
+          chain.
+        </p>
+      </div>
+    </header>
+    @if (notRead(); as problem) {
+      <p class="panel-note not-read">
+        The console could not read this certificate ({{ problem }}). The view above and the file
+        below are the server's.
+      </p>
+    } @else {
+      <app-kv-list class="decoded-facts" [items]="decoded()" [wide]="true" />
+    }
+  </section>
+
+  <section class="panel issuer-result" aria-labelledby="issuer-title">
+    <header class="panel-header">
+      <div>
+        <h2 id="issuer-title">Issuer</h2>
+        @if (signer(); as i) {
+          <div class="result-chips">
+            <strong class="issuer-label">{{ i.Label }}</strong>
+            <app-status-chip
+              [label]="i.Status | enumName: 'IssuerStatus'"
+              [tone]="issuerTone(i.Status)"
+            />
+          </div>
+        } @else {
+          <p>The authority whose key signed the certificate, and where its revocations are read.</p>
+        }
+      </div>
+      @if (signer()) {
+        <div class="panel-tools">
+          <button
+            mat-stroked-button
+            type="button"
+            class="crl-button"
+            [disabled]="crl.isLoading()"
+            (click)="getCrl(c.IKID)"
+          >
+            <app-icon name="download" />{{ crlAsked() ? 'Get the CRL again' : 'Get the CRL' }}
+          </button>
+        </div>
+      }
+    </header>
+    @if (signer(); as i) {
+      <app-kv-list class="issuer-facts" [items]="issuerFacts()" [wide]="true" />
+      @if (crlAsked()) {
+        <div class="panel-body crl-result">
+          @if (currentCrl(); as list) {
+            <app-kv-list class="crl-facts" [items]="crlFacts()" [wide]="true" />
+            <app-pem-viewer
+              class="crl-pem"
+              title="Current CRL"
+              [pem]="list.Pem"
+              [fileName]="i.Label + '.crl.pem'"
+            />
+          } @else if (crlFailure()?.kind === 'not-found') {
+            <p class="panel-note no-crl" role="status">The issuer has published no CRL yet.</p>
+          } @else if (crl.error()) {
+            <app-request-error
+              class="crl-error"
+              [error]="crl.error()"
+              context="Could not get the CRL"
+              [allowRetry]="true"
+              (retry)="crl.reload()"
+            />
+          } @else {
+            <p class="panel-note" role="status">Getting the CRL…</p>
+          }
+        </div>
+      }
+      <div class="panel-body pem-list">
+        <app-pem-viewer
+          class="issuer-pem"
+          title="Issuer certificate"
+          [pem]="i.Certificate"
+          [fileName]="i.Label + '.pem'"
+        />
+        @if (i.Intermediates) {
+          <app-pem-viewer
+            class="intermediates-pem"
+            title="Intermediates"
+            [pem]="i.Intermediates"
+            [fileName]="i.Label + '-chain.pem'"
+          />
+        }
+        @if (i.Root) {
+          <app-pem-viewer
+            class="root-pem"
+            title="Root"
+            [pem]="i.Root"
+            [fileName]="i.Label + '-root.pem'"
+          />
+        }
+      </div>
+    } @else if (issuerFailure()?.kind === 'not-found') {
+      <p class="panel-note no-issuer" role="status">
+        This service has no issuer with the key {{ c.IKID }}: the certificate names its issuer as
+        {{ c.Issuer || 'none' }}.
+      </p>
+    } @else if (issuer.error()) {
+      <div class="panel-body padded">
+        <app-request-error
+          class="issuer-error"
+          [error]="issuer.error()"
+          context="Could not read the issuer"
+          [allowRetry]="true"
+          (retry)="issuer.reload()"
+        />
+      </div>
+    } @else {
+      <p class="panel-note" role="status">Reading the issuer…</p>
+    }
+  </section>
+
+  <section class="panel" aria-labelledby="files-title">
+    <header class="panel-header">
+      <div>
+        <h2 id="files-title">Files</h2>
+        <p>The certificate and the chain of its issuers, in PEM.</p>
+      </div>
+    </header>
+    <div class="panel-body padded pem-list">
+      <app-pem-viewer
+        class="certificate-pem"
+        title="Certificate"
+        [pem]="c.Pem"
+        [fileName]="fileStem() + '.pem'"
+      />
+      @if (c.IssuersPem) {
+        <app-pem-viewer
+          class="chain-pem"
+          title="Chain"
+          [pem]="c.IssuersPem"
+          [fileName]="fileStem() + '.chain.pem'"
+        />
+      }
+    </div>
+  </section>
+} @else if (found.isLoading()) {
+  <section class="panel">
+    <p class="panel-note" role="status">Looking for the certificate…</p>
+  </section>
+} @else if (notFound()) {
+  <section class="panel">
+    <app-empty-state
+      class="not-found"
+      icon="search"
+      title="No certificate found"
+      [description]="
+        'This service has no certificate with ' +
+        askedFor() +
+        '. A lookup compares whole values: check that none is cut short.'
+      "
+    />
+  </section>
+} @else if (failure(); as err) {
+  <section class="panel">
+    <app-empty-state
+      class="lookup-failed"
+      icon="warning"
+      [title]="err.title"
+      [description]="err.detail"
+    >
+      <button mat-stroked-button type="button" class="retry-lookup" (click)="found.reload()">
+        Try again
+      </button>
+    </app-empty-state>
+  </section>
+}

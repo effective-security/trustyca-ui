@@ -34,12 +34,15 @@ import {
   ListCertificatesRequest,
   ListIssuersRequest,
   ListProfilesRequest,
+  ListRevokedCertificatesRequest,
   ProfileTemplatesResponse,
   ProfilesResponse,
+  PublishCrlsRequest,
   RegisterIssuerRequest,
   RegisterProfileRequest,
   RegisterRootRequest,
   RejectCeremonyRequest,
+  RevokeCertificateRequest,
   RevokedCertificateResponse,
   RevokedCertificatesResponse,
   RootsResponse,
@@ -160,6 +163,7 @@ export const issuer = (over: PartialMessage<Issuer> = {}): Issuer =>
     KeyProvider: 'inmem',
     Config: IssuerConfig.create(ISSUER_CONFIG),
     CrlNumber: '3',
+    CrlSign: true,
     CreatedAt: '2026-10-01T10:00:00Z',
     UpdatedAt: '2026-10-20T10:00:00Z',
     ...over,
@@ -332,8 +336,9 @@ const TRANSITIONS: Partial<Record<IssuerStatus_Enum, IssuerStatus_Enum>> = {
  * filters of the lists, a profile replaced by its label in its scope, a
  * ceremony that collects the approvals of its policy and then runs the
  * operation it wraps, the CRL of an upstream CA, the filters of the
- * certificate list, a certificate by its ID and its label); the revocation
- * methods answer empty messages until their phase.
+ * certificate list, a certificate by its ID, its label and its revocation);
+ * the list of the revoked certificates answers an empty message until its
+ * phase.
  */
 export class FakeCaService implements ICaService {
   issuers: Issuer[] = [
@@ -369,6 +374,8 @@ export class FakeCaService implements ICaService {
       Csr: CSR_PEM,
       CsrSha256: REQUEST_SHA256,
       CrlNumber: '',
+      // no certificate yet
+      CrlSign: false,
     }),
     issuer({
       ID: 'i4',
@@ -791,7 +798,10 @@ export class FakeCaService implements ICaService {
     return CertificateResponse.create({ Certificate: certificate });
   });
   /** When and why the Revoked certificates were revoked, by the ID of the certificate */
-  revocations = new Map<string, { RevokedAt: string; Reason: ReasonCode_Enum }>();
+  revocations = new Map<
+    string,
+    { RevokedAt: string; Reason: ReasonCode_Enum; ReasonText?: string }
+  >();
   /** A certificate of the org by its ID: one of the list, or the one a signing step made */
   getCertificate = vi.fn(async (req: PartialMessage<GetCertificateRequest> = {}) => {
     const found =
@@ -847,8 +857,56 @@ export class FakeCaService implements ICaService {
       return CertificateResponse.create({ Certificate: updated });
     },
   );
-  revokeCertificate = vi.fn(async () => RevokedCertificateResponse.create());
-  listRevokedCertificates = vi.fn(async () => RevokedCertificatesResponse.create());
+  /**
+   * Revokes as the server does: RemoveFromCRL and a note over 260 bytes
+   * are refused, a certificate of another project than the one named is
+   * not found, and one that is revoked already is a failed precondition
+   */
+  revokeCertificate = vi.fn(async (req: PartialMessage<RevokeCertificateRequest> = {}) => {
+    const reason = req.Reason ?? ReasonCode_Enum.Unspecified;
+    if (reason === ReasonCode_Enum.RemoveFromCRL) {
+      throw new RpcError(
+        'reason RemoveFromCRL releases a certificate from hold: not a revocation reason',
+        'INVALID_ARGUMENT',
+      );
+    }
+    const note = req.ReasonText ?? '';
+    if (new TextEncoder().encode(note).length > 260) {
+      throw new RpcError('invalid reason text length', 'INVALID_ARGUMENT');
+    }
+    const found = this.certificates.find((c) => c.ID === req.ID);
+    if (!found || (req.ProjectID && found.ProjectID !== req.ProjectID)) {
+      throw new RpcError('certificate not found', 'NOT_FOUND');
+    }
+    if (found.Status === CertificateStatus_Enum.Revoked) {
+      throw new RpcError('certificate is already revoked', 'FAILED_PRECONDITION');
+    }
+    const revoked = Certificate.create({ ...found, Status: CertificateStatus_Enum.Revoked });
+    const revokedAt = new Date().toISOString();
+    this.certificates = this.certificates.map((c) => (c === found ? revoked : c));
+    this.revocations.set(revoked.ID, { RevokedAt: revokedAt, Reason: reason, ReasonText: note });
+    return RevokedCertificateResponse.create({
+      Revoked: { Certificate: revoked, RevokedAt: revokedAt, Reason: reason, ReasonText: note },
+    });
+  });
+  /**
+   * The revoked certificates of the scope with their revocation, the
+   * newest revocation first, as the server lists them
+   */
+  listRevokedCertificates = vi.fn(
+    async (req: PartialMessage<ListRevokedCertificatesRequest> = {}) =>
+      RevokedCertificatesResponse.create({
+        RevokedCertificates: this.certificates
+          .filter(
+            (c) =>
+              c.Status === CertificateStatus_Enum.Revoked &&
+              (!req.ProjectID || c.ProjectID === req.ProjectID) &&
+              (!req.IKID || c.IKID === req.IKID),
+          )
+          .map((c) => ({ Certificate: c, ...this.revocations.get(c.ID) }))
+          .sort((a, b) => (b.RevokedAt ?? '').localeCompare(a.RevokedAt ?? '')),
+      }),
+  );
   getCRL = vi.fn(async (req: PartialMessage<GetCrlRequest> = {}) => {
     const crl = this.crls.find((c) => c.IKID === req.IKID);
     if (!crl) {
@@ -856,7 +914,80 @@ export class FakeCaService implements ICaService {
     }
     return CrlResponse.create({ Crl: crl });
   });
-  publishCrls = vi.fn(async () => CrlsResponse.create());
+  /**
+   * Publishes as the server does. One issuer, named by its key: an
+   * upstream CA, an issuer that is not Active or Archived, one without
+   * cRLSign and one whose certificate has ended are failed preconditions;
+   * its CRL is signed when it is due or the request forces it. A scope:
+   * the due CRLs of its Active and Archived issuers, every one when
+   * forced, without those that publish none. A CRL is due within the
+   * renewal period of the issuer (whole hours here), 12h by default.
+   */
+  publishCrls = vi.fn(async (req: PartialMessage<PublishCrlsRequest> = {}) => {
+    const now = Date.now();
+    const live = (i: Issuer) =>
+      i.Status === IssuerStatus_Enum.Active || i.Status === IssuerStatus_Enum.Archived;
+    const expired = (i: Issuer) => Date.parse(i.NotAfter) <= now;
+    const due = (i: Issuer) => {
+      const current = this.crls.find((c) => c.IKID === i.SKID);
+      const hours = Number(/^(\d+)h$/.exec(i.Config?.CrlRenewal ?? '')?.[1] ?? 12);
+      return !current || Date.parse(current.NextUpdate) <= now + hours * 3_600_000;
+    };
+    const publish = (i: Issuer): Crl => {
+      const number = String(Number(i.CrlNumber || '0') + 1);
+      const crl = Crl.create({
+        ID: 'crl' + this.nextId++,
+        OrgID: i.OrgID,
+        IssuerID: i.ID,
+        IKID: i.SKID,
+        Number: number,
+        ThisUpdate: new Date(now).toISOString(),
+        NextUpdate: new Date(now + 48 * 3_600_000).toISOString(),
+        Issuer: i.Subject,
+        Pem: `-----BEGIN X509 CRL-----\nCRL ${number} of ${i.Label}\n-----END X509 CRL-----\n`,
+      });
+      this.crls = [...this.crls.filter((c) => c.IKID !== i.SKID), crl];
+      this.issuers = this.issuers.map((x) => (x.ID === i.ID ? { ...x, CrlNumber: number } : x));
+      return crl;
+    };
+    if (req.IKID) {
+      const found = this.issuers.find((i) => i.SKID === req.IKID);
+      if (!found || (req.ProjectID && found.ProjectID !== req.ProjectID)) {
+        throw new RpcError('issuer not found', 'NOT_FOUND');
+      }
+      if (found.Status === IssuerStatus_Enum.External) {
+        throw new RpcError(
+          'issuer is external: the tier that has its key signs its CRL, which is imported',
+          'FAILED_PRECONDITION',
+        );
+      }
+      if (!live(found)) {
+        throw new RpcError(
+          `issuer is ${IssuerStatus_Enum[found.Status].toLowerCase()}`,
+          'FAILED_PRECONDITION',
+        );
+      }
+      if (!found.CrlSign) {
+        throw new RpcError(
+          'issuer does not sign CRLs: its certificate has no cRLSign key usage',
+          'FAILED_PRECONDITION',
+        );
+      }
+      if (expired(found)) {
+        throw new RpcError('issuer certificate has expired', 'FAILED_PRECONDITION');
+      }
+      return CrlsResponse.create({ Crls: req.Force || due(found) ? [publish(found)] : [] });
+    }
+    const scope = this.issuers.filter(
+      (i) =>
+        live(i) &&
+        i.CrlSign &&
+        !expired(i) &&
+        (!req.ProjectID || i.ProjectID === req.ProjectID) &&
+        (req.Force || due(i)),
+    );
+    return CrlsResponse.create({ Crls: scope.map(publish) });
+  });
 
   /** Stores the CRL for the first upstream CA of the org, with the next number */
   importCrl = vi.fn(async (req: PartialMessage<ImportCrlRequest>) => {
@@ -1286,23 +1417,88 @@ export class FakeCisService implements ICisService {
       Roots: this.ca.roots.filter((r) => r.OrgID === (req.OrgID || this.callerOrgId())),
     }),
   );
-  getIssuer = vi.fn(async (req: PartialMessage<GetIssuerInfoRequest>) =>
-    IssuerInfo.create({ Label: 'issuing-' + req.IKID, Status: IssuerStatus_Enum.Active }),
-  );
-  getCertificate = vi.fn(async (req: PartialMessage<GetCertificateInfoRequest>) => {
-    void req;
-    return CertificateResponse.create();
+  /** The CRLs the CIS serves, by the key identifier of their issuer */
+  crls: Crl[] = [];
+  /**
+   * The public view of an issuer of the CA fake by its key identifier,
+   * with its addresses expanded; a Pending issuer has no certificate and
+   * is not found
+   */
+  getIssuer = vi.fn(async (req: PartialMessage<GetIssuerInfoRequest> = {}) => {
+    const found = this.ca.issuers.find((i) => i.SKID === req.IKID);
+    if (!found || found.Status === IssuerStatus_Enum.Pending || !found.Certificate) {
+      throw new RpcError('issuer not found', 'NOT_FOUND');
+    }
+    const url = (template = '') => template.replaceAll(':ISSUER_ID', found.SKID);
+    return IssuerInfo.create({
+      Label: found.Label,
+      Type: found.Type,
+      Status: found.Status,
+      SKID: found.SKID,
+      Subject: found.Subject,
+      NotBefore: found.NotBefore,
+      NotAfter: found.NotAfter,
+      Certificate: found.Certificate,
+      Intermediates: found.Intermediates,
+      Root: found.Root,
+      CrlURL: url(found.Config?.CrlURL),
+      OcspURL: url(found.Config?.OcspURL),
+      AiaURL: url(found.Config?.AiaURL),
+    });
   });
   /**
-   * The status of a certificate of the CA fake by its ID, as the CIS
+   * The certificate a request names, of any org, in the precedence of the
+   * server: by ID, by issuer and serial number, by thumbprint, or the
+   * newest of a subject key. The texts are compared as they are stored.
+   */
+  private find(req: PartialMessage<GetCertificateInfoRequest>): Certificate {
+    const by = req.IssuerSerial;
+    let found: Certificate | undefined;
+    if (req.ID) {
+      found = this.ca.certificates.find((c) => c.ID === req.ID);
+    } else if (by?.IKID || by?.SerialNumber) {
+      if (!by.IKID || !by.SerialNumber) {
+        throw new RpcError('issuer key ID and serial number are required', 'INVALID_ARGUMENT');
+      }
+      found = this.ca.certificates.find(
+        (c) => c.IKID === by.IKID && c.SerialNumber === by.SerialNumber,
+      );
+    } else if (req.Sha256) {
+      found = this.ca.certificates.find((c) => c.Sha256 === req.Sha256);
+    } else if (req.SKID) {
+      // the list of the fake is newest first, as the server sorts
+      found = this.ca.certificates.find((c) => c.SKID === req.SKID);
+    } else {
+      throw new RpcError(
+        'certificate ID, SKID, SHA-256 or issuer serial is required',
+        'INVALID_ARGUMENT',
+      );
+    }
+    if (!found) {
+      throw new RpcError('certificate not found', 'NOT_FOUND');
+    }
+    return found;
+  }
+  /** The public view: without the tenancy, the label, the metadata and the profile */
+  getCertificate = vi.fn(async (req: PartialMessage<GetCertificateInfoRequest> = {}) =>
+    CertificateResponse.create({
+      Certificate: {
+        ...this.find(req),
+        OrgID: '',
+        ProjectID: '',
+        Profile: '',
+        Label: '',
+        Metadata: {},
+      },
+    }),
+  );
+  /**
+   * The status of a certificate named as in getCertificate, as the CIS
    * answers it: Expired once the validity of an Active one ended, and the
    * time and the reason of a revocation
    */
   getCertificateStatus = vi.fn(async (req: PartialMessage<GetCertificateInfoRequest> = {}) => {
-    const found = this.ca.certificates.find((c) => c.ID === req.ID);
-    if (!found) {
-      throw new RpcError('certificate not found', 'NOT_FOUND');
-    }
+    const found = this.find(req);
     const expired =
       found.Status === CertificateStatus_Enum.Active && Date.parse(found.NotAfter) < Date.now();
     return CertificateStatusResponse.create({
@@ -1315,5 +1511,12 @@ export class FakeCisService implements ICisService {
         : undefined),
     });
   });
-  getCRL = vi.fn(async () => CrlResponse.create());
+  /** The current CRL of an issuer, without its org */
+  getCRL = vi.fn(async (req: PartialMessage<GetCrlRequest> = {}) => {
+    const found = this.crls.find((c) => c.IKID === req.IKID);
+    if (!found) {
+      throw new RpcError('CRL not found', 'NOT_FOUND');
+    }
+    return CrlResponse.create({ Crl: { ...found, OrgID: '' } });
+  });
 }

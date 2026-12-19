@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  Injector,
   computed,
   inject,
   resource,
@@ -9,12 +10,17 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormGroup, ReactiveFormsModule, ValidatorFn } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { RpcError } from '@protobuf-ts/runtime-rpc';
 import { map } from 'rxjs';
-import { Certificate, CertificateStatus_Enum } from 'src/services/trustyca/protogen/pkix';
+import {
+  Certificate,
+  CertificateStatus_Enum,
+  RevokedCertificate,
+} from 'src/services/trustyca/protogen/pkix';
 import { isCaUnavailable } from 'src/services/trustyca/rpc/errors';
 import { toUiError } from '../../core/api/errors';
 import { CA_SERVICE, CIS_SERVICE } from '../../core/api/tokens';
@@ -47,6 +53,7 @@ import {
 } from './certificate-details.model';
 import { certificateStatus } from './certificates.model';
 import { MAX_CERTIFICATE_LABEL, certificateFileStem } from './issue.model';
+import { RevokeDialog } from './revoke-dialog';
 
 /** What the console read in the PEM of a certificate, or why it could not */
 type Reading =
@@ -57,7 +64,8 @@ type Reading =
  * One certificate (DESIGN.md section 8.4): what the server recorded about
  * it, its status as the CIS answers it now, the label and the metadata a
  * client gave it (`UpdateCertificateLabel` for who may), what the console
- * reads in the certificate itself, and the files.
+ * reads in the certificate itself, and the files. Revoke, for who may, for
+ * a certificate that is not revoked yet.
  */
 @Component({
   selector: 'app-certificate-details',
@@ -113,6 +121,8 @@ export class CertificateDetails {
   private readonly session = inject(AuthStore);
   private readonly tenant = inject(TenantStore);
   private readonly notify = inject(NotifyService);
+  private readonly dialog = inject(MatDialog);
+  private readonly injector = inject(Injector);
   private readonly id = toSignal(
     inject(ActivatedRoute).paramMap.pipe(map((params) => params.get('id') ?? '')),
     { initialValue: '' },
@@ -154,9 +164,19 @@ export class CertificateDetails {
   private readonly liveStatus = computed(() =>
     this.live.hasValue() ? this.live.value() : undefined,
   );
+  private readonly revocation = signal<RevokedCertificate | undefined>(undefined);
+  /** The revocation this page made of its certificate, with the note: the CIS does not answer the note */
+  private readonly made = computed(() => {
+    const made = this.revocation();
+    return made && made.Certificate?.ID === this.certificate()?.ID ? made : undefined;
+  });
   /** The status of the CIS, and until it answers what the record and the dates say */
   protected readonly status = computed(() => {
     const c = this.certificate();
+    // a revocation is not undone: an answer of the CIS from before it is not the status
+    if (c?.Status === CertificateStatus_Enum.Revoked) {
+      return CertificateStatus_Enum.Revoked;
+    }
     const live = this.liveStatus()?.Status;
     if (live) {
       return live;
@@ -194,13 +214,16 @@ export class CertificateDetails {
       return [];
     }
     const live = this.liveStatus();
-    const revoked: KvItem[] =
-      live?.Status === CertificateStatus_Enum.Revoked
-        ? [
-            { key: 'Revoked', value: formatTime(live.RevokedAt, 'long') },
-            { key: 'Reason', value: enumName('ReasonCode', live.Reason) },
-          ]
-        : [];
+    const made = this.made();
+    // as the CIS answers it, and until it does as the revocation of this page was answered
+    const revocation = live?.Status === CertificateStatus_Enum.Revoked ? live : made;
+    const revoked: KvItem[] = revocation
+      ? [
+          { key: 'Revoked', value: formatTime(revocation.RevokedAt, 'long') },
+          { key: 'Reason', value: enumName('ReasonCode', revocation.Reason) },
+          ...(made?.ReasonText ? [{ key: 'Note', value: made.ReasonText }] : []),
+        ]
+      : [];
     return [
       { key: 'Subject', value: c.Subject },
       { key: 'Issuer', value: c.Issuer },
@@ -273,6 +296,8 @@ export class CertificateDetails {
     return c ? certificateFileStem(c) : 'certificate';
   });
   protected readonly statusTone = certificateStatusTone;
+  protected readonly canRevoke = computed(() => this.session.can('/pb.CA/RevokeCertificate'));
+  protected readonly revoked = CertificateStatus_Enum.Revoked;
 
   protected reload(): void {
     this.row.reload();
@@ -301,6 +326,22 @@ export class CertificateDetails {
       this.editing.set(false);
       this.notify.info('Label and metadata saved');
     }
+  }
+
+  /**
+   * Revokes after the dialog, which is the confirmation. The answer is the
+   * certificate of the page. The CIS is asked again for the status either
+   * way: a dialog left after the server said that the certificate is
+   * revoked already shows it.
+   */
+  protected async revoke(c: Certificate): Promise<void> {
+    const revocation = await RevokeDialog.open(this.dialog, this.injector, c);
+    if (revocation?.Certificate) {
+      this.revocation.set(revocation);
+      this.row.set(revocation.Certificate);
+      this.notify.info('Certificate revoked');
+    }
+    this.live.reload();
   }
 
   protected downloadBundle(c: Certificate): void {

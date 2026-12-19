@@ -117,7 +117,7 @@ export class IssuerDetails {
     if (!issuer) {
       return;
     }
-    const ceremony = await ActivateIssuerDialog.open(this.dialog, issuer);
+    const ceremony = await ActivateIssuerDialog.open(this.dialog, this.injector, issuer);
     if (ceremony) {
       await this.openCeremony(ceremony);
     }
