@@ -584,8 +584,28 @@ Goal: the daily work of a tenant: find, issue, label, revoke. Every method
 is forwarded to the backend; `SignCertificate` is the key operation, with
 the longer deadline.
 
-- [ ] Certificates list with issuer, profile, status and expiry filters,
+- [x] Certificates list with issuer, profile, status and expiry filters,
       newest first, cursor paging, issuer labels from the cache.
+      Built as `/certificates` (`features/certificates/certificates.ts`,
+      rules in `certificates.model.ts`): `ListCertificates{ProjectID, IKID,
+      Profile, Status, ExpiringBefore, Limit, Cursor}` as a `pagedResource`
+      keyed by the project of the toolbar, the filters and the page size.
+      An expiry window (7, 30 or 90 days) is fixed when it is chosen, so
+      every page has the same end, and selects Active unless a status was
+      picked: the server filters on `NotAfter` alone. An Active certificate
+      past its validity shows as Expired until the status task of the
+      server marks it. The issuer filter offers the issuers of the scope
+      that can have signed (not Pending, not upstream), the retired ones
+      marked; the issuer and profile filters start again in another
+      project. An issuer key of a page that the label cache does not hold
+      is asked for once a visit (`ListIssuers{IKIDs}`, BE-6); a certificate
+      of an issuer the organization no longer has shows the name it
+      carries. A row opens nothing until the details step. Tested with the
+      fake service, which filters as the server does and whose `IKIDs` now
+      match the SKID of an issuer (538 tests on 2026-12-19). The live check
+      from Node signed in on 2026-12-19, but the dev database has no
+      organization for `local+user1`, so no request of the list ran
+      against the server; not looked at in a browser.
 - [ ] Certificate details with the parsed summary (client-side X.509 decode:
       subject, SAN, validity, key usages, extensions, AIA and CRL URLs),
       metadata editor (`UpdateCertificateLabel`), downloads (leaf, chain,

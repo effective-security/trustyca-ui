@@ -31,6 +31,7 @@ import {
   IssuersResponse,
   KeyProvidersResponse,
   ListCeremoniesRequest,
+  ListCertificatesRequest,
   ListIssuersRequest,
   ListProfilesRequest,
   ProfileTemplatesResponse,
@@ -63,6 +64,7 @@ import {
   CeremonyType_Enum,
   CertProfile,
   Certificate,
+  CertificateStatus_Enum,
   Crl,
   Issuer,
   IssuerConfig,
@@ -254,6 +256,28 @@ export const profile = (over: PartialMessage<CertProfile> = {}): CertProfile =>
     ...over,
   });
 
+/** An Active org-wide certificate of the `server` profile, signed by the issuing CA */
+export const certificate = (over: PartialMessage<Certificate> = {}): Certificate =>
+  Certificate.create({
+    ID: 'c1',
+    OrgID: 'org1',
+    ProjectID: '',
+    SKID: 'leaf-skid',
+    IKID: 'a1b2c3d4e5f6',
+    SerialNumber: '77001',
+    NotBefore: '2026-12-18T10:00:00Z',
+    NotAfter: '2099-03-18T10:00:00Z',
+    Subject: 'CN=server.acme.test, O=Acme',
+    Issuer: 'CN=Acme Issuing CA, O=Acme',
+    Sha256: 'cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34',
+    Profile: 'server',
+    Pem: LEAF_PEM,
+    IssuersPem: CERT_PEM,
+    Status: CertificateStatus_Enum.Active,
+    CreatedAt: '2026-12-18T10:00:00Z',
+    ...over,
+  });
+
 export const root = (
   id: string,
   subject: string,
@@ -305,8 +329,9 @@ const TRANSITIONS: Partial<Record<IssuerStatus_Enum, IssuerStatus_Enum>> = {
  * (a Pending issuer for an external signature, the status transitions, the
  * filters of the lists, a profile replaced by its label in its scope, a
  * ceremony that collects the approvals of its policy and then runs the
- * operation it wraps, the CRL of an upstream CA); the certificate methods
- * answer empty messages until their phase.
+ * operation it wraps, the CRL of an upstream CA, the filters of the
+ * certificate list); the other certificate methods answer empty messages
+ * until their phase.
  */
 export class FakeCaService implements ICaService {
   issuers: Issuer[] = [
@@ -447,7 +472,8 @@ export class FakeCaService implements ICaService {
         (!req.Status || i.Status === req.Status) &&
         (!req.Type || i.Type === req.Type) &&
         (!req.IDs?.length || req.IDs.includes(i.ID)) &&
-        (!req.IKIDs?.length || req.IKIDs.includes(i.IKID)),
+        // the key identifiers the certificates carry: the SKID of their issuer
+        (!req.IKIDs?.length || req.IKIDs.includes(i.SKID)),
     );
     return IssuersResponse.create({ Issuers: rows });
   });
@@ -710,7 +736,7 @@ export class FakeCaService implements ICaService {
     }
     this.profiles = this.profiles.filter((p) => p !== found);
   });
-  /** The certificates SignCertificate issued in the spec, newest first */
+  /** The certificates of the org, newest first: the ones a spec gives and the ones it signs */
   certificates: Certificate[] = [];
   /**
    * Signs as the server resolves the request: the profile in the project,
@@ -756,6 +782,8 @@ export class FakeCaService implements ICaService {
       IssuersPem: signer.Certificate,
       Label: req.Label ?? '',
       Metadata: req.Metadata ?? {},
+      Status: CertificateStatus_Enum.Active,
+      CreatedAt: '2026-12-18T10:00:00Z',
     });
     this.certificates = [certificate, ...this.certificates];
     return CertificateResponse.create({ Certificate: certificate });
@@ -766,7 +794,24 @@ export class FakeCaService implements ICaService {
       Certificate: [...this.signed.values()].find((r) => r.Certificate?.ID === req.ID)?.Certificate,
     }),
   );
-  listCertificates = vi.fn(async () => CertificatesResponse.create());
+  /**
+   * The certificates as the server filters them: the stored status, the
+   * key of the issuer, the label of the profile, and a validity that ends
+   * before ExpiringBefore, whatever the status
+   */
+  listCertificates = vi.fn(async (req: PartialMessage<ListCertificatesRequest> = {}) => {
+    const before = req.ExpiringBefore ? Date.parse(req.ExpiringBefore) : undefined;
+    return CertificatesResponse.create({
+      Certificates: this.certificates.filter(
+        (c) =>
+          (!req.ProjectID || c.ProjectID === req.ProjectID) &&
+          (!req.IKID || c.IKID === req.IKID) &&
+          (!req.Profile || c.Profile === req.Profile) &&
+          (!req.Status || c.Status === req.Status) &&
+          (before === undefined || Date.parse(c.NotAfter) < before),
+      ),
+    });
+  });
   updateCertificateLabel = vi.fn(async () => CertificateResponse.create());
   revokeCertificate = vi.fn(async () => RevokedCertificateResponse.create());
   listRevokedCertificates = vi.fn(async () => RevokedCertificatesResponse.create());

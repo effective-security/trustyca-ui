@@ -1,0 +1,128 @@
+<app-page-heading
+  title="Certificates"
+  description="A home for every certificate in your infrastructure."
+>
+  @if (canIssue()) {
+    <a mat-flat-button routerLink="/certificates/issue" class="issue-link">
+      <app-icon name="plus" />Issue certificate
+    </a>
+  }
+</app-page-heading>
+
+<section class="panel" aria-labelledby="certificates-title">
+  <header class="panel-header">
+    <div>
+      <h2 id="certificates-title">Certificate inventory</h2>
+      <p>The certificates issued in {{ scopeText() }}, newest first.</p>
+    </div>
+  </header>
+  <div class="filter-row">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Issuer</mat-label>
+      <mat-select [value]="ikid()" (valueChange)="ikid.set($event)" class="issuer-filter">
+        <mat-option value="">All issuers</mat-option>
+        @for (o of issuerChoices(); track o.ikid) {
+          <mat-option [value]="o.ikid">
+            {{ o.label }}
+            @if (o.status !== activeIssuer) {
+              <small class="option-sub">{{ o.status | enumName: 'IssuerStatus' }}</small>
+            }
+          </mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Profile</mat-label>
+      <mat-select [value]="profile()" (valueChange)="profile.set($event)" class="profile-filter">
+        <mat-option value="">All profiles</mat-option>
+        @for (label of profileChoices(); track label) {
+          <mat-option [value]="label">{{ label }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Status</mat-label>
+      <mat-select [value]="status()" (valueChange)="status.set($event)" class="status-filter">
+        @for (o of statusFilters; track o.value) {
+          <mat-option [value]="o.value">{{ o.label }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Expiring</mat-label>
+      <mat-select [value]="expiring()" (valueChange)="setExpiring($event)" class="expiry-filter">
+        @for (o of expiryFilters; track o.value) {
+          <mat-option [value]="o.value">{{ o.label }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    @if (filtered()) {
+      <button mat-button type="button" class="clear-filters" (click)="clearFilters()">
+        Clear filters
+      </button>
+    }
+  </div>
+  @if (unavailable()) {
+    <app-ca-unavailable [error]="certificates.error()" (retry)="certificates.reload()" />
+  } @else {
+    <app-data-table
+      label="Certificates"
+      [paged]="certificates"
+      [(pageSize)]="pageSize"
+      [rowId]="rowId"
+      emptyIcon="certificate"
+      [emptyTitle]="filtered() ? 'No certificate matches the filters' : 'No certificates yet'"
+      [emptyDescription]="
+        filtered()
+          ? 'Clear the filters to see every certificate of the scope.'
+          : 'A certificate is listed here once an issuer of the scope signs it.'
+      "
+    >
+      @if (canIssue() && !filtered()) {
+        <a tableEmptyAction mat-stroked-button routerLink="/certificates/issue" class="issue-first"
+          >Issue a certificate <app-icon name="arrow"
+        /></a>
+      }
+      <ng-container
+        *appColumn="'Certificate' of certificates; header: 'Certificate'; primary: true; let c"
+      >
+        @if (c.Label) {
+          {{ c.Label }}<small class="row-sub" [title]="c.Subject">{{ c.Subject }}</small>
+        } @else {
+          <span class="row-clip subject" [title]="c.Subject">{{ c.Subject || '—' }}</span>
+        }
+      </ng-container>
+      <ng-container *appColumn="'Issuer' of certificates; header: 'Issuer'; width: '170px'; let c">
+        @if (tenant.issuerLabel(c.IKID); as label) {
+          <span class="row-clip" [title]="label">{{ label }}</span>
+          <span class="row-clip row-muted" [title]="c.Issuer">{{ c.Issuer || '—' }}</span>
+        }
+      </ng-container>
+      <ng-container *appColumn="'Profile' of certificates; header: 'Profile'; width: '130px'; let c"
+        ><span class="row-clip" [title]="c.Profile">{{ c.Profile || '—' }}</span></ng-container
+      >
+      <ng-container *appColumn="'Serial' of certificates; header: 'Serial'; width: '150px'; let c"
+        ><span class="row-clip row-mono" [title]="c.SerialNumber">{{
+          c.SerialNumber
+        }}</span></ng-container
+      >
+      <ng-container *appColumn="'Status' of certificates; header: 'Status'; width: '110px'; let c">
+        <app-status-chip
+          [label]="statusOf(c) | enumName: 'CertificateStatus'"
+          [tone]="statusTone(statusOf(c))"
+        />
+      </ng-container>
+      <ng-container
+        *appColumn="'NotAfter' of certificates; header: 'Not after'; width: '170px'; let c"
+      >
+        {{ c.NotAfter | rfc3339Date: 'date' }}
+        @if (c.Status !== revoked) {
+          <small class="row-hint" [class]="expiry(c.NotAfter)">{{ c.NotAfter | expiresIn }}</small>
+        }
+      </ng-container>
+      <ng-container *appColumn="'Project' of certificates; header: 'Project'; width: '140px'; let c"
+        ><span class="row-muted">{{ c.ProjectID | scopeName }}</span></ng-container
+      >
+    </app-data-table>
+  }
+</section>
