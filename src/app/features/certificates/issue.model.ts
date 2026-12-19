@@ -79,6 +79,9 @@ export interface Metadata {
   readonly problem: string;
 }
 
+/** The bytes of UTF-8 a certificate label may have (`MaxLenForName` of the server) */
+export const MAX_CERTIFICATE_LABEL = 260;
+
 /** The metadata of a certificate from a text of `key=value` lines */
 export function parseMetadata(text: string): Metadata {
   const values: Record<string, string> = {};

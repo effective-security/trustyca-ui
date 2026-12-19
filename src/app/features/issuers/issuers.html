@@ -71,7 +71,10 @@
         /></a>
       }
       <ng-container *appColumn="'Label' of issuers; header: 'Issuer'; primary: true; let i"
-        >{{ i.Label }}<small class="row-sub">{{ i.Subject || 'Awaiting its certificate' }}</small>
+        >{{ i.Label
+        }}<small class="row-sub" [title]="i.Subject || 'Awaiting its certificate'">{{
+          i.Subject || 'Awaiting its certificate'
+        }}</small>
       </ng-container>
       <ng-container *appColumn="'Type' of issuers; header: 'Type'; width: '140px'; let i">{{
         i.Type | enumName: 'AuthorityType'

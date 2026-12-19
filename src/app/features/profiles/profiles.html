@@ -63,7 +63,7 @@
         /></a>
       }
       <ng-container *appColumn="'Label' of profiles; header: 'Profile'; primary: true; let p"
-        >{{ p.Label }}<small class="row-sub">{{ p.Description }}</small>
+        >{{ p.Label }}<small class="row-sub" [title]="p.Description">{{ p.Description }}</small>
       </ng-container>
       <ng-container *appColumn="'Issuer' of profiles; header: 'Issuer'; width: '160px'; let p">{{
         issuerText(p.IssuerLabel)
