@@ -44,6 +44,7 @@ import {
   RootsResponse,
   ServerMetadata,
   SetPolicyRequest,
+  SignCertificateRequest,
   SignIssuerCertificateRequest,
   SummaryResponse,
   UpdateIssuerRequest,
@@ -82,6 +83,8 @@ import { ICisService } from 'src/services/trustyca/rpc/CisService';
 
 export const CERT_PEM =
   '-----BEGIN CERTIFICATE-----\nMIIBszCCAVoCCQDqIssuerCA\n-----END CERTIFICATE-----';
+export const LEAF_PEM =
+  '-----BEGIN CERTIFICATE-----\nMIIBszCCAVoCCQDqLeafCert\n-----END CERTIFICATE-----';
 export const ROOT_PEM =
   '-----BEGIN CERTIFICATE-----\nMIIBszCCAVoCCQDqRootCA\n-----END CERTIFICATE-----';
 export const CSR_PEM =
@@ -707,7 +710,56 @@ export class FakeCaService implements ICaService {
     }
     this.profiles = this.profiles.filter((p) => p !== found);
   });
-  signCertificate = vi.fn(async () => CertificateResponse.create());
+  /** The certificates SignCertificate issued in the spec, newest first */
+  certificates: Certificate[] = [];
+  /**
+   * Signs as the server resolves the request: the profile in the project,
+   * else in the org, and its issuer; a CA profile and a missing issuer of a
+   * profile of any issuer are refused
+   */
+  signCertificate = vi.fn(async (req: PartialMessage<SignCertificateRequest> = {}) => {
+    const projectId = req.ProjectID ?? '';
+    const inScope = <T extends { ProjectID: string; Label: string }>(rows: T[], label?: string) =>
+      rows.find((r) => r.Label === label && r.ProjectID === projectId) ??
+      rows.find((r) => r.Label === label && !r.ProjectID);
+    const used = inScope(this.profiles, req.Profile);
+    if (!used || used.Status !== ItemStatus_Enum.Active) {
+      throw new RpcError(`profile not found: ${req.Profile}`, 'NOT_FOUND');
+    }
+    if (used.CAConstraint?.IsCA) {
+      throw new RpcError(`profile "${req.Profile}" is a CA profile`, 'INVALID_ARGUMENT');
+    }
+    if (used.IssuerLabel === '*' && !req.IssuerLabel) {
+      throw new RpcError(
+        `issuer label is required for profile: ${req.Profile}`,
+        'INVALID_ARGUMENT',
+      );
+    }
+    const signer = inScope(this.issuers, req.IssuerLabel || used.IssuerLabel);
+    if (!signer) {
+      throw new RpcError(`issuer not found for profile: ${req.Profile}`, 'NOT_FOUND');
+    }
+    const certificate = Certificate.create({
+      ID: 'c' + (this.certificates.length + 1),
+      OrgID: 'org1',
+      ProjectID: projectId,
+      SKID: 'leaf-skid',
+      IKID: signer.SKID,
+      SerialNumber: '7700' + (this.certificates.length + 1),
+      NotBefore: '2026-12-18T10:00:00Z',
+      NotAfter: req.NotAfter || '2027-03-18T10:00:00Z',
+      Subject: `CN=${req.Subject?.CommonName || 'server.acme.test'}, O=Acme`,
+      Issuer: signer.Subject,
+      Sha256: 'cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34',
+      Profile: used.Label,
+      Pem: LEAF_PEM,
+      IssuersPem: signer.Certificate,
+      Label: req.Label ?? '',
+      Metadata: req.Metadata ?? {},
+    });
+    this.certificates = [certificate, ...this.certificates];
+    return CertificateResponse.create({ Certificate: certificate });
+  });
   /** The certificate of a signing step, by the RefID of its ceremony; empty otherwise */
   getCertificate = vi.fn(async (req: PartialMessage<GetCertificateRequest> = {}) =>
     CertificateResponse.create({

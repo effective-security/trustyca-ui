@@ -474,7 +474,7 @@ export function issuerLabelText(label: string): string {
   return label === ANY_ISSUER ? 'Any allowed issuer' : label;
 }
 
-function allowedFieldsText(fields: CSRAllowedFields | undefined): string {
+export function allowedFieldsText(fields: CSRAllowedFields | undefined): string {
   if (!fields) {
     return 'Every field';
   }

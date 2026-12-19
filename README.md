@@ -66,6 +66,9 @@ Open **Issuers → Setup guide** (`/issuers/setup`) and select the project for
 each tier. The guide reads the effective approval policy, issuers, ceremonies,
 profiles and certificate counts. See [the three-tier walkthrough](Documentation/DESIGN.md#89-tiers-onboarding-and-the-setup-guide)
 and `../trustyca/Documentation/LOCAL_TESTING.md` for the customer CLI steps.
+Once an issuer and a profile are in place, **Certificates → Issue certificate**
+(`/certificates/issue`) signs a request made elsewhere, for example with
+`openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout server.key -out server.csr -subj "/CN=server.acme.test"`.
 
 ### 3. The console, cookie session
 

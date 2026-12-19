@@ -133,17 +133,6 @@ const STATE_TONES: Record<StepState, StatusTone> = {
       line-height: 1.7;
       color: var(--muted);
     }
-    .step-command {
-      display: block;
-      margin: 10px 0 0;
-      padding: 10px 12px;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      background: #fcfdfb;
-      font-family: var(--mono);
-      font-size: 11px;
-      overflow-wrap: anywhere;
-    }
     .step-actions {
       display: flex;
       flex-wrap: wrap;

@@ -35,8 +35,6 @@ export interface SetupStep {
   readonly summary: string;
   /** What the step is for, or what to do next */
   readonly notes: readonly string[];
-  /** A command of the CLI that does the step, when the console has no page for it */
-  readonly command?: string;
   readonly actions: readonly SetupAction[];
 }
 
@@ -322,16 +320,21 @@ function profilesStep(usable: CertProfile[], ready: boolean, parentTier: boolean
   };
 }
 
-/** Quote labels from the server as literal POSIX shell arguments. */
-function argument(value: string): string {
-  return /^[a-zA-Z0-9_.-]+$/.test(value) ? value : "'" + value.replaceAll("'", "'\\''") + "'";
-}
-
-function signCommand({ profile, signer, projectId }: SigningOption): string {
-  const parts = ['trustyca ca cert sign', `--profile ${argument(profile.Label)}`];
-  if (projectId) parts.push(`--project ${argument(projectId)}`);
-  if (profile.IssuerLabel === ANY_ISSUER) parts.push(`--issuer ${argument(signer.Label)}`);
-  return [...parts, '--csr server.csr', '--out server.pem'].join(' ');
+/**
+ * The issue page with what the guide resolved: the project the profile
+ * signs in, the profile, and the issuer for a profile of any issuer
+ */
+function issueAction({ profile, signer, projectId }: SigningOption): SetupAction {
+  return {
+    label: 'Issue certificate',
+    commands: ['/certificates', 'issue'],
+    queryParams: {
+      project: projectId,
+      profile: profile.Label,
+      ...(profile.IssuerLabel === ANY_ISSUER ? { issuer: signer.Label } : {}),
+    },
+    requires: ['/pb.CA/SignCertificate'],
+  };
 }
 
 function certificateStep(
@@ -369,9 +372,8 @@ function certificateStep(
       : done
         ? []
         : [
-            'Select this organization with trustyca auth org, sign a CSR with the customer CLI, then verify the certificate against the root and intermediates.',
+            'Sign the request of a key made elsewhere, then verify the certificate against the root and intermediates.',
           ],
-    command: !parentTier && !done && option ? signCommand(option) : undefined,
     actions:
       parentTier && option
         ? [
@@ -381,7 +383,10 @@ function certificateStep(
               requires: [CEREMONY, '/pb.CA/SignIssuerCertificate'],
             },
           ]
-        : [{ label: 'Certificates', commands: ['/certificates'] }],
+        : [
+            ...(!parentTier && !done && option ? [issueAction(option)] : []),
+            { label: 'Certificates', commands: ['/certificates'] },
+          ],
   };
 }
 

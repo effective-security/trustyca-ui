@@ -22,6 +22,9 @@ const step = (over: Partial<SetupInput>, key: SetupStepKey) => {
   }
   return found;
 };
+/** The link of the certificate step to the issue page, when it has one */
+const issue = (over: Partial<SetupInput>) =>
+  step(over, 'certificate').actions.find((a) => a.label === 'Issue certificate');
 const states = (over: Partial<SetupInput> = {}) =>
   Object.fromEntries(setupSteps(input(over)).map((s) => [s.key, s.state]));
 const pending = issuer({ ID: 'i3', Label: 'issuing', Status: IssuerStatus_Enum.Pending });
@@ -228,33 +231,32 @@ describe('setup guide model', () => {
     expect(step(over, 'profiles').summary).toBe(
       '2 profiles to issue certificates with: server, client.',
     );
-    expect(step(over, 'certificate').command).toBe(
-      'trustyca ca cert sign --profile server --csr server.csr --out server.pem',
-    );
-    expect(step({}, 'certificate').command).toBeUndefined();
+    // the issue page opens with what the guide resolved
+    expect(issue(over)).toEqual({
+      label: 'Issue certificate',
+      commands: ['/certificates', 'issue'],
+      queryParams: { project: '', profile: 'server' },
+      requires: ['/pb.CA/SignCertificate'],
+    });
+    expect(issue({})).toBeUndefined();
     // a profile of a project names it, and one of any issuer names an issuer that signs there
     const scoped = profile({ Label: 'pay-server', ProjectID: 'p1', IssuerLabel: '*' });
     expect(
-      step(
-        {
-          issuers: [
-            issuer({ ID: 'i7', Label: 'other', ProjectID: 'p2' }),
-            issuer({ ID: 'i9', Label: 'denied', ProjectID: 'p1' }),
-            issuer({
-              ID: 'i8',
-              Label: 'pay-issuing',
-              ProjectID: 'p1',
-              Config: { AllowedProfiles: ['pay-server'] },
-            }),
-          ],
-          profiles: [scoped],
-        },
-        'certificate',
-      ).command,
-    ).toBe(
-      'trustyca ca cert sign --profile pay-server --project p1 --issuer pay-issuing --csr server.csr --out server.pem',
-    );
-    expect(step({ profiles: [scoped] }, 'certificate').command).toBeUndefined();
+      issue({
+        issuers: [
+          issuer({ ID: 'i7', Label: 'other', ProjectID: 'p2' }),
+          issuer({ ID: 'i9', Label: 'denied', ProjectID: 'p1' }),
+          issuer({
+            ID: 'i8',
+            Label: 'pay-issuing',
+            ProjectID: 'p1',
+            Config: { AllowedProfiles: ['pay-server'] },
+          }),
+        ],
+        profiles: [scoped],
+      })?.queryParams,
+    ).toEqual({ project: 'p1', profile: 'pay-server', issuer: 'pay-issuing' });
+    expect(issue({ profiles: [scoped] })).toBeUndefined();
     expect(states({ profiles: [profile()] })).toMatchObject({
       authority: 'current',
       profiles: 'todo',
@@ -264,7 +266,7 @@ describe('setup guide model', () => {
 
   it('resolves both labels in the selected project before checking status and binding', () => {
     const base = { projectId: 'l2', issuers: [issuer()], profiles: [profile()] };
-    expect(step(base, 'certificate').command).toContain('--profile server --project l2');
+    expect(issue(base)?.queryParams).toEqual({ project: 'l2', profile: 'server' });
     for (const over of [
       { issuers: [issuer({ ProjectID: 'l1' })] },
       { issuers: [issuer(), issuer({ ProjectID: 'l2', Status: IssuerStatus_Enum.Pending })] },
@@ -275,11 +277,12 @@ describe('setup guide model', () => {
         issuers: [issuer({ Config: { AllowedProfiles: ['ocsp'] } })],
       },
     ]) {
-      expect(step({ ...base, ...over }, 'certificate').command).toBeUndefined();
+      expect(issue({ ...base, ...over })).toBeUndefined();
     }
+    // a label is a parameter of the link, not a text to quote
     expect(
-      step({ ...base, profiles: [profile({ Label: '$(echo unsafe)' })] }, 'certificate').command,
-    ).toContain("--profile '$(echo unsafe)'");
+      issue({ ...base, profiles: [profile({ Label: '$(echo unsafe)' })] })?.queryParams,
+    ).toEqual({ project: 'l2', profile: '$(echo unsafe)' });
   });
 
   it('offers a signing ceremony on a parent tier and resumes its pending reviews', () => {
@@ -313,7 +316,9 @@ describe('setup guide model', () => {
       'root-id',
       'sign',
     ]);
-    expect(step(over, 'certificate').command).toBeUndefined();
+    // a parent tier signs CA requests, not certificates of its own
+    expect(issue(over)).toBeUndefined();
+    expect(issue({ ...over, ceremonies: [] })).toBeUndefined();
     expect(
       step(
         {
@@ -331,7 +336,8 @@ describe('setup guide model', () => {
     expect(steps.every((s) => s.state === 'done')).toBe(true);
     expect(setupComplete(steps)).toBe(true);
     expect(step(over, 'certificate').summary).toBe('1 certificate issued.');
-    expect(step(over, 'certificate').command).toBeUndefined();
+    // once a certificate exists the step is done: the Certificates page has the action
+    expect(issue(over)).toBeUndefined();
     expect(step({ ...over, certificates: 12 }, 'certificate').summary).toBe(
       '12 certificates issued.',
     );
