@@ -7,6 +7,7 @@ import { ORGS_SERVICE } from '../../core/api/tokens';
 import { AuthStore } from '../../core/auth/auth.store';
 import { PreferencesStore } from '../../core/preferences/preferences.store';
 import { TenantStore } from '../../core/tenant/tenant.store';
+import { RowAction } from '../../shared/ca-state/row-action';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm-dialog';
 import { ColumnDef } from '../../shared/data-table/column';
 import { DataTable } from '../../shared/data-table/data-table';
@@ -17,7 +18,6 @@ import { StatusChip } from '../../shared/status-chip/status-chip';
 import { ApiKeySecretDialog } from './api-key-secret-dialog';
 import { apiKeyState, createdBy, scopeLabel } from './api-keys.model';
 import { CreateApiKeyDialog } from './create-api-key-dialog';
-import { RowAction } from './row-action';
 
 /**
  * The API keys tab (DESIGN.md section 8.7): the keys of the org or of the

@@ -6,6 +6,7 @@ import { AddMemberResponse, Invite, Membership } from 'src/services/trustyca/pro
 import { ORGS_SERVICE } from '../../core/api/tokens';
 import { AuthStore } from '../../core/auth/auth.store';
 import { TenantStore } from '../../core/tenant/tenant.store';
+import { RowAction } from '../../shared/ca-state/row-action';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm-dialog';
 import { ColumnDef } from '../../shared/data-table/column';
 import { DataTable } from '../../shared/data-table/data-table';
@@ -16,7 +17,6 @@ import { EnumNamePipe, enumName } from '../../shared/pipes/enum-name.pipe';
 import { StatusChip } from '../../shared/status-chip/status-chip';
 import { AddMemberDialog } from './add-member-dialog';
 import { ChangeRoleDialog } from './change-role-dialog';
-import { RowAction } from './row-action';
 import { MemberRow, canManage, grantableRoles, isInvite, isLastOwner } from './members.model';
 
 /**

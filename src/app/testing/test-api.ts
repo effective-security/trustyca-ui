@@ -109,6 +109,8 @@ export const OWNER_METHODS = [
   '/pb.CA/GetCertificate',
   '/pb.CA/UpdateCertificateLabel',
   '/pb.CA/RevokeCertificate',
+  '/pb.CA/ListRevokedCertificates',
+  '/pb.CA/PublishCrls',
   '/pb.CA/SignCertificate',
   '/pb.CA/SignIssuerCertificate',
   '/pb.CA/DeleteIssuer',
@@ -140,6 +142,7 @@ export const VIEWER_METHODS = [
   '/pb.CA/GetProfile',
   '/pb.CA/ListCertificates',
   '/pb.CA/GetCertificate',
+  '/pb.CA/ListRevokedCertificates',
   '/pb.CA/GetProfileTemplates',
   '/pb.CA/GetServerMetadata',
   '/pb.CA/GetCRL',
@@ -149,12 +152,18 @@ export const VIEWER_METHODS = [
   '/pb.CA/GetSummary',
 ];
 
-/** What a Security member adds to a Viewer: the decisions about a ceremony, the CRL of an upstream CA */
+/**
+ * What a Security member adds to a Viewer, as the API allows the role: the
+ * decisions about a ceremony, the revocation of a certificate, and the
+ * CRLs (publishing them, importing the one of an upstream CA)
+ */
 export const SECURITY_METHODS = [
   ...VIEWER_METHODS,
   '/pb.CA/ApproveCeremony',
   '/pb.CA/RejectCeremony',
+  '/pb.CA/RevokeCertificate',
   '/pb.CA/ImportCrl',
+  '/pb.CA/PublishCrls',
 ];
 
 /** The MethodAccess rows of a caller scope that allows exactly these methods */

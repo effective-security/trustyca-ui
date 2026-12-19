@@ -647,7 +647,36 @@ PEM download. `RegisterRoot{Pem, Trust}` for an external anchor.
   (`GetCRL`): number, this update, next update, "due" when inside the
   issuer's renewal window, download; "Publish" per issuer and "Publish due
   CRLs" for the scope (`PublishCrls{ProjectID?, Force}`).
+  - **Who publishes**: an Active or Archived issuer whose certificate has
+    the cRLSign key usage (`Issuer.CrlSign`). The CRL of an upstream CA is
+    signed in its tier and imported on its issuer page; the certificates
+    of an issuer without cRLSign name the CRL of another party. Neither
+    is a row.
+  - **State**, as the server counts it (`internal/ca/crl.go`): no CRL yet;
+    overdue when the next update is not after now; due when it is within
+    the renewal period (`Config.CrlRenewal`, 12h when it names none or
+    one that is not positive); current otherwise. An issuer whose
+    certificate has ended publishes none: its row says so and offers no
+    publish. The time is the one the CRLs were read at.
+  - **Scope**: the issuers are read once for the organization, with one
+    `GetCRL` each (NOT_FOUND is "no CRL yet", any other failure fails the
+    list). No selection shows every issuer the caller reads; a selected
+    project shows the issuers of that project, which is what
+    `PublishCrls{ProjectID}` signs, so the count of due CRLs and the
+    button agree.
+  - **Publish** (Admin or Security). On a row: `{ProjectID: the issuer's,
+    IKID, Force: true}`, since a person who asks wants the CRL now, which
+    is how a revocation reaches it before its schedule. For the scope:
+    `{ProjectID: the selection, Force: false}`. One at a time; the CRLs
+    are read again after every answer, because a publish of a scope that
+    fails has published the others. A failure that may pass offers Retry;
+    the notice does not hold the page, and a Retry chosen while another
+    publish runs is sent once that one has ended
+    (`shared/ca-state/row-action.ts`, which the organization tabs use too).
 - **Revoked certificates**: `ListRevokedCertificates{ProjectID, IKID}`: certificate, revoked at, reason, note; links to the certificate.
+  Newest revocation first, paged; the issuer filter has the issuers that
+  may have signed in the scope and starts empty in another scope. The
+  panel is left out for a caller who may not list them.
 
 ### 8.6 Lookup (CIS)
 

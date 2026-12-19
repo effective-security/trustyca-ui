@@ -14,6 +14,7 @@ import {
   certificate,
   clearStorage,
   createTestApi,
+  SECURITY_METHODS,
   signIn,
   TestApi,
   VIEWER_METHODS,
@@ -485,6 +486,25 @@ describe('CertificateDetails', () => {
       const el = page(await open('c1'));
       expect(text(el, 'app-status-chip')).toBe('Expired');
       expect(el.querySelector('.revoke-button')).not.toBeNull();
+    });
+
+    it('lets a Security member revoke, who may change nothing else of the certificate', async () => {
+      api.auth.scope = callerScope(Role_Enum.Security, SECURITY_METHODS);
+      signIn(api.user, 'org1', 'Security');
+      const h = await open('c5');
+      const el = page(h);
+      // the label and the metadata are for who may call UpdateCertificateLabel
+      expect(el.querySelector('.edit-button')).toBeNull();
+      expect(el.querySelector('.revoke-button')).not.toBeNull();
+      await openDialog(h);
+      await confirm(h);
+      expect(api.ca.revokeCertificate).toHaveBeenCalledWith({
+        ID: 'c5',
+        Reason: ReasonCode_Enum.Unspecified,
+        ReasonText: '',
+        ProjectID: '',
+      });
+      expect(text(el, 'app-status-chip')).toBe('Revoked');
     });
 
     it('is not offered to a Viewer', async () => {

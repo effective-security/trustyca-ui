@@ -700,15 +700,38 @@ Goal: CRL state is visible and publishable. `PublishCrls` is the key
 operation with the longer deadline; `GetCRL` and the revoked list are plain
 reads.
 
-- [ ] Revocation page: CRLs per issuer (`GetCRL`, due and overdue from the
+- [x] Revocation page: CRLs per issuer (`GetCRL`, due and overdue from the
       issuer's `CrlRenewal` and `NextUpdate`), download, publish one or all
       due (`PublishCrls`, `Force`); revoked certificates list
       (`ListRevokedCertificates`).
+      Built as `/revocation` (`features/revocation/revocation.ts`, rules in
+      `revocation.model.ts`). One row for each issuer that publishes a CRL
+      (Active or Archived with `CrlSign`; an upstream CA, a Pending issuer
+      and one without cRLSign are left out), with its current CRL: one
+      `GetCRL` per issuer, NOT_FOUND meaning none yet. The state is the one
+      the server counts: no CRL yet, overdue (next update not after now),
+      due (within `CrlRenewal`, 12h when the settings name none), current,
+      and "Issuer expired" for a certificate that has ended, which
+      publishes none. The issuers are read once for the organization; a
+      selected project shows the issuers of the project, which is what a
+      publish for it signs. Publish on a row is forced and names the
+      project of the issuer; "Publish due CRLs" is not forced and names the
+      selection. One publish at a time; the CRLs are read again after
+      every answer, since a scope that fails has published the others.
+      The revoked certificates follow the selection and an issuer filter,
+      newest revocation first, and a row opens the certificate.
+      The initial bundle is 482.75 kB (was 478.50): Angular core code the
+      page needs, no module of the application.
+      Tested with the fakes, which now publish and list as the server
+      does: 664 tests on 2026-12-19. Not run against the dev `trustycasvc`
+      (no organization for `local+user1`); not looked at in a browser.
 - [ ] Issuer page Revocation tab reuses the same components. Separate
       imported upstream CRLs from publishable local CRLs. Exclude issuers
       without cRLSign, including the shipped STIR/SHAKEN profiles.
-- [ ] Tests: due and overdue computation; publish request per scope (org,
+- [x] Tests: due and overdue computation; publish request per scope (org,
       project, one issuer).
+      In `revocation.model.spec.ts`, and through the page in
+      `revocation.spec.ts`. The tab of the issuer page brings its own.
 
 Verification: revoke a certificate, publish the CRL, download it, and
 verify with `openssl crl -text` that the serial is listed.
