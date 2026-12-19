@@ -50,11 +50,6 @@ export const routes: Routes = [
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
       {
-        path: 'dashboard',
-        title: 'Dashboard · Trusty CA',
-        loadComponent: () => import('./features/dashboard/dashboard').then((m) => m.Dashboard),
-      },
-      {
         path: 'account',
         title: 'Account · Trusty CA',
         loadComponent: () => import('./features/account/account').then((m) => m.Account),
@@ -68,7 +63,8 @@ export const routes: Routes = [
         path: 'org',
         loadChildren: () => import('./features/org/org.routes').then((m) => m.ORG_ROUTES),
       },
-      // last: the CA pages load with their services when no route above matches
+      // last: the CA pages, the dashboard among them, load with their services when no
+      // route above matches
       { path: '', loadChildren: () => import('./features/ca/ca.routes').then((m) => m.CA_ROUTES) },
     ],
   },

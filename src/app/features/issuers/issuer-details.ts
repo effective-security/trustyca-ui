@@ -43,15 +43,22 @@ interface IssuerTab {
   readonly path: string;
 }
 
-const TABS: readonly IssuerTab[] = [
-  { label: 'Overview', path: 'overview' },
-  { label: 'Chain', path: 'chain' },
-  { label: 'Profiles', path: 'profiles' },
-  { label: 'Configuration', path: 'configuration' },
-];
+const OVERVIEW: IssuerTab = { label: 'Overview', path: 'overview' };
+const CHAIN: IssuerTab = { label: 'Chain', path: 'chain' };
+const PROFILES: IssuerTab = { label: 'Profiles', path: 'profiles' };
+const REVOCATION: IssuerTab = { label: 'Revocation', path: 'revocation' };
+const CONFIGURATION: IssuerTab = { label: 'Configuration', path: 'configuration' };
 
-/** An upstream CA signs nothing here: it has no profiles and no settings to change */
-const UPSTREAM_TABS: readonly IssuerTab[] = TABS.slice(0, 2);
+const TABS: readonly IssuerTab[] = [OVERVIEW, CHAIN, PROFILES, REVOCATION, CONFIGURATION];
+
+/** A Pending issuer has no certificate: it has issued nothing, so nothing is revoked */
+const PENDING_TABS: readonly IssuerTab[] = [OVERVIEW, CHAIN, PROFILES, CONFIGURATION];
+
+/**
+ * An upstream CA signs nothing here: it has no profiles and no settings to
+ * change. Its Revocation tab has the CRL its own tier signed.
+ */
+const UPSTREAM_TABS: readonly IssuerTab[] = [OVERVIEW, CHAIN, REVOCATION];
 
 /**
  * One issuer (DESIGN.md section 8.1): its identity and status, the actions
@@ -59,7 +66,8 @@ const UPSTREAM_TABS: readonly IssuerTab[] = TABS.slice(0, 2);
  * Archived one ask for a ceremony and open it; Archive an Active one and
  * the removal of a Pending issuer or of an upstream CA are direct. An
  * Active issuer signs the request of a CA below it, an upstream CA takes
- * the CRL its own tier signed.
+ * the CRL its own tier signed. The Revocation tab is left out while the
+ * issuer is Pending.
  */
 @Component({
   selector: 'app-issuer-details',
@@ -90,8 +98,13 @@ export class IssuerDetails {
   private readonly notify = inject(NotifyService);
   private readonly router = inject(Router);
   protected readonly page = inject(IssuerPage);
-  protected readonly tabs = computed(() => (this.page.isExternal() ? UPSTREAM_TABS : TABS));
   protected readonly issuer = this.page.current;
+  protected readonly tabs = computed(() => {
+    if (this.page.isExternal()) {
+      return UPSTREAM_TABS;
+    }
+    return this.issuer()?.Status === IssuerStatus_Enum.Pending ? PENDING_TABS : TABS;
+  });
   protected readonly statusTone = issuerStatusTone;
   protected readonly PENDING = IssuerStatus_Enum.Pending;
   protected readonly EXTERNAL = IssuerStatus_Enum.External;
@@ -236,7 +249,7 @@ export class IssuerDetails {
     }
   }
 
-  /** ImportCrl for the upstream CA: the page shows the new number */
+  /** ImportCrl for the upstream CA: the Revocation tab shows the new CRL */
   protected async importCrl(): Promise<void> {
     const crl = await ImportCrlDialog.open(this.dialog, this.injector);
     if (crl) {

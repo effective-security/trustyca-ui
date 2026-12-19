@@ -12,6 +12,11 @@ export const CA_ROUTES: Routes = [
     providers: [provideCaApi()],
     children: [
       {
+        path: 'dashboard',
+        title: 'Dashboard · Trusty CA',
+        loadComponent: () => import('../dashboard/dashboard').then((m) => m.Dashboard),
+      },
+      {
         path: 'issuers',
         title: 'Issuers · Trusty CA',
         loadComponent: () => import('../issuers/issuers').then((m) => m.Issuers),
@@ -49,6 +54,11 @@ export const CA_ROUTES: Routes = [
           {
             path: 'profiles',
             loadComponent: () => import('../issuers/issuer-profiles').then((m) => m.IssuerProfiles),
+          },
+          {
+            path: 'revocation',
+            loadComponent: () =>
+              import('../issuers/issuer-revocation').then((m) => m.IssuerRevocation),
           },
           {
             path: 'configuration',

@@ -3,7 +3,11 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { RpcError } from '@protobuf-ts/runtime-rpc';
-import { CeremoniesResponse, SummaryResponse } from 'src/services/trustyca/protogen/ca';
+import {
+  CeremoniesResponse,
+  CertificatesResponse,
+  SummaryResponse,
+} from 'src/services/trustyca/protogen/ca';
 import { Role_Enum } from 'src/services/trustyca/protogen/orgs';
 import { CeremonyStatus_Enum, CertificateStatus_Enum } from 'src/services/trustyca/protogen/pkix';
 import { CaUnavailableError } from 'src/services/trustyca/rpc/errors';
@@ -11,12 +15,14 @@ import { routes } from '../../app.routes';
 import { TenantStore } from '../../core/tenant/tenant.store';
 import {
   callerScope,
+  certificate,
   clearStorage,
   createTestApi,
   signIn,
   TestApi,
   VIEWER_METHODS,
 } from '../../testing/test-api';
+import { X509_CA_PEM, X509_EC_LEAF_PEM } from '../../testing/x509-fixtures';
 
 describe('Setup guide', () => {
   let api: TestApi;
@@ -158,10 +164,17 @@ describe('Setup guide', () => {
         ],
       }),
     );
+    api.ca.certificates = [certificate({ ID: 'c9', Label: 'web', Pem: X509_EC_LEAF_PEM })];
     const h = await open('/issuers/setup');
     const el = page(h);
+    expect(api.ca.listCertificates).toHaveBeenCalledWith({
+      ProjectID: '',
+      Limit: 50,
+      Cursor: 'initial',
+    });
     expect(chips(el)).toEqual(['Done', 'Done', 'Done', 'Done', 'Done', 'Done']);
     expect(el.querySelector('.setup-done')?.textContent).toContain('The organization is set up');
+    expect(el.querySelector('.setup-done')?.textContent).toContain('verifies no chain');
     expect(texts(el, '.step-authority .step-summary')).toEqual([
       '2 issuers sign: issuing, payments-root.',
     ]);
@@ -172,7 +185,78 @@ describe('Setup guide', () => {
     expect(texts(el, '.step-profiles .step-summary')).toEqual([
       '2 profiles to issue certificates with: server, client.',
     ]);
-    expect(texts(el, '.step-certificate .step-summary')).toEqual(['5 certificates issued.']);
+    expect(texts(el, '.step-certificate .step-summary')).toEqual([
+      'An end-entity certificate was issued: web.',
+    ]);
+    expect(links(el, 'certificate')).toEqual([
+      ['Open the certificate', '/certificates/c9'],
+      ['Certificates', '/certificates'],
+    ]);
+  });
+
+  it('is not set up by the count of the summary, nor by the certificate of a CA below', async () => {
+    // the records of an organization that keeps its tiers: what its CAs signed for each other
+    api.ca.getSummary.mockResolvedValue(
+      SummaryResponse.create({
+        Certificates: [{ Status: CertificateStatus_Enum.Active, Count: 2 }],
+      }),
+    );
+    api.ca.certificates = [
+      certificate({ ID: 'c1', Subject: 'CN=Acme L2 CA', Pem: X509_CA_PEM }),
+      certificate({ ID: 'c2', Subject: 'CN=Acme L1 CA', Pem: X509_CA_PEM }),
+    ];
+    const h = await open('/issuers/setup');
+    const el = page(h);
+    expect(texts(el, '.step-certificate app-status-chip')).toEqual(['Next']);
+    expect(el.querySelector('.setup-done')).toBeNull();
+    expect(texts(el, '.step-certificate .step-summary')).toEqual([
+      'No end-entity certificate issued yet.',
+    ]);
+    expect(texts(el, '.step-certificate .step-notes li').join(' ')).toContain(
+      '2 certificate records are of a CA',
+    );
+    expect(links(el, 'certificate')[0]).toEqual([
+      'Issue certificate',
+      '/certificates/issue?project=&profile=server',
+    ]);
+  });
+
+  it('reads the records of the selected project, and says when there are older ones', async () => {
+    TestBed.inject(TenantStore).selectProject('p1');
+    api.ca.listCertificates.mockResolvedValueOnce(
+      CertificatesResponse.create({
+        // p1 has a root alone: a tier that signs CA requests, which this record is not
+        Certificates: [certificate({ ID: 'c1', ProjectID: 'p1', Pem: X509_EC_LEAF_PEM })],
+        NextPage: { Cursor: 'older' },
+      }),
+    );
+    const el = page(await open('/issuers/setup'));
+    expect(api.ca.listCertificates).toHaveBeenCalledWith({
+      ProjectID: 'p1',
+      Limit: 50,
+      Cursor: 'initial',
+    });
+    expect(texts(el, '.step-certificate .step-summary')).toEqual(['No CA request signed yet.']);
+    expect(el.textContent).toContain('Only the newest 1 record was read');
+  });
+
+  it('does not guess for a caller who may not list the certificates', async () => {
+    api.auth.scope = callerScope(
+      Role_Enum.Viewer,
+      VIEWER_METHODS.filter((m) => m !== '/pb.CA/ListCertificates'),
+    );
+    signIn(api.user, 'org1', 'Viewer');
+    api.ca.getSummary.mockResolvedValue(
+      SummaryResponse.create({
+        Certificates: [{ Status: CertificateStatus_Enum.Active, Count: 3 }],
+      }),
+    );
+    const el = page(await open('/issuers/setup'));
+    expect(api.ca.listCertificates).not.toHaveBeenCalled();
+    expect(texts(el, '.step-certificate app-status-chip')).toEqual(['Next']);
+    expect(texts(el, '.step-certificate .step-summary')).toEqual([
+      '3 certificate records, which your role does not list: the guide cannot tell what they are.',
+    ]);
   });
 
   it('sends who has an issuer and a profile to the issue page, with what it resolved', async () => {

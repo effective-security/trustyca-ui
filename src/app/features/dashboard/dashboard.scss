@@ -1,8 +1,8 @@
 .metrics {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 18px;
-  margin-bottom: 26px;
+  margin-bottom: 10px;
 }
 .metric-card {
   padding: 22px 24px;
@@ -55,220 +55,120 @@ a.metric-card:hover {
   padding: 4px 7px;
   border-radius: 4px;
 }
-.environment-card {
-  background: #f0f4eb;
-  border-color: #dce5d6;
+.metric-card.attention {
+  border-color: #e2c98f;
+  background: #fffdf6;
 }
-.environment-value {
-  justify-content: flex-start;
-  gap: 9px;
-  font-size: 23px;
-  padding-block: 7px 6px;
-  letter-spacing: -0.6px;
+.metric-card.attention .metric-value {
+  color: #8a5a00;
 }
-.environment-value .status-dot {
-  background: #688a57;
+.counts-note {
+  margin: 0 0 24px;
+  font-size: 10px;
+  color: var(--muted);
 }
-.environment-card .metric-detail {
-  background: #e4eddf;
-  border-color: #dbe5d4;
-  color: #4d6b42;
+.refresh-button app-icon {
+  width: 15px;
+  height: 15px;
+  margin-right: 6px;
 }
 .dashboard-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(270px, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
   gap: 24px;
+  align-items: start;
 }
-.trust-map {
-  position: relative;
-  height: 206px;
-  width: min(100%, 540px);
-  margin: 22px auto 0;
-  background-image: radial-gradient(#c4d1c180 0.8px, transparent 0.8px);
-  background-size: 16px 16px;
-  mask-image: linear-gradient(transparent, black 15%, black 85%, transparent);
+.attention {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
 }
-.trust-map svg {
-  position: absolute;
-  width: 100%;
-  height: 190px;
+.panel-header a[mat-button] app-icon {
+  width: 14px;
+  height: 14px;
 }
-.map-node {
-  position: absolute;
+.trust-list,
+.attention-list {
+  list-style: none;
+  margin: 0;
+  padding: 14px 24px 22px;
+}
+.trust-row {
   display: flex;
   align-items: center;
   gap: 11px;
-  padding: 13px 18px;
-  box-sizing: border-box;
-  font-size: 11px;
-  color: #5b7461;
-  border: 1px solid #d5e1d2;
-  background: #fcfdfb;
-  border-radius: 7px;
+  padding: 8px 0;
+  // each tier is indented under the one that signed it
+  margin-left: calc(var(--depth, 0) * 22px);
+  font-size: 12px;
 }
-.map-root {
-  left: 50%;
-  top: 7px;
-  transform: translateX(-50%);
-  min-width: 204px;
-  height: 60px;
-  box-shadow: 0 3px 8px #1f3c2305;
-}
-.map-root small {
-  display: block;
-  font-size: 9px;
-  color: #63735c;
-  margin-top: 5px;
-}
-.map-icon {
+.trust-icon {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  flex: none;
+  width: 28px;
+  height: 28px;
   border-radius: 6px;
   background: #eaf0e4;
   color: #6b8663;
 }
-.map-icon app-icon {
-  width: 20px;
-  height: 20px;
+.trust-icon app-icon {
+  width: 16px;
+  height: 16px;
 }
-.map-issuer,
-.map-certificate {
-  top: 129px;
-  justify-content: center;
-  border-style: dashed;
-  width: 146px;
-  color: #63735c;
+.trust-name,
+.attention-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
-.map-issuer {
-  left: 25%;
-  transform: translateX(-50%);
-}
-.map-certificate {
-  left: 75%;
-  transform: translateX(-50%);
-}
-.map-node > app-icon {
-  width: 18px;
-  height: 18px;
-}
-.trust-description {
-  text-align: center;
-  padding: 0 24px 26px;
-}
-.trust-description h3 {
-  font-size: 13px;
+.trust-name a,
+.attention-name a {
+  color: var(--ink);
   font-weight: 550;
-  margin: 5px 0 10px;
+  text-decoration: none;
 }
-.trust-description p {
-  font-size: 11px;
-  line-height: 1.8;
+.trust-name a:hover,
+.attention-name a:hover {
+  text-decoration: underline;
+}
+.trust-name small,
+.attention-name small,
+.attention-when small {
+  display: block;
+  margin-top: 3px;
+  font-size: 10px;
   color: var(--muted);
-  margin: 0 0 10px;
 }
-.trust-description a {
-  font-size: 11px;
+.setup-link {
+  margin-top: 16px;
 }
-.quick-link {
+.attention-list li + li {
+  border-top: 1px solid #edf0ea;
+}
+.attention-row {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 0 22px;
-  padding: 18px 0;
-  border-bottom: 1px solid var(--border);
-  text-decoration: none;
+  padding: 10px 0;
+  font-size: 12px;
   color: var(--ink);
-  font-size: 12px;
-  font-weight: 550;
+  text-decoration: none;
 }
-.quick-link:hover {
-  color: #50825e;
+a.attention-row:hover .attention-name {
+  text-decoration: underline;
 }
-.quick-icon {
-  display: grid;
-  place-items: center;
-  width: 35px;
-  height: 35px;
-  background: #f4f6f0;
-  border: 1px solid #e9ede3;
-  border-radius: 7px;
-  color: #6d866a;
-  flex-shrink: 0;
+.attention-when {
+  flex: none;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
-.quick-icon app-icon {
-  width: 18px;
-  height: 18px;
+.more-note {
+  padding-top: 0;
 }
-.quick-link small {
-  display: block;
-  font-size: 10px;
-  font-weight: 400;
-  color: var(--muted);
-  margin-top: 5px;
-}
-.quick-link > app-icon {
-  width: 16px;
-  height: 16px;
-  margin-left: auto;
-  color: #839281;
-}
-.workspace-note {
-  position: relative;
-  margin: 20px 22px 24px;
-  padding: 20px 16px;
-  background: #f4f6ef;
-  border-radius: 6px;
-  overflow: hidden;
-}
-.workspace-note .eyebrow {
-  font-size: 8px;
-  margin-bottom: 10px;
-  letter-spacing: 0.8px;
-}
-.workspace-note p {
-  position: relative;
-  z-index: 1;
-  font-size: 12px;
-  line-height: 1.7;
-  color: #586e50;
-  margin: 0;
-}
-.workspace-note > app-icon {
-  position: absolute;
-  right: 3px;
-  bottom: -15px;
-  width: 94px;
-  height: 94px;
-  color: #e2e9da;
-  transform: rotate(-12deg);
-}
-.activity-panel {
-  grid-column: 1 / -1;
-}
-.activity-panel .panel-header {
-  border-bottom: 1px solid var(--border);
-  padding-block: 20px;
-}
-@media (max-width: 1200px) {
-  .dashboard-grid {
-    grid-template-columns: minmax(0, 1.35fr) minmax(250px, 1fr);
-  }
-  .metric-card {
-    padding: 20px;
-  }
-  .environment-value {
-    font-size: 20px;
-    padding-block: 9px;
-  }
-}
-@media (max-width: 1050px) and (min-width: 901px), (max-width: 720px) {
+@media (max-width: 1100px) {
   .dashboard-grid {
     grid-template-columns: 1fr;
-  }
-  .quick-panel {
-    display: none;
   }
 }
 @media (max-width: 600px) {
@@ -279,24 +179,11 @@ a.metric-card:hover {
   .metric-card {
     padding: 18px 14px;
   }
-  .environment-card {
-    grid-column: 1 / -1;
+  .trust-list,
+  .attention-list {
+    padding-inline: 18px;
   }
-  .environment-value {
-    font-size: 22px;
-  }
-  .environment-card p {
-    margin-bottom: 14px;
-  }
-  .map-root {
-    min-width: 190px;
-  }
-  .map-issuer,
-  .map-certificate {
-    width: 125px;
-    padding: 12px 8px;
-  }
-  .trust-description h3 {
-    font-size: 12px;
+  .trust-row {
+    margin-left: calc(var(--depth, 0) * 12px);
   }
 }

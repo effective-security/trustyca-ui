@@ -1,111 +1,238 @@
-<app-page-heading title="Dashboard" description="A clear view of your chain of trust.">
-  <a mat-stroked-button routerLink="/certificates">View certificates <app-icon name="arrow" /></a>
+<app-page-heading
+  title="Dashboard"
+  description="The certification authorities and certificates of your scope, and what needs attention."
+>
+  <button mat-stroked-button type="button" class="refresh-button" (click)="data.reload()">
+    <app-icon name="refresh" />Refresh
+  </button>
 </app-page-heading>
 
-<section class="metrics" aria-label="Workspace overview">
-  <a class="metric-card" routerLink="/issuers"
-    ><div class="metric-title"><span>Issuers</span><app-icon name="layers" /></div>
-    <div class="metric-value" aria-label="Issuer count unavailable">
-      —<app-icon name="external" />
+@if (unavailable()) {
+  <section class="panel">
+    <app-ca-unavailable [error]="data.error()" (retry)="data.reload()" />
+  </section>
+} @else if (data.error()) {
+  <section class="panel">
+    <div class="panel-body">
+      <app-request-error
+        [error]="data.error()"
+        context="Could not read the organization"
+        [allowRetry]="true"
+        (retry)="data.reload()"
+      />
     </div>
-    <p>Certificate signing authorities</p>
-    <span class="metric-detail">Awaiting connection</span></a
-  >
-  <a class="metric-card" routerLink="/certificates"
-    ><div class="metric-title"><span>Certificates</span><app-icon name="certificate" /></div>
-    <div class="metric-value" aria-label="Certificate count unavailable">
-      —<app-icon name="external" />
+  </section>
+} @else if (!loaded()) {
+  <section class="panel">
+    <p class="panel-note" role="status">Reading the organization…</p>
+  </section>
+} @else {
+  @if (tiles().length > 0) {
+    <section class="metrics" aria-label="Counts">
+      @for (t of tiles(); track t.key) {
+        <a
+          class="metric-card tile-{{ t.key }}"
+          [class.attention]="t.attention"
+          [routerLink]="t.commands"
+        >
+          <div class="metric-title">
+            <span>{{ t.title }}</span
+            ><app-icon [name]="icons[t.key]" />
+          </div>
+          <div class="metric-value">{{ t.value }}</div>
+          <p>{{ t.caption }}</p>
+          <span class="metric-detail">{{ t.detail }}</span>
+        </a>
+      }
+    </section>
+    <p class="counts-note">{{ countsNote() }} They are of {{ scopeText() }}.</p>
+  }
+
+  <div class="dashboard-grid">
+    @if (trust(); as rows) {
+      <section class="panel trust-panel" aria-labelledby="trust-title">
+        <header class="panel-header">
+          <div>
+            <h2 id="trust-title">Trust map</h2>
+            <p>Each issuer under the one that signed it, from the roots down.</p>
+          </div>
+          <a mat-button routerLink="/issuers">Issuers <app-icon name="arrow" /></a>
+        </header>
+        @if (rows.length > 0) {
+          <ul class="trust-list">
+            @for (row of rows; track row.issuer.ID) {
+              <li class="trust-row" [style.--depth]="row.depth">
+                <span class="trust-icon" aria-hidden="true">
+                  <app-icon [name]="row.depth === 0 ? 'shield' : 'layers'" />
+                </span>
+                <span class="trust-name">
+                  <a [routerLink]="['/issuers', row.issuer.ID]">{{ row.issuer.Label }}</a>
+                  <small
+                    >{{ row.issuer.Type | enumName: 'AuthorityType' }} ·
+                    {{ row.issuer.ProjectID | scopeName }}</small
+                  >
+                </span>
+                @if (row.issuer.Status !== ACTIVE) {
+                  <app-status-chip
+                    [label]="row.issuer.Status | enumName: 'IssuerStatus'"
+                    [tone]="statusTone(row.issuer.Status)"
+                  />
+                }
+              </li>
+            }
+          </ul>
+        } @else {
+          <app-empty-state
+            icon="shield"
+            title="No certification authority yet"
+            description="The setup guide leads from here to a first certificate."
+          >
+            <a mat-stroked-button routerLink="/issuers/setup" class="setup-link"
+              >Setup guide <app-icon name="arrow"
+            /></a>
+          </app-empty-state>
+        }
+      </section>
+    }
+
+    <div class="attention">
+      @if (expiring(); as rows) {
+        <section class="panel expiring-panel" aria-labelledby="expiring-title">
+          <header class="panel-header">
+            <div>
+              <h2 id="expiring-title">Expiring certificates</h2>
+              <p>Active, with a validity that ends within {{ days }} days: renew by the date.</p>
+            </div>
+            <a mat-button routerLink="/certificates">Certificates <app-icon name="arrow" /></a>
+          </header>
+          @if (rows.length > 0) {
+            <ul class="attention-list">
+              @for (c of rows; track c.ID) {
+                <li>
+                  <a class="attention-row" [routerLink]="['/certificates', c.ID]">
+                    <span class="attention-name">
+                      {{ c.Label || c.Subject
+                      }}<small>{{ tenant.issuerLabel(c.IKID) || c.Issuer }}</small>
+                    </span>
+                    <span class="attention-when">
+                      {{ c.NotAfter | rfc3339Date }}<small>{{ c.NotAfter | expiresIn }}</small>
+                    </span>
+                  </a>
+                </li>
+              }
+            </ul>
+            @if (expiringMore() > 0) {
+              <p class="panel-note more-note">
+                And {{ expiringMore() }} more: the Certificates page lists them by an expiry window.
+              </p>
+            } @else if (expiringMore() < 0) {
+              <p class="panel-note more-note">
+                The soonest of the newest certificates only: the Certificates page lists every one
+                by an expiry window.
+              </p>
+            }
+          } @else {
+            <p class="panel-note">No certificate expires within {{ days }} days.</p>
+          }
+        </section>
+      }
+
+      @if (pending(); as rows) {
+        <section class="panel pending-panel" aria-labelledby="pending-title">
+          <header class="panel-header">
+            <div>
+              <h2 id="pending-title">Issuers waiting for their certificate</h2>
+              <p>Each has its key: the tier with the parent key signs its request.</p>
+            </div>
+          </header>
+          @if (rows.length > 0) {
+            <ul class="attention-list">
+              @for (i of rows; track i.ID) {
+                <li>
+                  <span class="attention-row">
+                    <span class="attention-name">
+                      {{ i.Label
+                      }}<small
+                        >{{ i.Type | enumName: 'AuthorityType' }} · since
+                        {{ i.CreatedAt | relativeTime }}</small
+                      >
+                    </span>
+                    <a
+                      mat-stroked-button
+                      class="pending-link"
+                      [routerLink]="['/issuers', i.ID, 'chain']"
+                      >{{ canActivate() ? 'Activate' : 'Open' }}</a
+                    >
+                  </span>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="panel-note">No issuer waits for its certificate.</p>
+          }
+        </section>
+      }
+
+      @if (crls(); as rows) {
+        <section class="panel crls-panel" aria-labelledby="crls-title">
+          <header class="panel-header">
+            <div>
+              <h2 id="crls-title">CRLs to renew</h2>
+              <p>Past their next update, not there yet, or within the renewal period.</p>
+            </div>
+            <a mat-button routerLink="/revocation">Revocation <app-icon name="arrow" /></a>
+          </header>
+          @if (rows.length > 0) {
+            <ul class="attention-list">
+              @for (r of rows; track r.issuer.ID) {
+                <li>
+                  <span class="attention-row">
+                    <span class="attention-name">
+                      <a [routerLink]="['/issuers', r.issuer.ID, 'revocation']">{{
+                        r.issuer.Label
+                      }}</a>
+                      <small>
+                        @if (r.crl; as crl) {
+                          Next update {{ crl.NextUpdate | relativeTime }}
+                        } @else {
+                          {{ r.imported ? 'None imported' : 'None published' }}
+                        }
+                      </small>
+                    </span>
+                    <app-status-chip
+                      [label]="crlStates[r.state].label"
+                      [tone]="crlStates[r.state].tone"
+                    />
+                    @if (r.imported) {
+                      <a
+                        mat-stroked-button
+                        class="import-link"
+                        [routerLink]="['/issuers', r.issuer.ID, 'revocation']"
+                        >Import</a
+                      >
+                    } @else if (canPublish()) {
+                      <button
+                        mat-stroked-button
+                        type="button"
+                        class="publish-crl"
+                        [attr.aria-label]="'Publish a new CRL of ' + r.issuer.Label + ' now'"
+                        [disabled]="busy()"
+                        (click)="publish(r)"
+                      >
+                        Publish
+                      </button>
+                    }
+                  </span>
+                </li>
+              }
+            </ul>
+          } @else if (crlsUnread()) {
+            <p class="panel-note">The Revocation page lists the CRLs to renew.</p>
+          } @else {
+            <p class="panel-note">No CRL is due.</p>
+          }
+        </section>
+      }
     </div>
-    <p>Certificates across your issuers</p>
-    <span class="metric-detail">Awaiting connection</span></a
-  >
-  <div class="metric-card environment-card">
-    <div class="metric-title"><span>Organization</span><app-icon name="shield" /></div>
-    <div class="metric-value environment-value">
-      <span class="status-dot"></span> {{ session.org()?.Name || 'Signed in' }}
-    </div>
-    <p>{{ session.profile().Email }}</p>
-    <span class="metric-detail">{{ roleLabel() || 'Member' }}</span>
   </div>
-</section>
-
-<div class="dashboard-grid">
-  <section class="panel trust-panel" aria-labelledby="trust-title">
-    <header class="panel-header">
-      <div>
-        <h2 id="trust-title">Your trust overview</h2>
-        <p>From root authority to every certificate.</p>
-      </div>
-      <span class="subtle-tag">Chain of trust</span>
-    </header>
-    <div class="trust-map" aria-hidden="true">
-      <svg viewBox="0 0 540 190" preserveAspectRatio="xMidYMid meet">
-        <path
-          d="M270 66v33H135v30 M270 99h135v30"
-          stroke="#cad8ca"
-          stroke-width="1.5"
-          stroke-dasharray="4 4"
-          fill="none"
-        />
-        <circle cx="270" cy="99" r="3" fill="#a7bfa8" />
-      </svg>
-      <div class="map-node map-root">
-        <span class="map-icon"><app-icon name="shield" /></span>
-        <div>Root authority<small>The foundation of trust</small></div>
-      </div>
-      <div class="map-node map-issuer"><app-icon name="layers" /><span>Issuers</span></div>
-      <div class="map-node map-certificate">
-        <app-icon name="certificate" /><span>Certificates</span>
-      </div>
-    </div>
-    <div class="trust-description">
-      <h3>A place for your public key infrastructure</h3>
-      <p>
-        Your issuers and certificates will come together here.<br />Explore the workspace to see
-        what’s ahead.
-      </p>
-      <a mat-button routerLink="/issuers">Explore issuers <app-icon name="arrow" /></a>
-    </div>
-  </section>
-
-  <section class="panel quick-panel" aria-labelledby="quick-title">
-    <header class="panel-header">
-      <div>
-        <h2 id="quick-title">Quick access</h2>
-        <p>Find your way around.</p>
-      </div>
-    </header>
-    <a class="quick-link" routerLink="/issuers"
-      ><span class="quick-icon"><app-icon name="layers" /></span
-      ><span>Issuers<small>Manage your signing authorities</small></span
-      ><app-icon name="arrow"
-    /></a>
-    <a class="quick-link" routerLink="/certificates"
-      ><span class="quick-icon"><app-icon name="certificate" /></span
-      ><span>Certificates<small>Explore your certificate inventory</small></span
-      ><app-icon name="arrow"
-    /></a>
-    <a class="quick-link" routerLink="/settings"
-      ><span class="quick-icon"><app-icon name="settings" /></span
-      ><span>Settings<small>Your console preferences</small></span
-      ><app-icon name="arrow"
-    /></a>
-    <div class="workspace-note">
-      <span class="eyebrow">A foundation for what’s next</span>
-      <p>One workspace for the<br />complete certificate lifecycle.</p>
-      <app-icon name="shield" />
-    </div>
-  </section>
-
-  <section class="panel activity-panel" aria-labelledby="activity-title">
-    <header class="panel-header">
-      <div><h2 id="activity-title">Recent activity</h2></div>
-      <span class="subtle-tag">Workspace activity</span>
-    </header>
-    <app-empty-state
-      icon="activity"
-      title="A fresh start"
-      description="Issuer and certificate activity will appear here when your authority is connected."
-    />
-  </section>
-</div>
+}
