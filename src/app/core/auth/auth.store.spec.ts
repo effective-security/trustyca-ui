@@ -1,7 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { CallerScope } from 'src/services/trustyca/protogen/auth';
+import { SCOPE_ORG } from 'src/types';
 import { clearStorage, createTestApi, signIn, TestApi } from '../../testing/test-api';
+import { PREF_START_PROJECT, START_ALL_PROJECTS } from '../preferences/preferences.model';
 import { AuthStore, EXPIRY_MARGIN_MS } from './auth.store';
 import { safeReturnUrl } from './return-url';
 
@@ -103,6 +105,35 @@ describe('AuthStore', () => {
     api.storage.setAfterAuthRoute('/certificates?status=active');
     expect(await store.completeSignIn()).toBe('/certificates?status=active');
     expect(await store.completeSignIn()).toBe('/dashboard');
+  });
+
+  it('opens the start project of the org when a session starts in it', async () => {
+    signIn(api.user);
+    api.user.setProjectId('p2');
+    // nothing chosen: the project used last stays
+    await store.completeSignIn();
+    expect(store.projectId()).toBe('p2');
+
+    api.user.setPreference(SCOPE_ORG, PREF_START_PROJECT, 'p1');
+    await store.completeSignIn();
+    expect(store.projectId()).toBe('p1');
+
+    // a reload of the page is not a start: the selection of the visit stays
+    api.user.setProjectId('p2');
+    await store.loadSession();
+    expect(store.projectId()).toBe('p2');
+
+    api.user.setPreference(SCOPE_ORG, PREF_START_PROJECT, START_ALL_PROJECTS);
+    await store.completeSignIn();
+    expect(store.projectId()).toBe('');
+
+    // the choice belongs to its org: a switch to another one keeps what was used there
+    api.user.setProjectId('p2');
+    await store.switchOrg('org2');
+    expect(store.orgId()).toBe('org2');
+    expect(store.projectId()).toBe('');
+    await store.switchOrg('org1');
+    expect(store.projectId()).toBe('');
   });
 
   it('signs out with the revoke and opens the login', async () => {

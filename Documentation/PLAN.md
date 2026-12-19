@@ -660,8 +660,17 @@ only `pb.Orgs`, so it can run in parallel with phases 4 to 7.
       with the fake service (492 tests on 2026-12-18). Not yet run against
       the dev `trustycasvc`, and the key not yet used with
       `Auth.AuthenticateAPIKey`.
-- [ ] Settings page: preferences in `AppUser` (page size, default project,
-      date format) per user and per org.
+- [x] Settings page (DESIGN.md §8.8): rows per page, the format of dates
+      and times (in words, in numbers, in UTC) and the project a session
+      starts in, kept in the preferences of `AppUser`. A value of the person
+      holds everywhere and one of the organization wins there
+      (`core/preferences`: a model without Angular and the
+      `PreferencesStore`). The lists take their `Limit` from it (trust
+      anchors and API keys went from a fixed 50 to the preference, 25 by
+      default), `formatTime` and the date pipe write the format in force, and
+      `completeSignIn` opens the start project. Kept in the browser, not on
+      the server. No theme: the console has one. Tested with the fakes (502
+      tests on 2026-12-18); not looked at in a browser.
 - [x] Tests: member actions with a fake service (`org.spec.ts`); the
       secret is in one dialog, once, and nowhere after it closes; scope
       chips; the pages, the refusals and Retry of the keys (`api-keys.spec.ts`,

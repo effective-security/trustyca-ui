@@ -5,6 +5,7 @@ import { APIKey } from 'src/services/trustyca/protogen/orgs';
 import { pagedResource } from '../../core/api/paged-resource';
 import { ORGS_SERVICE } from '../../core/api/tokens';
 import { AuthStore } from '../../core/auth/auth.store';
+import { PreferencesStore } from '../../core/preferences/preferences.store';
 import { TenantStore } from '../../core/tenant/tenant.store';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm-dialog';
 import { ColumnDef } from '../../shared/data-table/column';
@@ -17,9 +18,6 @@ import { ApiKeySecretDialog } from './api-key-secret-dialog';
 import { apiKeyState, createdBy, scopeLabel } from './api-keys.model';
 import { CreateApiKeyDialog } from './create-api-key-dialog';
 import { RowAction } from './row-action';
-
-/** The page size of ListAPIKeys */
-const API_KEY_PAGE_SIZE = 50;
 
 /**
  * The API keys tab (DESIGN.md section 8.7): the keys of the org or of the
@@ -49,6 +47,8 @@ export class OrgApiKeys {
   private readonly notify = inject(NotifyService);
   private readonly confirm = inject(ConfirmService);
   protected readonly tenant = inject(TenantStore);
+  /** The page size of ListAPIKeys: the preference of the person (Settings) */
+  private readonly pageSize = inject(PreferencesStore).pageSize();
   protected readonly canRead = computed(() => this.session.can('/pb.Orgs/ListAPIKeys'));
   protected readonly canCreate = computed(() => this.session.can('/pb.Orgs/CreateAPIKey'));
   protected readonly canDelete = computed(() => this.session.can('/pb.Orgs/DeleteAPIKey'));
@@ -66,7 +66,7 @@ export class OrgApiKeys {
     loader: async ({ projectId }, cursor) => {
       const res = await this.orgs.listAPIKeys({
         ProjectID: projectId,
-        Limit: API_KEY_PAGE_SIZE,
+        Limit: this.pageSize,
         Cursor: cursor,
       });
       return { items: res.APIKeys, next: res.NextPage?.Cursor ?? '' };

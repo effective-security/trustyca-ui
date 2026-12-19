@@ -6,6 +6,7 @@ import { isCaUnavailable } from 'src/services/trustyca/rpc/errors';
 import { pagedResource } from '../../core/api/paged-resource';
 import { CA_SERVICE } from '../../core/api/tokens';
 import { AuthStore } from '../../core/auth/auth.store';
+import { PreferencesStore } from '../../core/preferences/preferences.store';
 import { CaUnavailable } from '../../shared/ca-state/ca-unavailable';
 import { ColumnDef } from '../../shared/data-table/column';
 import { DataTable } from '../../shared/data-table/data-table';
@@ -20,9 +21,6 @@ import { expiryState } from '../../shared/pipes/time';
 import { NotifyService } from '../../shared/notify/notify';
 import { StatusChip } from '../../shared/status-chip/status-chip';
 import { RegisterRootDialog } from './register-root-dialog';
-
-/** The page size of ListRoots */
-const ROOT_PAGE_SIZE = 50;
 
 /**
  * The trust anchors (DESIGN.md section 8.2): the roots of the org
@@ -54,12 +52,14 @@ export class Roots {
   private readonly pemDialog = inject(PemDialogService);
   private readonly notify = inject(NotifyService);
   protected readonly session = inject(AuthStore);
+  /** The page size of ListRoots: the preference of the person (Settings) */
+  private readonly pageSize = inject(PreferencesStore).pageSize();
 
   /** The anchors of the org */
   protected readonly orgRoots = pagedResource<{ orgId: string }, RootCertificate>({
     params: () => (this.session.orgId() ? { orgId: this.session.orgId() } : undefined),
     loader: async (_p, cursor) => {
-      const res = await this.ca.listRoots({ Limit: ROOT_PAGE_SIZE, Cursor: cursor });
+      const res = await this.ca.listRoots({ Limit: this.pageSize, Cursor: cursor });
       return { items: res.Roots, next: res.NextPage?.Cursor ?? '' };
     },
   });
