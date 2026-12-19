@@ -85,6 +85,12 @@ export const CA_ROUTES: Routes = [
           import('../certificates/issue-certificate').then((m) => m.IssueCertificate),
       },
       {
+        path: 'certificates/:id',
+        title: 'Certificate · Trusty CA',
+        loadComponent: () =>
+          import('../certificates/certificate-details').then((m) => m.CertificateDetails),
+      },
+      {
         path: 'profiles',
         title: 'Profiles · Trusty CA',
         loadComponent: () => import('../profiles/profiles').then((m) => m.Profiles),

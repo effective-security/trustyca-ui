@@ -35,6 +35,9 @@
         <button mat-stroked-button type="button" class="bundle-button" (click)="downloadBundle()">
           <app-icon name="download" />Certificate and chain in one file
         </button>
+        <a mat-stroked-button class="open-link" [routerLink]="['/certificates', c.ID]">
+          Open the certificate
+        </a>
         <button mat-flat-button type="button" class="another-button" (click)="another()">
           <app-icon name="plus" />Issue another
         </button>

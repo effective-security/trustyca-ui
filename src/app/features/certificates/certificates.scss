@@ -1,0 +1,13 @@
+// A cell of the list keeps to one line: a subject, the name of an issuer
+// and a serial number can be long, and the whole of it is in the title.
+// The table sizes its columns by their content, so the cell bounds itself.
+.row-clip {
+  display: block;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row-clip.subject {
+  max-width: 320px;
+}

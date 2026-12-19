@@ -1,0 +1,210 @@
+<a class="back-link" routerLink="/certificates"><app-icon name="arrowLeft" />All certificates</a>
+@if (certificate(); as c) {
+  <div class="certificate-page">
+    <div class="issuer-heading">
+      <div class="issuer-identity">
+        <p class="eyebrow">Certificate</p>
+        <h1>{{ title() }}</h1>
+        @if (c.Label) {
+          <p class="issuer-subject">{{ c.Subject }}</p>
+        }
+        <div class="issuer-chips">
+          <app-status-chip
+            [label]="status() | enumName: 'CertificateStatus'"
+            [tone]="statusTone(status())"
+          />
+          <span class="subtle-tag">{{ c.ProjectID | scopeName }}</span>
+          @if (c.Profile) {
+            <span class="subtle-tag">{{ c.Profile }}</span>
+          }
+        </div>
+        @if (signer(); as i) {
+          <p class="issued-by">
+            Issued by <a class="issuer-link" [routerLink]="['/issuers', i.ID]">{{ i.Label }}</a>
+          </p>
+        }
+      </div>
+    </div>
+
+    <section class="panel" aria-labelledby="record-title">
+      <header class="panel-header">
+        <div>
+          <h2 id="record-title">Record</h2>
+          <p>What the server recorded when it signed, and the status it answers now.</p>
+        </div>
+      </header>
+      @if (live.error()) {
+        <div class="panel-body">
+          <app-request-error
+            class="status-error"
+            [error]="live.error()"
+            context="Could not check the status now: the one shown is the recorded one"
+            [allowRetry]="true"
+            (retry)="live.reload()"
+          />
+        </div>
+      }
+      <app-kv-list class="record-facts" [items]="facts()" [wide]="true" />
+    </section>
+
+    <section class="panel" aria-labelledby="label-title">
+      <header class="panel-header">
+        <div>
+          <h2 id="label-title">Label and metadata</h2>
+          <p>
+            What a client keeps with the certificate to find it by. Not part of the certificate.
+          </p>
+        </div>
+        @if (canLabel() && !editing()) {
+          <div class="panel-tools">
+            <button mat-stroked-button type="button" class="edit-button" (click)="edit(c)">
+              <app-icon name="edit" />Edit
+            </button>
+          </div>
+        }
+      </header>
+      @if (editing()) {
+        <form class="panel-body ca-form label-form" [formGroup]="form" (ngSubmit)="save(c)">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Label</mat-label>
+            <input
+              matInput
+              class="certificate-label"
+              formControlName="label"
+              [maxlength]="maxLabel"
+              autocomplete="off"
+            />
+            <mat-hint>A name to find the certificate by; empty for none.</mat-hint>
+            @if (form.controls.label.hasError('maxBytes')) {
+              <mat-error>At most {{ maxLabel }} bytes: fewer characters outside ASCII.</mat-error>
+            }
+          </mat-form-field>
+          @if (metadataInForm()) {
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Metadata</mat-label>
+              <textarea
+                matInput
+                class="metadata-input"
+                rows="4"
+                formControlName="metadata"
+                spellcheck="false"
+                placeholder="owner=payments-team"
+              ></textarea>
+              <mat-hint>One key=value per line. The lines replace the metadata.</mat-hint>
+              @if (form.controls.metadata.errors?.['metadata']; as problem) {
+                <mat-error>{{ problem }}</mat-error>
+              }
+            </mat-form-field>
+          } @else {
+            <p class="panel-note metadata-kept">
+              The metadata has an entry this form cannot write as a key=value line. It stays as it
+              is: only the label is changed.
+            </p>
+          }
+          <app-request-error [error]="op.error()" context="The label was not saved" />
+          <div class="form-actions">
+            <button
+              mat-button
+              type="button"
+              class="cancel-button"
+              [disabled]="op.busy()"
+              (click)="cancel()"
+            >
+              Cancel
+            </button>
+            <button mat-flat-button type="submit" class="save-button" [disabled]="op.busy()">
+              {{ op.busy() ? 'Saving…' : 'Save' }}
+            </button>
+          </div>
+        </form>
+      } @else {
+        <app-kv-list class="label-facts" [items]="labelFacts()" [wide]="true" />
+      }
+    </section>
+
+    <section class="panel" aria-labelledby="decoded-title">
+      <header class="panel-header">
+        <div>
+          <h2 id="decoded-title">In the certificate</h2>
+          <p>
+            Read from the certificate in this browser. Nothing is verified here: no signature, no
+            chain.
+          </p>
+        </div>
+      </header>
+      @if (reading()?.problem; as problem) {
+        <p class="panel-note not-read">
+          The console could not read this certificate ({{ problem }}). The record above and the file
+          below are the server's.
+        </p>
+      } @else {
+        <app-kv-list class="decoded-facts" [items]="decoded()" [wide]="true" />
+      }
+    </section>
+
+    <section class="panel" aria-labelledby="files-title">
+      <header class="panel-header">
+        <div>
+          <h2 id="files-title">Files</h2>
+          <p>The certificate and the chain of its issuers, in PEM.</p>
+        </div>
+        <div class="panel-tools file-actions">
+          <button
+            mat-stroked-button
+            type="button"
+            class="bundle-button"
+            (click)="downloadBundle(c)"
+          >
+            <app-icon name="download" />Certificate and chain in one file
+          </button>
+        </div>
+      </header>
+      <div class="panel-body certificate-files">
+        <app-pem-viewer
+          class="certificate-pem"
+          title="Certificate"
+          [pem]="c.Pem"
+          [fileName]="fileStem() + '.pem'"
+        />
+        @if (c.IssuersPem) {
+          <app-pem-viewer
+            class="chain-pem"
+            title="Chain"
+            [pem]="c.IssuersPem"
+            [fileName]="fileStem() + '.chain.pem'"
+          />
+        }
+      </div>
+    </section>
+  </div>
+} @else if (unavailable()) {
+  <section class="panel">
+    <app-ca-unavailable [error]="row.error()" (retry)="reload()" />
+  </section>
+} @else if (failure(); as err) {
+  <section class="panel">
+    <app-empty-state
+      icon="warning"
+      [title]="err.kind === 'not-found' ? 'No such certificate' : err.title"
+      [description]="
+        err.kind === 'not-found'
+          ? 'There is no certificate with this ID in the organization, or it belongs to a project you cannot read.'
+          : err.detail
+      "
+    >
+      @if (err.kind === 'not-found') {
+        <a mat-stroked-button routerLink="/certificates"
+          >All certificates <app-icon name="arrow"
+        /></a>
+      } @else {
+        <button mat-stroked-button type="button" class="retry-load" (click)="reload()">
+          Try again
+        </button>
+      }
+    </app-empty-state>
+  </section>
+} @else {
+  <section class="panel">
+    <p class="panel-note" role="status">Loading the certificate…</p>
+  </section>
+}

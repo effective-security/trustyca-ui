@@ -28,7 +28,10 @@
       emptyDescription="A Root issuer registered here becomes an anchor; an external root can be registered too."
     >
       <ng-container *appColumn="'Subject' of orgRoots; header: 'Subject'; primary: true; let r"
-        >{{ r.Subject }}<small class="row-sub">SKID {{ r.SKID | fingerprint }}</small></ng-container
+        >{{ r.Subject
+        }}<small class="row-sub" [title]="'SKID ' + (r.SKID | fingerprint)"
+          >SKID {{ r.SKID | fingerprint }}</small
+        ></ng-container
       >
       <ng-container *appColumn="'Trust' of orgRoots; header: 'Trust'; width: '110px'; let r">
         <app-status-chip [label]="r.Trust | enumName: 'Trust'" tone="neutral" />

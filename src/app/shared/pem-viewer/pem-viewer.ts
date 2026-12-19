@@ -4,7 +4,7 @@ import { downloadText } from '../files/download';
 import { parsePemBlocks } from '../forms/validators';
 import { Icon } from '../icon/icon';
 
-/** A PEM text with copy and download; the parsed summary comes with the X.509 decoder */
+/** A PEM text with copy and download; what a certificate says is read by shared/pki/x509 */
 @Component({
   selector: 'app-pem-viewer',
   imports: [MatButtonModule, Icon],

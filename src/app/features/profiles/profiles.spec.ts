@@ -81,6 +81,15 @@ describe('Profiles', () => {
   const snackBar = () => document.querySelector('.mat-mdc-snack-bar-label')?.textContent ?? '';
 
   describe('list', () => {
+    it('gives a clipped cell its own text as the hover title', async () => {
+      const el = page(await open('/profiles'));
+      const clipped = Array.from(el.querySelectorAll('.row-sub'));
+      expect(clipped.length).toBeGreaterThan(0);
+      for (const cell of clipped) {
+        expect(cell.getAttribute('title')).toBe(cell.textContent?.trim());
+      }
+    });
+
     it('lists the profiles of the org with their issuer, scope and status', async () => {
       const h = await open('/profiles');
       const el = page(h);
