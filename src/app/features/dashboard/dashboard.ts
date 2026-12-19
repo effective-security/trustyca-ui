@@ -12,7 +12,7 @@ import {
 } from 'src/services/trustyca/protogen/pkix';
 import { isCaUnavailable } from 'src/services/trustyca/rpc/errors';
 import { INITIAL_CURSOR } from '../../core/api/paged-resource';
-import { CA_SERVICE } from '../../core/api/tokens';
+import { CA_SERVICE, ORGS_SERVICE } from '../../core/api/tokens';
 import { AuthStore } from '../../core/auth/auth.store';
 import { TenantStore } from '../../core/tenant/tenant.store';
 import { CaUnavailable } from '../../shared/ca-state/ca-unavailable';
@@ -30,6 +30,7 @@ import { formatTime } from '../../shared/pipes/time';
 import { StatusChip, issuerStatusTone } from '../../shared/status-chip/status-chip';
 import { expiringBefore } from '../certificates/certificates.model';
 import { loadIssuers } from '../issuers/issuer-list';
+import { eventActor, eventTarget } from '../org/events.model';
 import { loadCrls } from '../revocation/crl-list';
 import { CRL_STATES, publishIssuerRequest, publishedText } from '../revocation/revocation.model';
 import {
@@ -84,6 +85,8 @@ const TILE_ICONS: Readonly<Record<TileKey, IconName>> = {
 
 /** The rows of a panel before "and N more" */
 const PANEL_ROWS = 8;
+/** The events of the activity panel: the newest ones */
+const ACTIVITY_ROWS = 8;
 
 /**
  * The dashboard (DESIGN.md section 9): is the PKI of the scope healthy, and
@@ -95,6 +98,7 @@ const PANEL_ROWS = 8;
  * and what asks for something to be done: the certificates that expire
  * within 30 days, the issuers that wait for their certificate, and the
  * CRLs to renew, published here for who may or imported for an upstream CA.
+ * Last, the recent activity: the newest audit events (`Orgs.ListEvents`).
  */
 @Component({
   selector: 'app-dashboard',
@@ -120,6 +124,7 @@ const PANEL_ROWS = 8;
 })
 export class Dashboard {
   private readonly ca = inject(CA_SERVICE);
+  private readonly orgs = inject(ORGS_SERVICE);
   private readonly notify = inject(NotifyService);
   protected readonly session = inject(AuthStore);
   protected readonly tenant = inject(TenantStore);
@@ -299,11 +304,42 @@ export class Dashboard {
   });
   protected readonly crlStates = CRL_STATES;
   protected readonly canPublish = computed(() => this.session.can('/pb.CA/PublishCrls'));
-  private readonly action = new RowAction(this.notify, () => this.data.reload());
+  private readonly action = new RowAction(this.notify, () => this.reload());
   /** True while a publish is in flight: every publish control waits */
   protected readonly busy = this.action.busy;
 
   protected readonly statusTone = issuerStatusTone;
+
+  /**
+   * The newest audit events of the scope. They come from the organization
+   * service, not from the CA: the panel has its own read, and shows while
+   * the CA is not available.
+   */
+  protected readonly activity = resource({
+    params: () => {
+      const orgId = this.session.orgId();
+      return orgId && this.session.can('/pb.Orgs/ListEvents')
+        ? { orgId, projectId: this.tenant.projectId() }
+        : undefined;
+    },
+    loader: async ({ params }) => {
+      const res = await this.orgs.listEvents({
+        ProjectID: params.projectId,
+        Limit: ACTIVITY_ROWS,
+        Cursor: INITIAL_CURSOR,
+      });
+      return res.Events;
+    },
+  });
+  protected readonly canAudit = computed(() => this.session.can('/pb.Orgs/ListEvents'));
+  protected readonly actor = eventActor;
+  protected readonly target = eventTarget;
+
+  /** Reads the dashboard again: the counts and the lists, and the events */
+  protected reload(): void {
+    this.data.reload();
+    this.activity.reload();
+  }
   protected readonly ACTIVE = IssuerStatus_Enum.Active;
 
   /** Signs the CRL of the issuer now; the dashboard is read again whatever the answer */

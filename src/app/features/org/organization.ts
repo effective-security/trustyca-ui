@@ -18,9 +18,10 @@ const TABS: readonly OrgTab[] = [
   { label: 'Members', path: 'members', requires: '/pb.Orgs/GetMembers' },
   { label: 'API keys', path: 'api-keys', requires: '/pb.Orgs/ListAPIKeys' },
   { label: 'Approvals', path: 'approvals', requires: '/pb.CA/GetPolicy' },
+  { label: 'Audit', path: 'audit', requires: '/pb.Orgs/ListEvents' },
 ];
 
-/** The organization of the session: General, Projects, Members, API keys and Approvals */
+/** The organization of the session: General, Projects, Members, API keys, Approvals and Audit */
 @Component({
   selector: 'app-organization',
   imports: [MatTabsModule, RouterLink, RouterLinkActive, RouterOutlet, PageHeading],

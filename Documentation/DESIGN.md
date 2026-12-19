@@ -1,9 +1,9 @@
 # Trusty CA Console Design
 
 The console serves tenant members. [PLAN.md](PLAN.md) tracks delivery.
-Phases 0–5 and 11 are implemented. Phase 12 covers first sign-in and the
-handoff between tiers. Certificate management, revocation, members, API
-keys and the dashboard still have planned work.
+Phases 0–9 and 11 are implemented. Phase 12 covers first sign-in and the
+handoff between tiers; its browser acceptance pass is open. Hardening and
+deployment (phase 10) are planned work.
 
 Reviewed against the sibling checkout `../trustyca` at `90e7b00` on
 2026-12-18. The server contracts are in `api/pb/protos`, the tenancy and
@@ -324,7 +324,7 @@ Profiles                /profiles              (also /profiles/catalog, the temp
 Trust anchors           /roots
 Revocation              /revocation            (CRLs per issuer, revoked certificates)
 Lookup                  /lookup                (CIS: status of any certificate by serial, SKID, SHA-256)
-Organization            /org                   (General, Projects, Members, API keys, Approvals)
+Organization            /org                   (General, Projects, Members, API keys, Approvals, Audit)
 ---
 profile menu            Account, Settings, Switch organization, Sign out
 ```
@@ -332,8 +332,8 @@ profile menu            Account, Settings, Switch organization, Sign out
 The sidebar shows the entries in two groups, "Workspace" (the CA pages) and
 "Administration" (Organization); an entry names the method it needs and is
 hidden once the caller scope denies it (Ceremonies needs `ListCeremonies`;
-the Organization tabs Members, API keys and Approvals do the same with
-`GetMembers`, `ListAPIKeys` and `CA.GetPolicy`). The org switcher
+the Organization tabs Members, API keys, Approvals and Audit do the same
+with `GetMembers`, `ListAPIKeys`, `CA.GetPolicy` and `ListEvents`). The org switcher
 is the organization block at the top of the sidebar: a menu of
 `GetUserOrgs` (read when it first opens) that calls `SelectOrg` and lands
 on the home of the new org; "All organizations" opens the selection page,
@@ -827,6 +827,28 @@ Tabs under `/org`:
   ceremony (`CreateCeremony{PolicyChange}`), which is under the policy in
   force, so one person cannot lower the number and then act alone. The tab
   loads the CA services (`provideCaApi()` on its route).
+- **Audit**: the events of `Orgs.ListEvents` (BE-3), newest first, for the
+  organization or the project of the toolbar as `ProjectID`; a member with
+  project grants only gets the org-wide events and those of its projects.
+  A row has the time, the title of the event with its description, its
+  type, who did it (the email, or "The service" for what a task or the
+  server did by itself) and the project. Cursor paging, with the page size
+  of the settings. Its rules are `features/org/events.model.ts`.
+
+  | Filter | Sends |
+  | ------ | ----- |
+  | Event | `Type`: one event type, offered in groups (organization, projects, members, sign-in and API keys, issuers and roots, profiles, certificates and CRLs, ceremonies); every type of the API is in one group, which a test holds |
+  | From, To | Two days in local time. `After` is the start of the first, `Before` the start of the day after the last, so both days are in: the server takes `After` inclusive and `Before` exclusive. One bound alone is sent alone. |
+
+  A last day before the first is refused by the server, so the console
+  sends nothing then and says what is wrong. The title of an event links
+  to the page of what it is about: the record `ReferenceID` names when the
+  console has its page (an issuer, a profile, a ceremony, a revoked
+  certificate), or else the list or the tab it belongs to (Certificates
+  for an issued certificate, which the event does not name; Revocation for
+  a CRL; Roots; the Members, API keys, Approvals and Projects tabs). A
+  sign-in and a change of the organization itself link nowhere. The record
+  may be gone since: its page says so.
 
 ### 8.8 Account and settings
 
@@ -1198,11 +1220,14 @@ SVG carries the sentence as its name. One series has one color, checked
 for contrast on the panel; text keeps the text colors. Chart.js stays
 out: a library would implement the same interface if a chart needs one.
 
-**Not built yet.** The activity panel reads `Orgs.ListEvents` (BE-3, done
-in `trustyca`): the newest page of the org, or of the selected project as
-`ProjectID`, with `Type`, `After` and `Before` filters and cursor paging;
-a member with project grants only gets the org-wide events and those of
-its projects.
+**Recent activity.** Under the grid, for a role that lists events: the
+newest eight of `Orgs.ListEvents{ProjectID, Limit: 8}` for the scope of
+the dashboard, each with its title and description, how long ago and by
+whom, the title linked as on the Audit tab (section 8.7), and a link to
+that tab. The events come from the organization service, not from the CA,
+so the panel has its own read: it shows while the CA is not available,
+and a failure of its read stays in the panel, with Retry. Refresh and a
+publish from the dashboard read it again.
 
 ## 10. Data access layer
 
@@ -1498,5 +1523,5 @@ The console does not need the JSON route of `pb.CA` on the `wfe` that the
 backend plan lists as a follow-up for the Web UI (section 2.1).
 
 Open items of the console itself: client-side CSR and key generation (Web
-Crypto, download of a PKCS#8 key), delta views of CRLs, an audit page using
-BE-3, dark theme, and the mobile shell.
+Crypto, download of a PKCS#8 key), delta views of CRLs, dark theme, and the
+mobile shell.

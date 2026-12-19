@@ -23,6 +23,7 @@ import {
   APIKeysResponse,
   EventsResponse,
   GetProjectRequest,
+  ListEventsRequest,
   ListProjectsRequest,
   Org,
   OrgAccess,
@@ -38,7 +39,11 @@ import {
   UserOrgsResponse,
 } from 'src/services/trustyca/protogen/orgs';
 import { ServerStatusResponse } from 'src/services/trustyca/protogen/status';
-import { ItemStatus_Enum, RecordsResult } from 'src/services/trustyca/protogen/types';
+import {
+  Event as AuditEvent,
+  ItemStatus_Enum,
+  RecordsResult,
+} from 'src/services/trustyca/protogen/types';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { AuthorizeOptions, IAuthService } from 'src/services/trustyca/rpc/AuthService';
 import { IOrgsService } from 'src/services/trustyca/rpc/OrgsService';
@@ -135,6 +140,7 @@ export const OWNER_METHODS = [
 export const VIEWER_METHODS = [
   '/pb.Orgs/GetOrg',
   '/pb.Orgs/ListProjects',
+  '/pb.Orgs/ListEvents',
   '/pb.CA/ListIssuers',
   '/pb.CA/GetIssuer',
   '/pb.CA/ListRoots',
@@ -477,7 +483,23 @@ export class FakeOrgsService implements Partial<IOrgsService> {
     this.projects = this.projects.map((x) => (x.ID === p.ID ? p : x));
     return p;
   });
-  listEvents = vi.fn(async () => EventsResponse.create());
+  /** The audit events of the org; the list filters them as the server does and gives the newest first */
+  events: AuditEvent[] = [];
+  listEvents = vi.fn(async (req: PartialMessage<ListEventsRequest> = {}) => {
+    const at = (e: AuditEvent) => Date.parse(e.CreatedAt);
+    return EventsResponse.create({
+      Events: this.events
+        .filter(
+          (e) =>
+            (!req.ProjectID || e.ProjectID === req.ProjectID) &&
+            (!req.Type || e.Type === req.Type) &&
+            (!req.After || at(e) >= Date.parse(req.After)) &&
+            (!req.Before || at(e) < Date.parse(req.Before)),
+        )
+        .sort((a, b) => at(b) - at(a))
+        .slice(0, req.Limit || undefined),
+    });
+  });
   getUserMemberships = vi.fn(async () =>
     UserMemberships.create({ Org: this.orgs[0], Memberships: [] }),
   );

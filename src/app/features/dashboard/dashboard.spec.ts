@@ -5,6 +5,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { RpcError } from '@protobuf-ts/runtime-rpc';
 import { CertificatesResponse, SummaryResponse } from 'src/services/trustyca/protogen/ca';
 import { Role_Enum } from 'src/services/trustyca/protogen/orgs';
+import { Event as AuditEvent, EventType_Enum } from 'src/services/trustyca/protogen/types';
 import {
   AuthorityType_Enum,
   CertificateStatus_Enum,
@@ -490,6 +491,106 @@ describe('Dashboard', () => {
       api.auth.scope = callerScope(Role_Enum.Viewer, ['/pb.CA/GetSummary', '/pb.CA/ListIssuers']);
       el = page(await open());
       expect(el.querySelector('.chart-panel')).toBeNull();
+    });
+  });
+
+  describe('recent activity', () => {
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    const events = () => [
+      AuditEvent.create({
+        ID: 'e1',
+        OrgID: 'org1',
+        Type: EventType_Enum.CertificateRevoked,
+        Title: 'Certificate revoked',
+        Description: 'certificate "CN=old.acme.test" revoked: KeyCompromise',
+        ReferenceID: 'c4',
+        Email: 'user1@trustyca.io',
+        CreatedAt: ago(5),
+      }),
+      AuditEvent.create({
+        ID: 'e2',
+        OrgID: 'org1',
+        ProjectID: 'p1',
+        Type: EventType_Enum.UserSignedIn,
+        Title: 'User signed in',
+        CreatedAt: ago(90),
+      }),
+    ];
+
+    it('lists the newest events of the organization, with who and a way to what they are about', async () => {
+      api.orgs.events = events();
+      const el = page(await open());
+      expect(text(el, '.activity-panel h2')).toBe('Recent activity');
+      const rows = Array.from(el.querySelectorAll<HTMLElement>('.activity-list .attention-row'));
+      expect(rows.length).toBe(2);
+      expect(text(rows[0], '.attention-name a')).toBe('Certificate revoked');
+      expect(rows[0].querySelector('.attention-name a')?.getAttribute('href')).toBe(
+        '/certificates/c4',
+      );
+      expect(text(rows[0], '.attention-name small')).toBe(
+        'certificate "CN=old.acme.test" revoked: KeyCompromise',
+      );
+      expect(text(rows[0], '.attention-when small')).toBe('user1@trustyca.io');
+      // a sign-in has no page, and what no person did is by the service
+      expect(rows[1].querySelector('a')).toBeNull();
+      expect(text(rows[1], '.event-title')).toBe('User signed in');
+      expect(text(rows[1], '.attention-when small')).toBe('The service');
+      expect(el.querySelector('.activity-panel .panel-header a')?.getAttribute('href')).toBe(
+        '/org/audit',
+      );
+      expect(api.orgs.listEvents).toHaveBeenCalledExactlyOnceWith({
+        ProjectID: '',
+        Limit: 8,
+        Cursor: 'initial',
+      });
+    });
+
+    it('follows the selected project and is read again on Refresh', async () => {
+      api.orgs.events = events();
+      TestBed.inject(TenantStore).selectProject('p1');
+      const harness = await open();
+      expect(api.orgs.listEvents).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ProjectID: 'p1' }),
+      );
+      expect(page(harness).querySelectorAll('.activity-list .attention-row').length).toBe(1);
+      page(harness).querySelector<HTMLElement>('.refresh-button')?.click();
+      await flush(harness);
+      expect(api.orgs.listEvents).toHaveBeenCalledTimes(2);
+    });
+
+    it('says when nothing is recorded', async () => {
+      const el = page(await open());
+      expect(text(el, '.activity-none')).toBe('Nothing is recorded yet.');
+    });
+
+    it('shows while the CA is not available', async () => {
+      api.orgs.events = events();
+      api.ca.listIssuers.mockRejectedValueOnce(
+        new CaUnavailableError(new RpcError('CA is not available', 'UNAVAILABLE')),
+      );
+      const el = page(await open());
+      expect(el.querySelector('app-ca-unavailable')).not.toBeNull();
+      expect(el.querySelectorAll('.activity-list .attention-row').length).toBe(2);
+    });
+
+    it('keeps a failed read to its panel, with a retry', async () => {
+      api.orgs.events = events();
+      api.orgs.listEvents.mockRejectedValueOnce(new RpcError('database is down', 'INTERNAL'));
+      const harness = await open();
+      const el = page(harness);
+      // the tiles are there: the events are another read
+      expect(text(tile(el, 'certificates'), '.metric-value')).toBe('1240');
+      expect(text(el, '.activity-panel app-request-error')).toContain('Could not read the events');
+      el.querySelector<HTMLButtonElement>('.activity-panel .retry-button')?.click();
+      await flush(harness);
+      expect(page(harness).querySelectorAll('.activity-list .attention-row').length).toBe(2);
+    });
+
+    it('is left out for a role that does not read the events', async () => {
+      api.auth.scope = callerScope(Role_Enum.Viewer, ['/pb.CA/ListIssuers']);
+      const el = page(await open());
+      expect(el.querySelector('.activity-panel')).toBeNull();
+      expect(api.orgs.listEvents).not.toHaveBeenCalled();
     });
   });
 

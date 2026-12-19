@@ -2,7 +2,7 @@
   title="Dashboard"
   description="The certification authorities and certificates of your scope, and what needs attention."
 >
-  <button mat-stroked-button type="button" class="refresh-button" (click)="data.reload()">
+  <button mat-stroked-button type="button" class="refresh-button" (click)="reload()">
     <app-icon name="refresh" />Refresh
   </button>
 </app-page-heading>
@@ -302,4 +302,52 @@
       }
     </div>
   </div>
+}
+
+@if (canAudit()) {
+  <section class="panel activity-panel" aria-labelledby="activity-title">
+    <header class="panel-header">
+      <div>
+        <h2 id="activity-title">Recent activity</h2>
+        <p>What was last done in {{ scopeText() }}, and by whom.</p>
+      </div>
+      <a mat-button routerLink="/org/audit">Audit <app-icon name="arrow" /></a>
+    </header>
+    @if (activity.error()) {
+      <div class="panel-body">
+        <app-request-error
+          [error]="activity.error()"
+          context="Could not read the events"
+          [allowRetry]="true"
+          (retry)="activity.reload()"
+        />
+      </div>
+    } @else if (!activity.hasValue()) {
+      <p class="panel-note" role="status">Reading the events…</p>
+    } @else {
+      <ul class="attention-list activity-list">
+        @for (e of activity.value(); track e.ID) {
+          <li>
+            <span class="attention-row">
+              <span class="attention-name">
+                @if (target(e); as commands) {
+                  <a [routerLink]="commands">{{ e.Title || (e.Type | enumName: 'EventType') }}</a>
+                } @else {
+                  <span class="event-title">{{ e.Title || (e.Type | enumName: 'EventType') }}</span>
+                }
+                @if (e.Description) {
+                  <small>{{ e.Description }}</small>
+                }
+              </span>
+              <span class="attention-when">
+                {{ e.CreatedAt | relativeTime }}<small>{{ actor(e) }}</small>
+              </span>
+            </span>
+          </li>
+        } @empty {
+          <li class="activity-none">Nothing is recorded yet.</li>
+        }
+      </ul>
+    }
+  </section>
 }

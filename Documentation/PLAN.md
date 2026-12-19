@@ -864,10 +864,26 @@ Goal: the landing page reports the health of the tenant's PKI.
       shows with Retry. The CRLs are read (`GetCRL` an issuer) only when
       the summary counts one to renew. A role without `GetSummary` gets
       the tiles of the lists it reads.
-- [ ] The recent activity panel from `Orgs.ListEvents` (BE-3, done in
+- [x] The recent activity panel from `Orgs.ListEvents` (BE-3, done in
       `trustyca`) and an Audit tab under Organization: newest first, the
       `Type`, `After` and `Before` filters, cursor paging, the selected
       project as `ProjectID`.
+      The Audit tab is `/org/audit` (`org-audit.ts`), for a role with
+      `ListEvents`; its rules are `events.model.ts`. The type filter
+      offers every event type of the API in groups. The days are two date
+      fields in local time: `After` is the start of the first day and
+      `Before` the start of the day after the last, so both are in; a last
+      day before the first sends nothing and says so. The title of an
+      event links to the record it names, or to the list or tab it
+      belongs to. The dashboard lists the newest eight events under the
+      grid, with its own read, so it shows while the CA is not available.
+      The fake of the organization service now filters events as the
+      server does, and the Viewer of the specs lists events, as the API
+      allows. Tested with the fakes: 810 tests on 2026-12-19
+      (`events.model.spec.ts`, `org-audit.spec.ts`, the activity tests of
+      `dashboard.spec.ts`). Not run against the dev `trustycasvc`, so the
+      texts of real events were read in the server code only; not looked
+      at in a browser.
 - [x] Tests: tile derivation from fixture pages; due computations shared
       with phase 7.
       `dashboard.model.spec.ts` (the counts of the summary and of the
