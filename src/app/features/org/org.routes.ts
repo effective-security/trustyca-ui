@@ -37,6 +37,11 @@ export const ORG_ROUTES: Routes = [
         providers: [provideCaApi()],
         loadComponent: () => import('./org-approvals').then((m) => m.OrgApprovals),
       },
+      {
+        path: 'audit',
+        title: 'Audit · Trusty CA',
+        loadComponent: () => import('./org-audit').then((m) => m.OrgAudit),
+      },
     ],
   },
 ];

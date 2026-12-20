@@ -132,8 +132,9 @@ describe('Organization approvals', () => {
       'Members',
       'API keys',
       'Approvals',
+      'Audit',
     ]);
-    click(el, '.org-tabs a:last-child');
+    click(el, '.org-tabs a:nth-child(5)');
     await flush(h);
     expect(url()).toBe('/org/approvals');
     expect(api.ca.getPolicy).toHaveBeenCalledWith({ ProjectID: '' });

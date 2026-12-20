@@ -1,9 +1,9 @@
 # Trusty CA Console Design
 
 The console serves tenant members. [PLAN.md](PLAN.md) tracks delivery.
-Phases 0–5 and 11 are implemented. Phase 12 covers first sign-in and the
-handoff between tiers. Certificate management, revocation, members, API
-keys and the dashboard still have planned work.
+Phases 0–9 and 11 are implemented. Phase 12 covers first sign-in and the
+handoff between tiers; its browser acceptance pass is open. Hardening and
+deployment (phase 10) are planned work.
 
 Reviewed against the sibling checkout `../trustyca` at `90e7b00` on
 2026-12-18. The server contracts are in `api/pb/protos`, the tenancy and
@@ -324,7 +324,7 @@ Profiles                /profiles              (also /profiles/catalog, the temp
 Trust anchors           /roots
 Revocation              /revocation            (CRLs per issuer, revoked certificates)
 Lookup                  /lookup                (CIS: status of any certificate by serial, SKID, SHA-256)
-Organization            /org                   (General, Projects, Members, API keys, Approvals)
+Organization            /org                   (General, Projects, Members, API keys, Approvals, Audit)
 ---
 profile menu            Account, Settings, Switch organization, Sign out
 ```
@@ -332,8 +332,8 @@ profile menu            Account, Settings, Switch organization, Sign out
 The sidebar shows the entries in two groups, "Workspace" (the CA pages) and
 "Administration" (Organization); an entry names the method it needs and is
 hidden once the caller scope denies it (Ceremonies needs `ListCeremonies`;
-the Organization tabs Members, API keys and Approvals do the same with
-`GetMembers`, `ListAPIKeys` and `CA.GetPolicy`). The org switcher
+the Organization tabs Members, API keys, Approvals and Audit do the same
+with `GetMembers`, `ListAPIKeys`, `CA.GetPolicy` and `ListEvents`). The org switcher
 is the organization block at the top of the sidebar: a menu of
 `GetUserOrgs` (read when it first opens) that calls `SelectOrg` and lands
 on the home of the new org; "All organizations" opens the selection page,
@@ -827,6 +827,28 @@ Tabs under `/org`:
   ceremony (`CreateCeremony{PolicyChange}`), which is under the policy in
   force, so one person cannot lower the number and then act alone. The tab
   loads the CA services (`provideCaApi()` on its route).
+- **Audit**: the events of `Orgs.ListEvents` (BE-3), newest first, for the
+  organization or the project of the toolbar as `ProjectID`; a member with
+  project grants only gets the org-wide events and those of its projects.
+  A row has the time, the title of the event with its description, its
+  type, who did it (the email, or "The service" for what a task or the
+  server did by itself) and the project. Cursor paging, with the page size
+  of the settings. Its rules are `features/org/events.model.ts`.
+
+  | Filter | Sends |
+  | ------ | ----- |
+  | Event | `Type`: one event type, offered in groups (organization, projects, members, sign-in and API keys, issuers and roots, profiles, certificates and CRLs, ceremonies); every type of the API is in one group, which a test holds |
+  | From, To | Two days in local time. `After` is the start of the first, `Before` the start of the day after the last, so both days are in: the server takes `After` inclusive and `Before` exclusive. One bound alone is sent alone. |
+
+  A last day before the first is refused by the server, so the console
+  sends nothing then and says what is wrong. The title of an event links
+  to the page of what it is about: the record `ReferenceID` names when the
+  console has its page (an issuer, a profile, a ceremony, a revoked
+  certificate), or else the list or the tab it belongs to (Certificates
+  for an issued certificate, which the event does not name; Revocation for
+  a CRL; Roots; the Members, API keys, Approvals and Projects tabs). A
+  sign-in and a change of the organization itself link nowhere. The record
+  may be gone since: its page says so.
 
 ### 8.8 Account and settings
 
@@ -1123,7 +1145,8 @@ org-wide and every project the caller reads. The page is a route of
 **Tiles.** One `CA.GetSummary{ProjectID}` (BE-4) a load gives the counts:
 exact, taken at one time (`At`, shown under the tiles), every status and
 bucket present with zero when empty. A `wfe` that answers `UNIMPLEMENTED`
-has them derived from the lists instead, one first page of 100 each; a
+has them derived from the lists instead, one first page each (100 rows;
+500 for the list of the expiring ones, which the chart below shares); a
 count of a list that goes on (`NextPage`) reads "100+", and the note under
 the tiles says so. Any other failure of the summary fails the page, with
 Retry; `UNAVAILABLE` shows the CA unavailable state (section 3).
@@ -1132,7 +1155,7 @@ Retry; `UNAVAILABLE` shows the CA unavailable state (section 3).
 | ------------ | ---------------------------------- | ---------------------------------- | ------------------------------- | ------------------- |
 | Issuers      | Active                             | pending, archived, upstream        | `Issuers` by status             | `ListIssuers`, every page, by status |
 | Certificates | Active                             | expired                            | `Certificates` by status        | `ListCertificates{Status: Active}`; the expired are not counted |
-| Expiring     | Active, ending within 30 days      | within 7 days, within 90           | `Expiring` (cumulative buckets) | `ListCertificates{Status: Active, ExpiringBefore}` for 30 and 90 days, without the ones already past their end |
+| Expiring     | Active, ending within 30 days      | within 7 days, within 90           | `Expiring` (cumulative buckets) | The list of the expiring certificates below, by window, without the ones already past their end |
 | Revoked      | Revoked                            |                                    | `Certificates` by status        | `ListRevokedCertificates`, the newest page |
 | CRLs         | To renew: due, overdue or none yet | current of all, overdue, without one | `Crls`                        | `GetCRL` an issuer, with the state rule of section 8.5 |
 
@@ -1157,7 +1180,7 @@ its source:
 
 | Panel | Rows | Each row |
 | ----- | ---- | -------- |
-| Expiring certificates | The Active ones whose validity ends within 30 days and has not ended, the soonest first, eight of them; from `ListCertificates{Status: Active, ExpiringBefore: now + 30d, Limit: 100}` | Opens the certificate; the date to renew by |
+| Expiring certificates | The Active ones whose validity ends within 30 days and has not ended, the soonest first, eight of them; from `ListCertificates{Status: Active, ExpiringBefore: now + 13 weeks, Limit: 500}`, the one list of the panel and of the expiry chart | Opens the certificate; the date to renew by |
 | Issuers waiting for their certificate | The Pending issuers of the scope, the oldest first | "Activate" for who may ask for the ceremony, "Open" otherwise: the Chain tab of the issuer |
 | CRLs to renew | Overdue, then none yet, then due, for the issuers that publish a CRL and the upstream CAs whose CRL is imported, without an issuer whose certificate has ended | "Publish" (`PublishCrls{ProjectID, IKID, Force}`) for who may publish; "Import" to the Revocation tab for an upstream CA, never Publish |
 
@@ -1167,14 +1190,44 @@ publish reads the dashboard again, whatever its answer. The due and
 overdue rule, the publish request and its notice are those of the
 Revocation page (`revocation.model.ts`, `loadCrls` of `crl-list.ts`).
 
-**Not built yet.** The activity panel reads `Orgs.ListEvents` (BE-3, done
-in `trustyca`): the newest page of the org, or of the selected project as
-`ProjectID`, with `Type`, `After` and `Before` filters and cursor paging;
-a member with project grants only gets the org-wide events and those of
-its projects. Charts (issuance per day, expiry timeline) use a small SVG
-or Chart.js component behind an interface, so the chart library is a
-build-time choice; the issuance of the last day and week belongs with
-them, as the summary does not count it.
+**Charts.** Two, under the trust map, each for a role that lists
+certificates:
+
+| Chart | Columns | From |
+| ----- | ------- | ---- |
+| Issued per day | The certificates of every status issued on each of the last 14 days, today the last, by the local day of `CreatedAt`; the heading says how many in the last 7 days and today | `ListCertificates{ProjectID, Limit: 500}`, the newest records; only their times are kept |
+| Expiring per week | The Active certificates whose validity ends in each of the next 13 weeks, a week being seven days from now | The list of the expiring certificates above |
+
+Neither chart draws what it did not read. When the newest 500 records do
+not reach back 14 days, the day of the oldest one and the days before it
+are left out, so every column is a whole count, and a note says that the
+chart is shorter. When more than 500 certificates end within 13 weeks,
+each week is written as at least its number, with a note. A chart with
+nothing to draw is a sentence.
+
+A page binds a chart through the `ChartComponent` interface
+(`shared/chart/chart.ts`): the points (`ChartPoint`: a short axis label,
+a full name, a value, and its text when that is not the number alone), the
+chart in a sentence, and the headings of its two columns as a table.
+`BarChart` (`app-bar-chart`) implements it in SVG, with the layout as
+plain functions (`chart.model.ts`): columns of at most 24 units on one
+baseline at 0 with a gap between them, a scale of whole numbers with a
+round top and at most four steps, the axis labelled where labels fit and
+always at the last band, the largest value written on its column. The
+pointer reads any column, a value of none too; "Show as a table" gives
+every value to the keyboard and to who does not see the drawing, and the
+SVG carries the sentence as its name. One series has one color, checked
+for contrast on the panel; text keeps the text colors. Chart.js stays
+out: a library would implement the same interface if a chart needs one.
+
+**Recent activity.** Under the grid, for a role that lists events: the
+newest eight of `Orgs.ListEvents{ProjectID, Limit: 8}` for the scope of
+the dashboard, each with its title and description, how long ago and by
+whom, the title linked as on the Audit tab (section 8.7), and a link to
+that tab. The events come from the organization service, not from the CA,
+so the panel has its own read: it shows while the CA is not available,
+and a failure of its read stays in the panel, with Retry. Refresh and a
+publish from the dashboard read it again.
 
 ## 10. Data access layer
 
@@ -1470,5 +1523,5 @@ The console does not need the JSON route of `pb.CA` on the `wfe` that the
 backend plan lists as a follow-up for the Web UI (section 2.1).
 
 Open items of the console itself: client-side CSR and key generation (Web
-Crypto, download of a PKCS#8 key), delta views of CRLs, an audit page using
-BE-3, dark theme, and the mobile shell.
+Crypto, download of a PKCS#8 key), delta views of CRLs, dark theme, and the
+mobile shell.

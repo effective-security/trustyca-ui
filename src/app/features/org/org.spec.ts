@@ -65,6 +65,7 @@ describe('Organization page', () => {
       'Members',
       'API keys',
       'Approvals',
+      'Audit',
     ]);
     const values = texts(el, '.kv-list dd');
     expect(values).toContain('Acme');

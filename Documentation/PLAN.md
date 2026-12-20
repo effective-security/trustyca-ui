@@ -829,13 +829,30 @@ Goal: the landing page reports the health of the tenant's PKI.
       eight. A pending issuer links to its Chain tab, "Activate" for who
       may ask for the ceremony. The CRL panel publishes one CRL for who
       may, and sends an upstream CA to its import. The derived tiles count
-      one first page of 100 of each list and say "at least" past it; they
+      one first page of each list (100 rows, 500 for the expiring ones,
+      a list the expiry chart shares) and say "at least" past it; they
       do not count the expired certificates, and the issuance of the last
-      day and week is left to the charts. Three scaffold panels are gone:
+      day and week is with the charts. Three scaffold panels are gone:
       the picture of a chain, quick access and the organization tile,
       which repeated the shell.
-- [ ] Charts behind a `ChartComponent` interface (SVG first; Chart.js only
+- [x] Charts behind a `ChartComponent` interface (SVG first; Chart.js only
       if a chart needs it).
+      `shared/chart`: the interface (`chart.ts`), `BarChart` in SVG
+      (`app-bar-chart`) and its layout as plain functions
+      (`chart.model.ts`). No chart library was added. The dashboard has
+      two charts under the trust map. "Issued per day" counts the newest
+      500 records of every status by the local day of `CreatedAt`, for 14
+      days; when they do not reach that far back, the days not covered in
+      whole are left out and a note says so. "Expiring per week" counts
+      the Active certificates that end in each of the next 13 weeks; the
+      expiring panel and the derived tile now share its one list, in
+      place of the two lists of 30 and 90 days. A list that went on
+      writes "at least". Each chart reads a column under the pointer and
+      shows as a table on request. The layout was looked at as a rendered
+      image of the SVG; the page itself was not looked at in a browser.
+      Tested with the fakes: 783 tests on 2026-12-19 (`chart.spec.ts`,
+      and the charts in the two dashboard specs). Not run against the dev
+      `trustycasvc`.
 - [x] Tiles from `CA.GetSummary` (BE-4, done in `trustyca`): the issuer,
       certificate, expiring (7, 30, 90 days) and CRL counts of the org or
       of the selected project as `ProjectID`, exact, with `At` as the
@@ -847,10 +864,26 @@ Goal: the landing page reports the health of the tenant's PKI.
       shows with Retry. The CRLs are read (`GetCRL` an issuer) only when
       the summary counts one to renew. A role without `GetSummary` gets
       the tiles of the lists it reads.
-- [ ] The recent activity panel from `Orgs.ListEvents` (BE-3, done in
+- [x] The recent activity panel from `Orgs.ListEvents` (BE-3, done in
       `trustyca`) and an Audit tab under Organization: newest first, the
       `Type`, `After` and `Before` filters, cursor paging, the selected
       project as `ProjectID`.
+      The Audit tab is `/org/audit` (`org-audit.ts`), for a role with
+      `ListEvents`; its rules are `events.model.ts`. The type filter
+      offers every event type of the API in groups. The days are two date
+      fields in local time: `After` is the start of the first day and
+      `Before` the start of the day after the last, so both are in; a last
+      day before the first sends nothing and says so. The title of an
+      event links to the record it names, or to the list or tab it
+      belongs to. The dashboard lists the newest eight events under the
+      grid, with its own read, so it shows while the CA is not available.
+      The fake of the organization service now filters events as the
+      server does, and the Viewer of the specs lists events, as the API
+      allows. Tested with the fakes: 810 tests on 2026-12-19
+      (`events.model.spec.ts`, `org-audit.spec.ts`, the activity tests of
+      `dashboard.spec.ts`). Not run against the dev `trustycasvc`, so the
+      texts of real events were read in the server code only; not looked
+      at in a browser.
 - [x] Tests: tile derivation from fixture pages; due computations shared
       with phase 7.
       `dashboard.model.spec.ts` (the counts of the summary and of the

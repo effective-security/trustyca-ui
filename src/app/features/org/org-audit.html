@@ -1,0 +1,108 @@
+<section class="panel" aria-labelledby="audit-title">
+  <header class="panel-header">
+    <div>
+      <h2 id="audit-title">Audit</h2>
+      <p>
+        @if (tenant.projectId()) {
+          What was done in {{ tenant.scopeLabel(tenant.projectId()) }},
+        } @else {
+          What was done in the organization and in the projects you read,
+        }
+        newest first: who did it and when.
+      </p>
+    </div>
+  </header>
+  @if (canRead()) {
+    <div class="filter-row">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Event</mat-label>
+        <mat-select [value]="type()" (valueChange)="type.set($event)" class="type-filter">
+          <mat-option [value]="anyType">All events</mat-option>
+          @for (group of typeGroups; track group.label) {
+            <mat-optgroup [label]="group.label">
+              @for (o of group.options; track o.value) {
+                <mat-option [value]="o.value">{{ o.label }}</mat-option>
+              }
+            </mat-optgroup>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>From</mat-label>
+        <input
+          matInput
+          type="date"
+          class="from-filter"
+          [value]="from()"
+          [max]="to()"
+          (change)="from.set($any($event.target).value)"
+        />
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>To</mat-label>
+        <input
+          matInput
+          type="date"
+          class="to-filter"
+          [value]="to()"
+          [min]="from()"
+          (change)="to.set($any($event.target).value)"
+        />
+      </mat-form-field>
+      @if (filtered()) {
+        <button mat-button type="button" class="clear-filters" (click)="clearFilters()">
+          Clear filters
+        </button>
+      }
+    </div>
+    @if (rangeError()) {
+      <p class="panel-note range-error" role="alert">{{ rangeError() }}</p>
+    } @else {
+      <app-data-table
+        label="Audit events"
+        [paged]="events"
+        [(pageSize)]="pageSize"
+        [rowId]="rowId"
+        emptyIcon="activity"
+        [emptyTitle]="filtered() ? 'No event matches the filters' : 'No event yet'"
+        [emptyDescription]="
+          filtered()
+            ? 'Clear the filters to see every event of the scope.'
+            : 'What is done in the organization is recorded here.'
+        "
+      >
+        <ng-container *appColumn="'When' of events; header: 'When'; width: '170px'; let e">
+          {{ e.CreatedAt | rfc3339Date }}
+          <small class="row-sub">{{ e.CreatedAt | relativeTime }}</small>
+        </ng-container>
+        <ng-container *appColumn="'Event' of events; header: 'Event'; primary: true; let e">
+          @if (target(e); as commands) {
+            <a class="event-link" [routerLink]="commands">{{
+              e.Title || (e.Type | enumName: 'EventType')
+            }}</a>
+          } @else {
+            {{ e.Title || (e.Type | enumName: 'EventType') }}
+          }
+          @if (e.Description) {
+            <small class="row-sub event-description" [title]="e.Description">{{
+              e.Description
+            }}</small>
+          }
+        </ng-container>
+        <ng-container *appColumn="'Type' of events; header: 'Type'; width: '170px'; let e"
+          ><span class="row-muted">{{ e.Type | enumName: 'EventType' }}</span></ng-container
+        >
+        <ng-container *appColumn="'By' of events; header: 'By'; width: '200px'; let e"
+          ><span class="row-clip" [class.row-muted]="!e.Email" [title]="actor(e)">{{
+            actor(e)
+          }}</span></ng-container
+        >
+        <ng-container *appColumn="'Project' of events; header: 'Project'; width: '140px'; let e"
+          ><span class="row-muted">{{ e.ProjectID | scopeName }}</span></ng-container
+        >
+      </app-data-table>
+    }
+  } @else {
+    <p class="panel-note">Your role does not read the audit events of this organization.</p>
+  }
+</section>

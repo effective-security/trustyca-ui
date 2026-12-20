@@ -12,8 +12,11 @@ import {
   crlsToRenew,
   dashboardTiles,
   derivedCounts,
+  expiringPerWeek,
   expiringRows,
   hasCrlsToRenew,
+  issuedPerDay,
+  issuedWithin,
   pendingIssuers,
   summaryCounts,
   trustRows,
@@ -205,24 +208,31 @@ describe('the dashboard model', () => {
     });
 
     it('count the expiring certificates by window, without the ones that ended', () => {
-      const month = [
+      const expiring = [
         certificate({ ID: 'a', NotAfter: inDays(3) }),
         certificate({ ID: 'b', NotAfter: inDays(20) }),
         // past its end and still Active: the status task has not marked it yet
         certificate({ ID: 'c', NotAfter: inDays(-1) }),
+        certificate({ ID: 'd', NotAfter: inDays(80) }),
+        // of the last week of the chart, past the 90 days of the tile
+        certificate({ ID: 'e', NotAfter: inDays(90.5) }),
       ];
-      const quarter = [...month, certificate({ ID: 'd', NotAfter: inDays(80) })];
       const counts = derivedCounts({
         projectId: '',
         now: NOW,
-        month: { items: month, more: false },
-        quarter: { items: quarter, more: true },
+        expiring: { items: expiring, more: false },
       });
       expect(counts.expiring).toEqual({
         week: { value: 1, more: false },
         month: { value: 2, more: false },
-        quarter: { value: 3, more: true },
+        quarter: { value: 3, more: false },
       });
+      const atLeast = derivedCounts({
+        projectId: '',
+        now: NOW,
+        expiring: { items: expiring, more: true },
+      });
+      expect(countText(atLeast.expiring!.month)).toBe('2+');
     });
 
     it('count the CRLs as the summary does: published and imported, not of an ended issuer', () => {
@@ -416,6 +426,81 @@ describe('the dashboard model', () => {
       const b = issuer({ ID: 'b', Label: 'b', ParentID: 'a', SKID: 'kb', IKID: 'ka' });
       expect(map(trustRows([b, a], ''))).toEqual(['a', '  b']);
       expect(map(trustRows([a, b, root], ''))).toEqual(['root', 'a', '  b']);
+    });
+  });
+
+  describe('the charts', () => {
+    // local days: the chart counts by the day of the person
+    const now = new Date(2026, 11, 19, 15).getTime();
+    const issued = (back: number, hour = 10) => ({
+      CreatedAt: new Date(2026, 11, 19 - back, hour).toISOString(),
+    });
+
+    it('counts the certificates issued on each of the last 14 days, today the last', () => {
+      const series = issuedPerDay(
+        [issued(0), issued(0, 1), issued(1), issued(13, 0), issued(14, 23), issued(40)],
+        false,
+        now,
+      );
+      expect(series.points.length).toBe(14);
+      expect(series.points.map((p) => p.value)).toEqual([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2]);
+      expect(series.points[13]).toMatchObject({ label: 'Dec 19', name: 'Dec 19, 2026' });
+      expect(series.points[0].label).toBe('Dec 6');
+      expect(series).toMatchObject({ total: 4, partial: false });
+      expect(issuedWithin(series, 7)).toBe(3);
+      expect(issuedWithin(series, 1)).toBe(2);
+    });
+
+    it('leaves out the days a longer list does not cover in whole', () => {
+      // the oldest record read is of three days ago: older ones of that day may follow
+      const series = issuedPerDay([issued(0), issued(2), issued(3, 14)], true, now);
+      expect(series.points.map((p) => [p.label, p.value])).toEqual([
+        ['Dec 17', 1],
+        ['Dec 18', 0],
+        ['Dec 19', 1],
+      ]);
+      expect(series.partial).toBe(true);
+      expect(issuedWithin(series, 7)).toBeUndefined();
+      expect(issuedWithin(series, 1)).toBe(1);
+      // a page that does not reach back a day shows none
+      expect(issuedPerDay([issued(0), issued(0, 2)], true, now).points).toEqual([]);
+    });
+
+    it('counts the Active certificates that end in each of the next 13 weeks', () => {
+      const ending = (days: number, over = {}) =>
+        certificate({ NotAfter: new Date(now + days * DAY).toISOString(), ...over });
+      const series = expiringPerWeek(
+        [
+          ending(3),
+          ending(7),
+          ending(7.5),
+          ending(90),
+          ending(91),
+          ending(92),
+          ending(-1),
+          ending(2, { Status: CertificateStatus_Enum.Revoked }),
+        ],
+        false,
+        now,
+      );
+      expect(series.points.map((p) => p.value)).toEqual([2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2]);
+      expect(series.points[0]).toMatchObject({
+        label: 'Dec 19',
+        name: 'Dec 19, 2026 to Dec 26, 2026',
+      });
+      expect(series.points[0].text).toBeUndefined();
+      expect(series).toMatchObject({ total: 5, partial: false });
+    });
+
+    it('writes "at least" on the weeks of a list that went on', () => {
+      const series = expiringPerWeek(
+        [certificate({ NotAfter: new Date(now + 2 * DAY).toISOString() })],
+        true,
+        now,
+      );
+      expect(series.partial).toBe(true);
+      expect(series.points[0]).toMatchObject({ value: 1, text: '1+' });
+      expect(series.points[1].text).toBeUndefined();
     });
   });
 });

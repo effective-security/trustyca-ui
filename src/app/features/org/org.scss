@@ -107,3 +107,24 @@
     padding: 16px 18px 20px;
   }
 }
+.event-link {
+  color: var(--ink);
+  font-weight: 550;
+  text-decoration: none;
+}
+.event-link:hover {
+  text-decoration: underline;
+}
+.event-description {
+  overflow-wrap: anywhere;
+}
+.row-clip {
+  display: block;
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.range-error {
+  color: #a3361d;
+}

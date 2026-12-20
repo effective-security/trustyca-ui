@@ -2,7 +2,7 @@
   title="Dashboard"
   description="The certification authorities and certificates of your scope, and what needs attention."
 >
-  <button mat-stroked-button type="button" class="refresh-button" (click)="data.reload()">
+  <button mat-stroked-button type="button" class="refresh-button" (click)="reload()">
     <app-icon name="refresh" />Refresh
   </button>
 </app-page-heading>
@@ -49,51 +49,118 @@
   }
 
   <div class="dashboard-grid">
-    @if (trust(); as rows) {
-      <section class="panel trust-panel" aria-labelledby="trust-title">
-        <header class="panel-header">
-          <div>
-            <h2 id="trust-title">Trust map</h2>
-            <p>Each issuer under the one that signed it, from the roots down.</p>
-          </div>
-          <a mat-button routerLink="/issuers">Issuers <app-icon name="arrow" /></a>
-        </header>
-        @if (rows.length > 0) {
-          <ul class="trust-list">
-            @for (row of rows; track row.issuer.ID) {
-              <li class="trust-row" [style.--depth]="row.depth">
-                <span class="trust-icon" aria-hidden="true">
-                  <app-icon [name]="row.depth === 0 ? 'shield' : 'layers'" />
-                </span>
-                <span class="trust-name">
-                  <a [routerLink]="['/issuers', row.issuer.ID]">{{ row.issuer.Label }}</a>
-                  <small
-                    >{{ row.issuer.Type | enumName: 'AuthorityType' }} ·
-                    {{ row.issuer.ProjectID | scopeName }}</small
-                  >
-                </span>
-                @if (row.issuer.Status !== ACTIVE) {
-                  <app-status-chip
-                    [label]="row.issuer.Status | enumName: 'IssuerStatus'"
-                    [tone]="statusTone(row.issuer.Status)"
-                  />
-                }
-              </li>
+    <div class="overview">
+      @if (trust(); as rows) {
+        <section class="panel trust-panel" aria-labelledby="trust-title">
+          <header class="panel-header">
+            <div>
+              <h2 id="trust-title">Trust map</h2>
+              <p>Each issuer under the one that signed it, from the roots down.</p>
+            </div>
+            <a mat-button routerLink="/issuers">Issuers <app-icon name="arrow" /></a>
+          </header>
+          @if (rows.length > 0) {
+            <ul class="trust-list">
+              @for (row of rows; track row.issuer.ID) {
+                <li class="trust-row" [style.--depth]="row.depth">
+                  <span class="trust-icon" aria-hidden="true">
+                    <app-icon [name]="row.depth === 0 ? 'shield' : 'layers'" />
+                  </span>
+                  <span class="trust-name">
+                    <a [routerLink]="['/issuers', row.issuer.ID]">{{ row.issuer.Label }}</a>
+                    <small
+                      >{{ row.issuer.Type | enumName: 'AuthorityType' }} ·
+                      {{ row.issuer.ProjectID | scopeName }}</small
+                    >
+                  </span>
+                  @if (row.issuer.Status !== ACTIVE) {
+                    <app-status-chip
+                      [label]="row.issuer.Status | enumName: 'IssuerStatus'"
+                      [tone]="statusTone(row.issuer.Status)"
+                    />
+                  }
+                </li>
+              }
+            </ul>
+          } @else {
+            <app-empty-state
+              icon="shield"
+              title="No certification authority yet"
+              description="The setup guide leads from here to a first certificate."
+            >
+              <a mat-stroked-button routerLink="/issuers/setup" class="setup-link"
+                >Setup guide <app-icon name="arrow"
+              /></a>
+            </app-empty-state>
+          }
+        </section>
+      }
+
+      @if (issued(); as series) {
+        <section class="panel chart-panel issued-panel" aria-labelledby="issued-title">
+          <header class="panel-header">
+            <div>
+              <h2 id="issued-title">Issued per day</h2>
+              <p>Certificates of every status by the day they were issued: {{ issuedText() }}.</p>
+            </div>
+          </header>
+          <div class="panel-body">
+            @if (series.total > 0) {
+              <app-bar-chart
+                [points]="series.points"
+                label="Certificates issued on each of the last {{ series.points.length }} days"
+                category="Day"
+                measure="Certificates issued"
+              />
+            } @else if (series.points.length > 0) {
+              <p class="chart-note">
+                No certificate was issued in these {{ series.points.length }} days.
+              </p>
             }
-          </ul>
-        } @else {
-          <app-empty-state
-            icon="shield"
-            title="No certification authority yet"
-            description="The setup guide leads from here to a first certificate."
-          >
-            <a mat-stroked-button routerLink="/issuers/setup" class="setup-link"
-              >Setup guide <app-icon name="arrow"
-            /></a>
-          </app-empty-state>
-        }
-      </section>
-    }
+            @if (series.partial) {
+              <p class="chart-note partial-note">
+                The newest {{ chartLimit }} certificates do not reach back {{ issuedDays }} days:
+                the chart shows the days they cover in whole.
+              </p>
+            }
+          </div>
+        </section>
+      }
+
+      @if (ending(); as series) {
+        <section class="panel chart-panel ending-panel" aria-labelledby="ending-title">
+          <header class="panel-header">
+            <div>
+              <h2 id="ending-title">Expiring per week</h2>
+              <p>
+                Active certificates by the week their validity ends, {{ weeks }} weeks from now:
+                {{ series.total }}{{ series.partial ? '+' : '' }} in all.
+              </p>
+            </div>
+          </header>
+          <div class="panel-body">
+            @if (series.total > 0) {
+              <app-bar-chart
+                [points]="series.points"
+                label="Active certificates whose validity ends in each of the next {{
+                  weeks
+                }} weeks"
+                category="Week"
+                measure="Certificates ending"
+              />
+            } @else {
+              <p class="chart-note">No Active certificate ends within {{ weeks }} weeks.</p>
+            }
+            @if (series.partial) {
+              <p class="chart-note partial-note">
+                Counted from {{ chartLimit }} certificates of a longer list: each week has at least
+                its number.
+              </p>
+            }
+          </div>
+        </section>
+      }
+    </div>
 
     <div class="attention">
       @if (expiring(); as rows) {
@@ -235,4 +302,52 @@
       }
     </div>
   </div>
+}
+
+@if (canAudit()) {
+  <section class="panel activity-panel" aria-labelledby="activity-title">
+    <header class="panel-header">
+      <div>
+        <h2 id="activity-title">Recent activity</h2>
+        <p>What was last done in {{ scopeText() }}, and by whom.</p>
+      </div>
+      <a mat-button routerLink="/org/audit">Audit <app-icon name="arrow" /></a>
+    </header>
+    @if (activity.error()) {
+      <div class="panel-body">
+        <app-request-error
+          [error]="activity.error()"
+          context="Could not read the events"
+          [allowRetry]="true"
+          (retry)="activity.reload()"
+        />
+      </div>
+    } @else if (!activity.hasValue()) {
+      <p class="panel-note" role="status">Reading the events…</p>
+    } @else {
+      <ul class="attention-list activity-list">
+        @for (e of activity.value(); track e.ID) {
+          <li>
+            <span class="attention-row">
+              <span class="attention-name">
+                @if (target(e); as commands) {
+                  <a [routerLink]="commands">{{ e.Title || (e.Type | enumName: 'EventType') }}</a>
+                } @else {
+                  <span class="event-title">{{ e.Title || (e.Type | enumName: 'EventType') }}</span>
+                }
+                @if (e.Description) {
+                  <small>{{ e.Description }}</small>
+                }
+              </span>
+              <span class="attention-when">
+                {{ e.CreatedAt | relativeTime }}<small>{{ actor(e) }}</small>
+              </span>
+            </span>
+          </li>
+        } @empty {
+          <li class="activity-none">Nothing is recorded yet.</li>
+        }
+      </ul>
+    }
+  </section>
 }

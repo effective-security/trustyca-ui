@@ -12,12 +12,13 @@ import {
 } from 'src/services/trustyca/protogen/pkix';
 import { isCaUnavailable } from 'src/services/trustyca/rpc/errors';
 import { INITIAL_CURSOR } from '../../core/api/paged-resource';
-import { CA_SERVICE } from '../../core/api/tokens';
+import { CA_SERVICE, ORGS_SERVICE } from '../../core/api/tokens';
 import { AuthStore } from '../../core/auth/auth.store';
 import { TenantStore } from '../../core/tenant/tenant.store';
 import { CaUnavailable } from '../../shared/ca-state/ca-unavailable';
 import { RequestError } from '../../shared/ca-state/request-error';
 import { RowAction } from '../../shared/ca-state/row-action';
+import { BarChart } from '../../shared/chart/bar-chart';
 import { EmptyState } from '../../shared/empty-state/empty-state';
 import { Icon, IconName } from '../../shared/icon/icon';
 import { NotifyService } from '../../shared/notify/notify';
@@ -29,20 +30,27 @@ import { formatTime } from '../../shared/pipes/time';
 import { StatusChip, issuerStatusTone } from '../../shared/status-chip/status-chip';
 import { expiringBefore } from '../certificates/certificates.model';
 import { loadIssuers } from '../issuers/issuer-list';
+import { eventActor, eventTarget } from '../org/events.model';
 import { loadCrls } from '../revocation/crl-list';
 import { CRL_STATES, publishIssuerRequest, publishedText } from '../revocation/revocation.model';
 import {
+  CHART_LIMIT,
   CrlRow,
   DERIVED_LIMIT,
   EXPIRING_DAYS,
+  EXPIRY_WEEKS,
+  ISSUED_DAYS,
   ListPage,
   TileKey,
   crlIssuers,
   crlsToRenew,
   dashboardTiles,
   derivedCounts,
+  expiringPerWeek,
   expiringRows,
   hasCrlsToRenew,
+  issuedPerDay,
+  issuedWithin,
   pendingIssuers,
   summaryCounts,
   trustRows,
@@ -58,11 +66,12 @@ interface DashboardData {
   readonly issuers?: Issuer[];
   /** The CRLs of the issuers that renew one; undefined when none was to renew, or not read */
   readonly crls?: Map<string, Crl>;
-  /** The Active certificates whose validity ends within 30 days, a first page */
-  readonly month?: ListPage<Certificate>;
+  /** The Active certificates whose validity ends within the weeks of the chart, a first page */
+  readonly expiring?: ListPage<Certificate>;
+  /** When the newest certificates were issued, a first page: the issuance chart */
+  readonly recent?: ListPage<Pick<Certificate, 'CreatedAt'>>;
   /** The first pages the counts are derived from without the summary */
   readonly active?: ListPage<Certificate>;
-  readonly quarter?: ListPage<Certificate>;
   readonly revoked?: ListPage<unknown>;
 }
 
@@ -76,6 +85,8 @@ const TILE_ICONS: Readonly<Record<TileKey, IconName>> = {
 
 /** The rows of a panel before "and N more" */
 const PANEL_ROWS = 8;
+/** The events of the activity panel: the newest ones */
+const ACTIVITY_ROWS = 8;
 
 /**
  * The dashboard (DESIGN.md section 9): is the PKI of the scope healthy, and
@@ -83,15 +94,18 @@ const PANEL_ROWS = 8;
  * and at one time, for the organization or the project of the toolbar; a
  * server without the call has them derived from the first pages of the
  * lists, "100+" where a list goes on. Below: the trust map of the issuers,
+ * two charts (the certificates issued a day and the ones that end a week),
  * and what asks for something to be done: the certificates that expire
  * within 30 days, the issuers that wait for their certificate, and the
  * CRLs to renew, published here for who may or imported for an upstream CA.
+ * Last, the recent activity: the newest audit events (`Orgs.ListEvents`).
  */
 @Component({
   selector: 'app-dashboard',
   imports: [
     MatButtonModule,
     RouterLink,
+    BarChart,
     CaUnavailable,
     EmptyState,
     EnumNamePipe,
@@ -110,6 +124,7 @@ const PANEL_ROWS = 8;
 })
 export class Dashboard {
   private readonly ca = inject(CA_SERVICE);
+  private readonly orgs = inject(ORGS_SERVICE);
   private readonly notify = inject(NotifyService);
   protected readonly session = inject(AuthStore);
   protected readonly tenant = inject(TenantStore);
@@ -123,20 +138,31 @@ export class Dashboard {
       const can = (method: string) => this.session.can('/pb.CA/' + method);
       const at = Date.now();
       const ProjectID = projectId;
-      const expiring = (days: number) =>
-        this.ca
-          .listCertificates({
-            ProjectID,
-            Status: CertificateStatus_Enum.Active,
-            ExpiringBefore: expiringBefore(days, at),
-            Limit: DERIVED_LIMIT,
-            Cursor: INITIAL_CURSOR,
-          })
-          .then((res) => ({ items: res.Certificates, more: !!res.NextPage?.Cursor }));
-      const [summary, issuers, month] = await Promise.all([
+      const listed = can('ListCertificates');
+      const [summary, issuers, expiring, recent] = await Promise.all([
         can('GetSummary') ? this.summary(ProjectID) : undefined,
         can('ListIssuers') ? loadIssuers(this.ca) : undefined,
-        can('ListCertificates') ? expiring(EXPIRING_DAYS) : undefined,
+        // one list for the panel, the chart and, without the summary, the counts
+        listed
+          ? this.ca
+              .listCertificates({
+                ProjectID,
+                Status: CertificateStatus_Enum.Active,
+                ExpiringBefore: expiringBefore(EXPIRY_WEEKS * 7, at),
+                Limit: CHART_LIMIT,
+                Cursor: INITIAL_CURSOR,
+              })
+              .then((res) => ({ items: res.Certificates, more: !!res.NextPage?.Cursor }))
+          : undefined,
+        // the newest of every status; only the time of each is kept
+        listed
+          ? this.ca
+              .listCertificates({ ProjectID, Limit: CHART_LIMIT, Cursor: INITIAL_CURSOR })
+              .then((res) => ({
+                items: res.Certificates.map(({ CreatedAt }) => ({ CreatedAt })),
+                more: !!res.NextPage?.Cursor,
+              }))
+          : undefined,
       ]);
       if (issuers && orgId === this.session.orgId()) {
         this.tenant.rememberIssuerLabels(
@@ -149,10 +175,10 @@ export class Dashboard {
           ? await loadCrls(this.ca, crlIssuers(issuers))
           : undefined;
       if (summary) {
-        return { projectId, at, summary, issuers, crls, month };
+        return { projectId, at, summary, issuers, crls, expiring, recent };
       }
-      const [active, quarter, revoked] = await Promise.all([
-        can('ListCertificates')
+      const [active, revoked] = await Promise.all([
+        listed
           ? this.ca
               .listCertificates({
                 ProjectID,
@@ -162,7 +188,6 @@ export class Dashboard {
               })
               .then((res) => ({ items: res.Certificates, more: !!res.NextPage?.Cursor }))
           : undefined,
-        can('ListCertificates') ? expiring(90) : undefined,
         can('ListRevokedCertificates')
           ? this.ca
               .listRevokedCertificates({
@@ -174,7 +199,7 @@ export class Dashboard {
               .then((res) => ({ items: res.RevokedCertificates, more: !!res.NextPage?.Cursor }))
           : undefined,
       ]);
-      return { projectId, at, issuers, crls, month, active, quarter, revoked };
+      return { projectId, at, issuers, crls, expiring, recent, active, revoked };
     },
   });
   protected readonly loaded = computed(() =>
@@ -202,7 +227,7 @@ export class Dashboard {
     }
     return counts.at
       ? `Counted by the server at ${formatTime(counts.at)}.`
-      : `Counted from the first ${DERIVED_LIMIT} rows of each list: a number with + is at least that.`;
+      : 'Counted from the first page of each list: a number with + is at least that.';
   });
   protected readonly scopeText = computed(() =>
     this.tenant.projectId()
@@ -218,14 +243,42 @@ export class Dashboard {
   protected readonly days = EXPIRING_DAYS;
   private readonly expiringAll = computed(() => {
     const data = this.loaded();
-    return data?.month ? expiringRows(data.month.items, data.at) : undefined;
+    return data?.expiring ? expiringRows(data.expiring.items, data.at) : undefined;
   });
   protected readonly expiring = computed(() => this.expiringAll()?.slice(0, PANEL_ROWS));
   /** How many more expire than the panel shows; -1 when the list itself went on */
   protected readonly expiringMore = computed(() => {
     const all = this.expiringAll() ?? [];
-    return this.loaded()?.month?.more ? -1 : Math.max(0, all.length - PANEL_ROWS);
+    return this.loaded()?.expiring?.more ? -1 : Math.max(0, all.length - PANEL_ROWS);
   });
+
+  /** The certificates issued a day, and what to say of them */
+  protected readonly issued = computed(() => {
+    const data = this.loaded();
+    return data?.recent ? issuedPerDay(data.recent.items, data.recent.more, data.at) : undefined;
+  });
+  protected readonly issuedText = computed(() => {
+    const series = this.issued();
+    if (!series) {
+      return '';
+    }
+    const week = issuedWithin(series, 7);
+    const day = issuedWithin(series, 1);
+    return week === undefined
+      ? `${series.total} in the days shown`
+      : `${week} in the last 7 days, ${day} today`;
+  });
+  protected readonly issuedDays = ISSUED_DAYS;
+  protected readonly chartLimit = CHART_LIMIT;
+
+  /** The Active certificates that end a week, and what to say of them */
+  protected readonly ending = computed(() => {
+    const data = this.loaded();
+    return data?.expiring
+      ? expiringPerWeek(data.expiring.items, data.expiring.more, data.at)
+      : undefined;
+  });
+  protected readonly weeks = EXPIRY_WEEKS;
 
   protected readonly pending = computed(() => {
     const data = this.loaded();
@@ -251,11 +304,42 @@ export class Dashboard {
   });
   protected readonly crlStates = CRL_STATES;
   protected readonly canPublish = computed(() => this.session.can('/pb.CA/PublishCrls'));
-  private readonly action = new RowAction(this.notify, () => this.data.reload());
+  private readonly action = new RowAction(this.notify, () => this.reload());
   /** True while a publish is in flight: every publish control waits */
   protected readonly busy = this.action.busy;
 
   protected readonly statusTone = issuerStatusTone;
+
+  /**
+   * The newest audit events of the scope. They come from the organization
+   * service, not from the CA: the panel has its own read, and shows while
+   * the CA is not available.
+   */
+  protected readonly activity = resource({
+    params: () => {
+      const orgId = this.session.orgId();
+      return orgId && this.session.can('/pb.Orgs/ListEvents')
+        ? { orgId, projectId: this.tenant.projectId() }
+        : undefined;
+    },
+    loader: async ({ params }) => {
+      const res = await this.orgs.listEvents({
+        ProjectID: params.projectId,
+        Limit: ACTIVITY_ROWS,
+        Cursor: INITIAL_CURSOR,
+      });
+      return res.Events;
+    },
+  });
+  protected readonly canAudit = computed(() => this.session.can('/pb.Orgs/ListEvents'));
+  protected readonly actor = eventActor;
+  protected readonly target = eventTarget;
+
+  /** Reads the dashboard again: the counts and the lists, and the events */
+  protected reload(): void {
+    this.data.reload();
+    this.activity.reload();
+  }
   protected readonly ACTIVE = IssuerStatus_Enum.Active;
 
   /** Signs the CRL of the issuer now; the dashboard is read again whatever the answer */
