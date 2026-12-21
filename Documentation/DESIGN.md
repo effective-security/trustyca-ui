@@ -1,12 +1,13 @@
 # Trusty CA Console Design
 
-The console serves tenant members. [PLAN.md](PLAN.md) tracks delivery.
-Phases 0–9 and 11 are implemented. Phase 12 covers first sign-in and the
-handoff between tiers; its browser acceptance pass is open. Hardening and
-deployment (phase 10) are planned work.
+The console serves tenant members. [PLAN.md](PLAN.md) tracks delivery and
+the remaining live checks for deployment, first sign-in and handoff between
+tiers. See [DEPLOYMENT.md](DEPLOYMENT.md) for the operator procedure and
+[the changelog](../CHANGELOG.md) for user-facing changes.
 
-Reviewed against the sibling checkout `../trustyca` at `90e7b00` on
-2026-12-18. The server contracts are in `api/pb/protos`, the tenancy and
+The server reference is the sibling checkout `../trustyca` at `54ef220`,
+including the issuer URL metadata in `bbcf036`. The server contracts are
+in `api/pb/protos`, the tenancy and
 signing rules in `Documentation/design/DESIGN.md`, and the approval and
 file exchange rules in `Documentation/design/authorities.md`.
 `Documentation/LOCAL_TESTING.md` sections 5–8 give the customer acceptance
@@ -312,11 +313,11 @@ shows the server's error when a hidden action is reached by URL.
 
 ## 7. Navigation
 
-The scaffold's three entries stay first. The rest groups the CA and the
-organization:
+The sidebar groups CA work and organization administration. The profile
+menu holds personal settings and session actions.
 
 ```
-Dashboard
+Dashboard               /dashboard
 Issuers                 /issuers               (also /issuers/setup, the setup guide)
 Ceremonies              /ceremonies            (key operations that wait for approvals or execution)
 Certificates            /certificates          (also /certificates/issue, a certificate from a request)
@@ -1290,7 +1291,8 @@ Angular's `resource()` and `rxResource()` are the page-level primitive: a
 request signal (filters, cursor, project) drives a loader that calls the
 service, and the template reads `value()`, `isLoading()`, `error()`.
 Cursor paging accumulates pages in a small `PagedResource<T>` helper
-(`items`, `nextCursor`, `loadMore()`, `reload()`).
+(`items`, `hasMore`, `isLoading`, `error`, `loadMore()`, `reload()`). The
+resource keeps the cursor private and drops responses for older filters.
 
 `AuthStore` keeps the session: the user, the selected org (`GetOrg`) and
 its caller scope, loaded once per org. `TenantStore` keeps what every page
@@ -1326,9 +1328,9 @@ label. Changing the org clears both caches. This replaces `secdi`'s `StoreV2` an
 
 `make proto` regenerates `src/services/trustyca/protogen` (protobuf-ts,
 `long_type_string`, `use_proto_field_name`) and `rpc/enums.ts` (display
-names and parsers from the `es.api.enum_display` options). Generated files
-are committed, never edited, and excluded from lint and format. The
-`status.proto` is added to the target so `StatusService` is typed too.
+names and parsers from the `es.api.enum_display` options). The generated
+files are committed. Prettier skips `protogen` and formats `rpc/enums.ts`.
+See [API clients](../README.md#api-clients) for regeneration.
 
 ## 11. Shared UI
 
@@ -1343,17 +1345,19 @@ are committed, never edited, and excluded from lint and format. The
   page size, loading skeleton, empty state with an action slot, error state
   with Retry. Each header names its column, including Actions. On a focused
   row in a table with a page size, Page Up and Page Down move by that size.
-  Page Down can request another page. Keyboard activation of Load more or
-  its retry moves focus to the first new row unless the user has moved on.
+  When Page Down loads another page, it preserves the offset within that
+  page and stops at the last row if the page is short. Keyboard activation
+  of Load more or its retry moves focus to the first appended row. Both
+  leave focus alone if no rows arrived or the user moved to another control.
   The table announces the loaded count. No sort in v1 (the API has none).
 - **`app-status-chip`**: one chip for every enum, with the display name
   from `enums.ts` (`enumName`) and a tone (`active`, `pending`, `archived`,
   `destroyed`, `revoked`, `expired`, `neutral`) that `status-tone.ts` derives
   from the issuer, certificate and item statuses. Against the chip background
   the text has at least 4.5:1 contrast and the dot at least 3:1.
-- **`app-pem-viewer`**: monospace block, copy, download (`.pem` and DER via
-  client-side decode), optional parsed summary (`pkijs` or a small ASN.1
-  parser) for subject, SAN, validity, key usages.
+- **`app-pem-viewer`** shows PEM block types and offers copy and download.
+  Certificate details use `shared/pki/x509.ts` to read the subject, SAN,
+  validity and key usages. Parsing does not verify the certificate chain.
 - **`app-kv-list`** for metadata and claims, editable variant for
   certificate metadata.
 - **`app-confirm-dialog`** (`ConfirmService.confirm()`) focuses the
@@ -1421,9 +1425,10 @@ identity provider, and a login in another tab cannot overwrite them. The
 
 ### 12.3 Runtime configuration
 
-The container writes `config.js` at start from environment variables
-(`TRUSTYCA_APP_API_URL`, `TRUSTYCA_APP_LOGIN_RESPONSE_TYPE`), as
-`secdi-ui`'s `docker-entrypoint.d` does:
+At container startup, `docker/40-config.sh` validates
+`TRUSTYCA_APP_API_URL` and `TRUSTYCA_APP_LOGIN_RESPONSE_TYPE` before
+writing `/tmp/trustyca/config.js` and `/tmp/trustyca/api.conf`. The latter
+sets the same API origin for nginx's CSP. The public defaults are shown below.
 
 ```js
 window.__TRUSTYCA_RUNTIME_CONFIG__ = { API_URL: 'https://localhost:8880', LOGIN_RESPONSE_TYPE: 'code' }
@@ -1438,7 +1443,9 @@ none in production) and then to `https://localhost:8880` in bearer mode.
 ## 13. Project layout
 
 ```
-Documentation/           DESIGN.md, PLAN.md
+Documentation/           DESIGN.md, PLAN.md, DEPLOYMENT.md
+docker/                  nginx configuration, runtime settings and image checks
+e2e/                     Playwright browser tests and shared console actions
 public/                  brand, favicon, config.js (dev default)
 src/
   app/
@@ -1479,9 +1486,25 @@ which the copied folders already use.
 - **Contract**: the service specs reach every method through the generated
   clients and the fake transport, so a proto regeneration that renames a
   method fails a spec, not the user.
-- **End to end (later)**: Playwright against a dev `trustycasvc` with the
-  `local` provider, covering login, org selection, register issuer, issue
-  and revoke a certificate, publish a CRL.
+- **Image checks** run `docker/test-image.sh` against the production build
+  in both session modes. They check startup validation, runtime config,
+  deep links, headers and missing bundles without contacting the API.
+- **Browser smoke test** runs [e2e/ca.spec.ts](../e2e/ca.spec.ts) with a
+  fresh local identity, organization and project. It copies the `root_ca`,
+  `issuing_ca` and `server` profiles, executes two issuer ceremonies with
+  `inmem`, checks the issued hostname, revokes the certificate, reloads the
+  record and checks its serial in the downloaded CRL. After sign-out it
+  checks that a protected page requires login. This single-owner test
+  leaves its records in the dev database. See the
+  [run instructions](../README.md#browser-smoke-test).
+- **Onboarding acceptance** uses [separate browser contexts](../e2e/onboarding.spec.ts)
+  for the Owner and Security officer. It interrupts the first org selection
+  and discards the first project response after forwarding the request.
+  The guide must recover without duplicates, reflect the second approval
+  after refresh and keep execution explicit. A separate scenario checks
+  sign-in denial on an invitation-only backend. See the
+  [run instructions](../README.md#onboarding-acceptance-tests) and
+  [tier handoff checks](PLAN.md#browser-acceptance-against-the-local-walkthrough).
 
 ## 15. Build and deployment
 
@@ -1494,12 +1517,13 @@ which the copied folders already use.
   process runs unprivileged on port 8080. The entrypoint writes the API
   origin to both the runtime configuration and the CSP `connect-src`.
   Production disables critical CSS inlining because the generated inline
-  script that enables the full stylesheet would be blocked. The
-  alternative of embedding the bundle in the `trustycasvc` `ui` service is
-  possible once RM-005 (serve the UI under a listed prefix) is done, and is
-  not needed for v1.
+  script that enables the full stylesheet would be blocked. The initial
+  bundle budget warns at 500 kB and fails at 1 MB. See the
+  [deployment guide](DEPLOYMENT.md) for proxy and static hosting settings.
 - CI runs `npm ci`, `npm run lint`, `npm run format`, `npm run typecheck`,
-  `npm test` and `make test-docker` (including `npm run build`). Checking
+  `npx playwright test --list`, `npm test` and `make test-docker` (including
+  `npm run build`). Discovery loads both Playwright suites without running
+  the browser or contacting a backend. Checking
   the generated clients with `make proto` and `git diff --exit-code` still
   needs access to the pinned backend checkout.
 
@@ -1518,9 +1542,9 @@ which the copied folders already use.
   `KeyPem`, `KeyURI`, `Secret` and `Request` (CSR bytes). A key URI is no
   secret, but it is where a PIN would be if someone put one there, so it is
   refused with a PIN and kept out of the logs.
-- CSP without inline scripts (Material 3 and the SVG icons need no inline
-  styles beyond Angular's emulated encapsulation), no CDN assets (fonts are
-  local, as today).
+- The image allows scripts from the console origin, permits inline styles,
+  and limits connections to the console and configured API origins. The
+  nginx access log omits query strings and referrers on the login callback.
 - The UI gates by the server's `CallerScope` and shows server errors; it
   does not implement the role hierarchy.
 

@@ -1,0 +1,38 @@
+# Trusty CA Console changelog
+
+## Unreleased
+
+### For organization members
+
+- Sign in with a bearer or cookie session, create an organization and first
+  project, switch organizations and set a preferred starting project.
+- Use the setup guide to prepare each CA tier. Request, review, approve and
+  execute ceremonies for issuer keys, CA signing, activation and policy changes.
+- Register or import issuers, manage trust anchors, copy certificate profiles
+  from the server catalog and configure public issuer URLs.
+- Issue a certificate from a CSR, inspect its contents and status, edit labels,
+  revoke certificates and publish or download CRLs.
+- Review the trust map, expiry charts and pending work on the dashboard.
+  Manage members, invitations, API keys and approval policies, and inspect
+  organization audit events.
+
+### For operators and developers
+
+- Deploy the production build with unprivileged nginx, runtime API and session
+  settings, deep-link routing and cache headers. See the
+  [deployment guide](Documentation/DEPLOYMENT.md).
+- Load CA features on demand and resolve issuer and profile links for the
+  visible certificate inventory by key and label.
+- Run image checks with `make test-docker` and the
+  [Playwright smoke test](README.md#browser-smoke-test) against a local dev
+  server. The [onboarding tests](README.md#onboarding-acceptance-tests) cover
+  interrupted setup, two-person approval and invitation-only sign-in.
+  CI checks test discovery and the image without a live backend.
+
+### Fixes
+
+- Page Down preserves the focused row's offset when fetching another page
+  and stops at the last available row on a short page.
+- The image rejects API ports outside 1–65535 before writing configuration.
+- Image tests retry connection resets during nginx startup and report the
+  expected rejection of malformed origins as a successful check.
