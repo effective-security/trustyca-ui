@@ -519,7 +519,8 @@ PEM download. `RegisterRoot{Pem, Trust}` for an external anchor.
   description, issuer label (`*` shown as "any allowed issuer"), expiry, usages,
   scope, status. The project selection is the scope filter, as on the other CA
   lists: the server has no filter for the org-wide rows alone, and a selected
-  project lists its own rows, not the org-wide ones it inherits.
+  project lists its own rows, not the org-wide ones it inherits. The issuer
+  filter reads the issuer list on first open, as on Certificates.
 - **Catalog** (`/profiles/catalog`, `GetProfileTemplates`): the templates of the
   deployment (`ca.profile_catalog`), each with what it is for (a CA with its
   path length, or an end entity), its validity, its usages, and the profiles of
@@ -576,7 +577,10 @@ PEM download. `RegisterRoot{Pem, Trust}` for an external anchor.
     SKID of the issuer as `IKID` and offers the issuers of the scope that
     can have signed: not a Pending one, not an upstream CA; an Archived or
     Destroyed one is marked. The profile filter offers the labels of the
-    profiles of the scope. Both start again when the project changes.
+    profiles of the scope. Opening each filter starts its own request. The
+    issuer filter follows all cursors. The profile filter reads 200 records
+    at a time, with Load more profiles for the next cursor. Both selections
+    reset when the project changes.
   - `ExpiringBefore` is now plus the window, fixed when the window is
     chosen so that the pages of one listing share it. The server compares
     `NotAfter` alone, so a window selects the status Active unless the
@@ -584,9 +588,16 @@ PEM download. `RegisterRoot{Pem, Trust}` for an external anchor.
   - The status is the stored one, except that an Active certificate past
     its `NotAfter` shows as Expired: the server marks it with a task some
     time later. A revoked certificate has no "expires in" hint.
-  - An issuer the label cache does not know is asked for once a visit; a
-    failed lookup does not fail the list, and a key no issuer of the
-    organization answers shows the issuer name of the certificate.
+  - Rows appear without waiting for the issuer and profile lookups. Each
+    page batches uncached keys in `ListIssuers{ProjectID: "", IKIDs}` and
+    labels in `ListProfiles{ProjectID: "", Labels}`, following the cursors.
+    Missing keys are skipped for the rest of the visit. Failed lookups
+    can retry on a later page. The certificate retains its issuer name and
+    profile label either way.
+  - A profile label links to the current definition when the caller can
+    read it. The certificate's project takes precedence over the org-wide
+    definition. The definition may have changed since the certificate
+    was issued.
 - **Details** (`/certificates/:id`) `CA.GetCertificate{ID}`: subject, issuer,
   serial, SKID, IKID,
   SHA-256, validity, profile, label, metadata (editable key-value list,
@@ -1289,8 +1300,10 @@ it and `invalidateProjects()` refreshes it after a mutation), the project
 selection (persisted per org in `AppUser`; a member with project grants
 only is kept on one of its projects), and the issuer labels by IKID that
 the CA pages collect (the issuer list of the filters and the trust map,
-and `ListIssuers{IKIDs}` per page of certificates, BE-6). The labels are
-dropped when the org changes. This replaces `secdi`'s `StoreV2` and its
+and `ListIssuers{IKIDs}` per page of certificates, BE-6). For certificate
+links it keeps profile IDs by label and project after all scopes for that
+label have loaded. Saving, copying or deleting a profile invalidates the
+label. Changing the org clears both caches. This replaces `secdi`'s `StoreV2` and its
 `Resource` class; the behaviour is the same, the mechanism is signals.
 
 ### 10.4 Errors
@@ -1328,18 +1341,25 @@ are committed, never edited, and excluded from lint and format. The
   come from an array or from a `PagedResource`, which also drives the
   loading state, the failure and "Load more"; sticky header, row click,
   page size, loading skeleton, empty state with an action slot, error state
-  with Retry. No sort in v1 (the API has none).
+  with Retry. Each header names its column, including Actions. On a focused
+  row in a table with a page size, Page Up and Page Down move by that size.
+  Page Down can request another page. Keyboard activation of Load more or
+  its retry moves focus to the first new row unless the user has moved on.
+  The table announces the loaded count. No sort in v1 (the API has none).
 - **`app-status-chip`**: one chip for every enum, with the display name
   from `enums.ts` (`enumName`) and a tone (`active`, `pending`, `archived`,
   `destroyed`, `revoked`, `expired`, `neutral`) that `status-tone.ts` derives
-  from the issuer, certificate and item statuses.
+  from the issuer, certificate and item statuses. Against the chip background
+  the text has at least 4.5:1 contrast and the dot at least 3:1.
 - **`app-pem-viewer`**: monospace block, copy, download (`.pem` and DER via
   client-side decode), optional parsed summary (`pkijs` or a small ASN.1
   parser) for subject, SAN, validity, key usages.
 - **`app-kv-list`** for metadata and claims, editable variant for
   certificate metadata.
-- **`app-confirm-dialog`** (`ConfirmService.confirm()`) with typed
-  confirmation for destructive actions; `NotifyService` shows a `UiError`
+- **`app-confirm-dialog`** (`ConfirmService.confirm()`) focuses the
+  confirmation input when typing is required and Cancel otherwise.
+  Dialog forms use `appFocusInvalid` to focus the first invalid field on
+  submission. `NotifyService` shows a `UiError`
   as a snackbar with Retry when trying again may help.
 - **Pipes**: `enumName` (a number or a name the server hands out, such as
   the `OrgRole` of the token), `relativeTime`, `rfc3339Date`, `expiresIn`,
@@ -1361,7 +1381,8 @@ are committed, never edited, and excluded from lint and format. The
   server's text; `Operation` holds the busy state and the failure of one
   request, for the key operations with the longer deadline.
 - **`app-stepper`** (`shared/stepper`): a linear stepper of the console's
-  own, `StepperState` and the rail; the page renders the open step.
+  own, `StepperState` and the rail. Register issuer focuses the new step's
+  heading after navigation and the first invalid field on a failed Next.
   Material's stepper imports `MatIcon` and with it `HttpClient` into the
   initial bundle.
 - **`app-pem-dialog`**: a PEM viewer in a dialog, for the rows of a list that
@@ -1469,13 +1490,18 @@ which the copied folders already use.
   `localhost`.
 - `npm run build` produces `dist/trustyca-ui/browser`; a multi-stage
   Dockerfile serves it with nginx (SPA fallback to `index.html`, `config.js`
-  from the entrypoint, `Cache-Control` for hashed assets, CSP). The
+  from the entrypoint, `Cache-Control` for hashed assets, CSP). The nginx
+  process runs unprivileged on port 8080. The entrypoint writes the API
+  origin to both the runtime configuration and the CSP `connect-src`.
+  Production disables critical CSS inlining because the generated inline
+  script that enables the full stylesheet would be blocked. The
   alternative of embedding the bundle in the `trustycasvc` `ui` service is
   possible once RM-005 (serve the UI under a listed prefix) is done, and is
   not needed for v1.
-- CI: `npm ci`, `npm run lint`, `npm run format` check, `npm test`,
-  `npm run build`, and `make proto` followed by `git diff --exit-code` so
-  the generated code matches the protos of the pinned backend commit.
+- CI runs `npm ci`, `npm run lint`, `npm run format`, `npm run typecheck`,
+  `npm test` and `make test-docker` (including `npm run build`). Checking
+  the generated clients with `make proto` and `git diff --exit-code` still
+  needs access to the pinned backend checkout.
 
 ## 16. Security
 

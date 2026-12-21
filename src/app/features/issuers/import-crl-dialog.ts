@@ -5,6 +5,7 @@ import { MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dial
 import { firstValueFrom } from 'rxjs';
 import { Crl } from 'src/services/trustyca/protogen/pkix';
 import { CA_SERVICE } from '../../core/api/tokens';
+import { FocusInvalid } from '../../shared/forms/focus-invalid';
 import { Operation } from '../../shared/ca-state/operation';
 import { RequestError } from '../../shared/ca-state/request-error';
 import { wideDialog } from '../../shared/dialog/dialog-config';
@@ -23,9 +24,16 @@ const CRL_BLOCK = 'X509 CRL';
  */
 @Component({
   selector: 'app-import-crl-dialog',
-  imports: [ReactiveFormsModule, MatButtonModule, MatDialogModule, PemInput, RequestError],
+  imports: [
+    FocusInvalid,
+    ReactiveFormsModule,
+    MatButtonModule,
+    MatDialogModule,
+    PemInput,
+    RequestError,
+  ],
   template: `<h2 mat-dialog-title>Import a CRL</h2>
-    <form [formGroup]="form" (ngSubmit)="submit()">
+    <form appFocusInvalid [formGroup]="form" (ngSubmit)="submit()">
       <mat-dialog-content class="crl-form">
         <p class="crl-note">
           The CRL of a CA above an issuer of the organization, signed by the tier that has its key.

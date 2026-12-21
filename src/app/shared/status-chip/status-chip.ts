@@ -26,15 +26,20 @@ export type { StatusTone } from './status-tone';
       padding: 3px 9px 3px 7px;
       border-radius: 999px;
       border: 1px solid var(--chip-border, #e2e7de);
-      background: var(--chip-bg, #f6f8f3);
-      color: var(--chip-ink, #5c6c5f);
+      background: var(--chip-bg);
+      color: var(--chip-ink);
       font-size: 10px;
       font-weight: 550;
       line-height: 1.5;
       white-space: nowrap;
     }
     .status-chip .status-dot {
-      background: var(--chip-dot, #93a394);
+      background: var(--chip-dot);
+    }
+    .tone-neutral {
+      --chip-bg: #f6f8f3;
+      --chip-ink: #5c6c5f;
+      --chip-dot: #788879;
     }
     .tone-active {
       --chip-border: #cfe3d2;
@@ -46,13 +51,13 @@ export type { StatusTone } from './status-tone';
       --chip-border: #ecdcb4;
       --chip-bg: #fbf5e6;
       --chip-ink: #7a5a16;
-      --chip-dot: #d9a62e;
+      --chip-dot: #a77a14;
     }
     .tone-archived {
       --chip-border: #dfe3df;
       --chip-bg: #f1f3f1;
       --chip-ink: #5f6a62;
-      --chip-dot: #8b968d;
+      --chip-dot: #7b887e;
     }
     .tone-destroyed,
     .tone-revoked {
@@ -65,7 +70,7 @@ export type { StatusTone } from './status-tone';
       --chip-border: #efd3b8;
       --chip-bg: #fcf1e6;
       --chip-ink: #86481b;
-      --chip-dot: #d9792d;
+      --chip-dot: #c76b23;
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

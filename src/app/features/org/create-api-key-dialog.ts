@@ -17,6 +17,7 @@ import { firstValueFrom } from 'rxjs';
 import { APIKey } from 'src/services/trustyca/protogen/orgs';
 import { ORGS_SERVICE } from '../../core/api/tokens';
 import { TenantStore } from '../../core/tenant/tenant.store';
+import { FocusInvalid } from '../../shared/forms/focus-invalid';
 import { Operation } from '../../shared/ca-state/operation';
 import { RequestError } from '../../shared/ca-state/request-error';
 import { textControl } from '../../shared/forms/controls';
@@ -53,6 +54,7 @@ const futureDay: ValidatorFn = (control) =>
 @Component({
   selector: 'app-create-api-key-dialog',
   imports: [
+    FocusInvalid,
     ReactiveFormsModule,
     MatButtonModule,
     MatCheckboxModule,
@@ -64,7 +66,7 @@ const futureDay: ValidatorFn = (control) =>
     Rfc3339DatePipe,
   ],
   template: `<h2 mat-dialog-title>Create API key</h2>
-    <form [formGroup]="form" (ngSubmit)="save()">
+    <form appFocusInvalid [formGroup]="form" (ngSubmit)="save()">
       <mat-dialog-content class="key-form">
         <p>
           A key signs in a program, not a person. It cannot take part in a ceremony, and its secret

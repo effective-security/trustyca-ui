@@ -1,0 +1,9 @@
+*
+!Dockerfile
+!angular.json
+!package.json
+!package-lock.json
+!tsconfig*.json
+!public/
+!src/
+!docker/

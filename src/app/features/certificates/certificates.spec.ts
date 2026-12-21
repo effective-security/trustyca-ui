@@ -2,10 +2,14 @@ import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatSelectHarness } from '@angular/material/select/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { RpcError } from '@protobuf-ts/runtime-rpc';
-import { CertificatesResponse, IssuersResponse } from 'src/services/trustyca/protogen/ca';
+import {
+  CertificatesResponse,
+  IssuersResponse,
+  ProfilesResponse,
+} from 'src/services/trustyca/protogen/ca';
 import { Role_Enum } from 'src/services/trustyca/protogen/orgs';
 import { CertificateStatus_Enum } from 'src/services/trustyca/protogen/pkix';
 import { CaUnavailableError } from 'src/services/trustyca/rpc/errors';
@@ -16,6 +20,7 @@ import {
   certificate,
   clearStorage,
   createTestApi,
+  profile,
   signIn,
   TestApi,
   VIEWER_METHODS,
@@ -309,6 +314,168 @@ describe('Certificates', () => {
     expect(el.querySelector('.load-more')).toBeNull();
   });
 
+  describe('page lookups', () => {
+    it('requests only new keys and labels, and reuses them across visits', async () => {
+      api.ca.listCertificates.mockResolvedValueOnce(
+        CertificatesResponse.create({
+          Certificates: [
+            certificate({ ID: 'c8' }),
+            certificate({ ID: 'c7' }),
+            certificate({ ID: 'c6', IKID: '', Profile: '' }),
+          ],
+          NextPage: { Cursor: 'c2' },
+        }),
+      );
+      const h = await open();
+      expect(api.ca.listIssuers.mock.calls).toEqual([
+        [{ ProjectID: '', IKIDs: ['a1b2c3d4e5f6'], Limit: 500, Cursor: 'initial' }],
+      ]);
+      expect(api.ca.listProfiles.mock.calls).toEqual([
+        [{ ProjectID: '', Labels: ['server'], Limit: 500, Cursor: 'initial' }],
+      ]);
+      click(page(h), '.load-more');
+      await flush(h);
+      expect(api.ca.listIssuers.mock.lastCall?.[0].IKIDs).toEqual(['skid-old', 'root-p1']);
+      expect(api.ca.listProfiles.mock.lastCall?.[0].Labels).toEqual(['client', 'payments-ca']);
+      await h.navigateByUrl('/org/general');
+      await h.navigateByUrl('/certificates');
+      await flush(h);
+      expect(api.ca.listIssuers).toHaveBeenCalledTimes(2);
+      expect(api.ca.listProfiles).toHaveBeenCalledTimes(2);
+      expect(page(h).querySelector('td a')?.getAttribute('href')).toBe('/profiles/pf1');
+    });
+
+    it('opens the current profile without also opening its certificate row', async () => {
+      const h = await open();
+      click(page(h), 'td a');
+      await flush(h);
+      expect(TestBed.inject(Router).url).toBe('/profiles/pf1');
+      expect(api.ca.getCertificate).not.toHaveBeenCalled();
+    });
+
+    it('uses recorded names alone without access to issuer and profile lists', async () => {
+      api.auth.scope = callerScope(
+        Role_Enum.Viewer,
+        VIEWER_METHODS.filter(
+          (method) => !['/pb.CA/ListIssuers', '/pb.CA/ListProfiles'].includes(method),
+        ),
+      );
+      signIn(api.user, 'org1', 'Viewer');
+      const h = await open();
+      expect(api.ca.listIssuers).not.toHaveBeenCalled();
+      expect(api.ca.listProfiles).not.toHaveBeenCalled();
+      expect(column(page(h), 2)[0]).toBe('CN=Acme Issuing CA, O=Acme');
+      expect(column(page(h), 3)[0]).toBe('server');
+      expect(await (await select(h, '.issuer-filter')).isDisabled()).toBe(true);
+      expect(await (await select(h, '.profile-filter')).isDisabled()).toBe(true);
+    });
+
+    it('follows profile cursors and uses the override of each certificate project', async () => {
+      api.ca.certificates = [
+        certificate(),
+        certificate({ ID: 'c2', ProjectID: 'p1' }),
+        certificate({ ID: 'c3', ProjectID: 'p2' }),
+        certificate({ ID: 'c4', Profile: 'missing' }),
+      ];
+      api.ca.listProfiles
+        .mockResolvedValueOnce(
+          ProfilesResponse.create({
+            Profiles: [profile()],
+            NextPage: { Cursor: 'overrides' },
+          }),
+        )
+        .mockResolvedValueOnce(
+          ProfilesResponse.create({
+            Profiles: [profile({ ID: 'override', ProjectID: 'p1' })],
+          }),
+        );
+      const h = await open();
+      expect(api.ca.listProfiles.mock.calls.map(([req]) => req.Cursor)).toEqual([
+        'initial',
+        'overrides',
+      ]);
+      expect(api.ca.listProfiles.mock.lastCall?.[0].Labels).toEqual(['server', 'missing']);
+      expect(
+        Array.from(page(h).querySelectorAll('tbody tr'), (row) =>
+          row.querySelector('td a')?.getAttribute('href'),
+        ),
+      ).toEqual(['/profiles/pf1', '/profiles/override', '/profiles/pf1', undefined]);
+      expect(column(page(h), 3)).toEqual(['server', 'server', 'server', 'missing']);
+      await choose(h, '.status-filter', 'Active');
+      expect(api.ca.listProfiles).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not block rows on a slow lookup or keep its result in a different org', async () => {
+      let finish!: (value: ProfilesResponse) => void;
+      api.ca.listProfiles.mockImplementationOnce(
+        () => new Promise((resolve) => (finish = resolve)),
+      );
+      const h = await open();
+      expect(column(page(h), 3)[0]).toBe('server');
+      expect(page(h).querySelector('td a')).toBeNull();
+      api.ca.certificates = [];
+      signIn(api.user, 'org2');
+      await flush(h);
+      finish(ProfilesResponse.create({ Profiles: [profile()], NextPage: { Cursor: 'old' } }));
+      await flush(h);
+      expect(api.ca.listProfiles).toHaveBeenCalledTimes(1);
+      expect(TestBed.inject(TenantStore).hasProfileLabel('server')).toBe(false);
+    });
+
+    it('follows a continuation for issuer labels without asking for the full list', async () => {
+      const [first, ...rest] = api.ca.issuers;
+      api.ca.listIssuers
+        .mockResolvedValueOnce(
+          IssuersResponse.create({ Issuers: [first], NextPage: { Cursor: 'rest' } }),
+        )
+        .mockResolvedValueOnce(IssuersResponse.create({ Issuers: rest }));
+      await open();
+      const calls = api.ca.listIssuers.mock.calls.map(([req]) => req);
+      expect(calls.map((req) => req.Cursor)).toEqual(['initial', 'rest']);
+      expect(calls[1].IKIDs).toEqual(['a1b2c3d4e5f6', 'skid-old', 'root-p1']);
+      expect(TestBed.inject(TenantStore).issuerLabel('skid-old')).toBe('legacy');
+    });
+
+    it('retries failed lookups without caching partial results', async () => {
+      api.ca.listProfiles
+        .mockResolvedValueOnce(
+          ProfilesResponse.create({
+            Profiles: [profile()],
+            NextPage: { Cursor: 'more' },
+          }),
+        )
+        .mockRejectedValueOnce(unavailable());
+      const h = await open();
+      expect(column(page(h), 3)[0]).toBe('server');
+      expect(page(h).querySelector('td a')).toBeNull();
+      await choose(h, '.status-filter', 'Active');
+      expect(api.ca.listProfiles).toHaveBeenCalledTimes(3);
+      expect(page(h).querySelector('td a')?.getAttribute('href')).toBe('/profiles/pf1');
+    });
+
+    it('loads filter options only on demand and pages the profile filter separately', async () => {
+      api.ca.certificates = [];
+      const h = await open();
+      expect(api.ca.listIssuers).not.toHaveBeenCalled();
+      expect(api.ca.listProfiles).not.toHaveBeenCalled();
+      api.ca.listProfiles.mockResolvedValueOnce(
+        ProfilesResponse.create({
+          Profiles: [profile()],
+          NextPage: { Cursor: 'next-profiles' },
+        }),
+      );
+      expect(await optionTexts(h, '.profile-filter')).toEqual(['All profiles', 'server']);
+      expect(api.ca.listProfiles).toHaveBeenCalledTimes(1);
+      expect(api.ca.listIssuers).not.toHaveBeenCalled();
+      click(page(h), '.more-profiles');
+      await flush(h);
+      expect(api.ca.listProfiles.mock.lastCall?.[0].Cursor).toBe('next-profiles');
+      expect(await optionTexts(h, '.profile-filter')).toContain('tenant_ca');
+      expect(api.ca.listProfiles).toHaveBeenCalledTimes(2);
+      expect(page(h).querySelector('.more-profiles')).toBeNull();
+    });
+  });
+
   describe('issuer labels', () => {
     /** The list of every issuer fails: the labels come from the keys of the pages alone */
     const withoutIssuerList = () => {
@@ -337,7 +504,12 @@ describe('Certificates', () => {
       const h = await open();
       const el = page(h);
       expect(lookups()).toEqual([
-        { ProjectID: '', IKIDs: ['a1b2c3d4e5f6', 'skid-old', 'root-p1', 'key-of-no-issuer'] },
+        {
+          ProjectID: '',
+          IKIDs: ['a1b2c3d4e5f6', 'skid-old', 'root-p1', 'key-of-no-issuer'],
+          Limit: 500,
+          Cursor: 'initial',
+        },
       ]);
       // an issuer the organization no longer has is named as the certificate names it
       expect(column(el, 2)).toEqual([

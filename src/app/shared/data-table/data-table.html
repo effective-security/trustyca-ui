@@ -12,6 +12,8 @@
         <th
           mat-header-cell
           *matHeaderCellDef
+          scope="col"
+          [attr.aria-label]="col.header() ? null : col.name()"
           [class.align-end]="col.align() === 'end'"
           [style.width]="col.width() || null"
         >
@@ -30,9 +32,10 @@
     <tr mat-header-row *matHeaderRowDef="columnNames(); sticky: true"></tr>
     <tr
       mat-row
-      *matRowDef="let row; columns: columnNames()"
+      *matRowDef="let row; let first = first; columns: columnNames()"
       [class.clickable]="clickable()"
-      [attr.tabindex]="clickable() ? 0 : null"
+      [attr.tabindex]="clickable() || (first && pageSize()) ? 0 : -1"
+      [attr.aria-keyshortcuts]="pageSize() ? 'PageUp PageDown' : null"
       (click)="onRow(row)"
       (keydown)="onRowKey($event, row)"
     ></tr>
@@ -67,12 +70,12 @@
     }
   }
 
-  @if (state() === 'rows') {
+  @if (state() === 'rows' || pageSize() !== undefined) {
     <footer class="table-footer">
-      <span class="table-count"
+      <span class="table-count" role="status" aria-atomic="true"
         >{{ items().length }} loaded{{ more() ? ', more available' : '' }}</span
       >
-      @if (uiError(); as err) {
+      @if (items().length && uiError(); as err) {
         <span class="footer-error" role="alert"><app-icon name="warning" />{{ err.title }}</span>
       }
       @if (pageSize() !== undefined) {
@@ -85,13 +88,14 @@
           </select>
         </label>
       }
-      @if (more() || uiError()) {
+      @if (items().length && (more() || uiError())) {
         <button
           mat-stroked-button
           type="button"
           class="load-more"
+          disabledInteractive
           [disabled]="isLoading()"
-          (click)="uiError() ? tryAgain() : next()"
+          (click)="next($event)"
         >
           {{ isLoading() ? 'Loading…' : uiError() ? 'Try again' : 'Load more' }}
         </button>

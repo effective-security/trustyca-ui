@@ -1,11 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  resource,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
@@ -25,7 +18,7 @@ import { PageHeading } from '../../shared/page-heading/page-heading';
 import { EnumNamePipe } from '../../shared/pipes/enum-name.pipe';
 import { ScopeNamePipe } from '../../shared/pipes/scope-name.pipe';
 import { StatusChip, itemStatusTone } from '../../shared/status-chip/status-chip';
-import { loadIssuers } from '../issuers/issuer-list';
+import { issuerFilter } from '../issuers/issuer-filter';
 import { ANY_ISSUER, issuerLabelText } from './profile.model';
 
 interface ProfileListParams {
@@ -91,13 +84,10 @@ export class Profiles {
     },
   });
 
-  private readonly issuers = resource({
-    params: () => this.session.orgId() || undefined,
-    loader: () => loadIssuers(this.ca),
-  });
+  protected readonly issuers = issuerFilter();
   /** The labels of the filter: the issuers that can still sign */
   protected readonly issuerLabels = computed(() => {
-    const rows = this.issuers.hasValue() ? this.issuers.value() : [];
+    const rows = this.issuers.rows.hasValue() ? this.issuers.rows.value() : [];
     const labels = rows.filter((i) => i.Status !== IssuerStatus_Enum.Destroyed).map((i) => i.Label);
     return [...new Set(labels)].sort((a, b) => a.localeCompare(b));
   });

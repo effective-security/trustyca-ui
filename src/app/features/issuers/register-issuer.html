@@ -14,8 +14,8 @@
   <div class="step-panel">
     @switch (stepper.selectedIndex()) {
       @case (0) {
-        <form [formGroup]="scopeForm" class="step-form" (ngSubmit)="next()">
-          <h2 class="step-title">Scope and label</h2>
+        <form appFocusInvalid [formGroup]="scopeForm" class="step-form" (ngSubmit)="next()">
+          <h2 #stepTitle class="step-title" tabindex="-1">Scope and label</h2>
           <p class="step-note">
             An org-wide issuer is inherited by every project; a project issuer signs for that
             project only. The label identifies the issuer in the API and the CLI.
@@ -57,8 +57,8 @@
         </form>
       }
       @case (1) {
-        <form [formGroup]="typeForm" class="step-form" (ngSubmit)="next()">
-          <h2 class="step-title">Type</h2>
+        <form appFocusInvalid [formGroup]="typeForm" class="step-form" (ngSubmit)="next()">
+          <h2 #stepTitle class="step-title" tabindex="-1">Type</h2>
           <mat-radio-group formControlName="type" class="type-options" aria-label="Authority type">
             @for (t of types; track t.value) {
               <mat-radio-button [value]="t.value" class="type-option">
@@ -74,8 +74,8 @@
         </form>
       }
       @case (2) {
-        <form [formGroup]="subjectForm" class="step-form" (ngSubmit)="next()">
-          <h2 class="step-title">Subject</h2>
+        <form appFocusInvalid [formGroup]="subjectForm" class="step-form" (ngSubmit)="next()">
+          <h2 #stepTitle class="step-title" tabindex="-1">Subject</h2>
           <p class="step-note">
             The distinguished name of the issuer certificate. A common name or at least one name
             field is required.
@@ -85,6 +85,7 @@
             <input
               matInput
               formControlName="CommonName"
+              data-group-error-target
               maxlength="64"
               autocomplete="off"
               placeholder="Acme Issuing CA"
@@ -156,8 +157,8 @@
         </form>
       }
       @case (3) {
-        <form [formGroup]="keyForm" class="step-form" (ngSubmit)="next()">
-          <h2 class="step-title">Key</h2>
+        <form appFocusInvalid [formGroup]="keyForm" class="step-form" (ngSubmit)="next()">
+          <h2 #stepTitle class="step-title" tabindex="-1">Key</h2>
           <p class="step-note">
             The key is made in a key provider of the deployment when the ceremony is executed, and
             stays there. ECDSA P-256 is the default; ML-DSA is the post-quantum signature of FIPS
@@ -225,8 +226,8 @@
         </form>
       }
       @case (4) {
-        <form [formGroup]="signingForm" class="step-form" (ngSubmit)="next()">
-          <h2 class="step-title">Signing</h2>
+        <form appFocusInvalid [formGroup]="signingForm" class="step-form" (ngSubmit)="next()">
+          <h2 #stepTitle class="step-title" tabindex="-1">Signing</h2>
           @if (isRoot()) {
             <p class="step-note root-note">
               A root signs its own certificate. Copy root_ca from the catalog into this scope before
@@ -334,9 +335,9 @@
         </form>
       }
       @case (5) {
-        <form [formGroup]="configForm" class="step-form" (ngSubmit)="next()">
+        <form appFocusInvalid [formGroup]="configForm" class="step-form" (ngSubmit)="next()">
           <div class="step-title-row">
-            <h2 class="step-title">Configuration</h2>
+            <h2 #stepTitle class="step-title" tabindex="-1">Configuration</h2>
             @if (selectedParent()) {
               <button
                 mat-stroked-button
@@ -357,7 +358,7 @@
       }
       @case (6) {
         <div class="step-form review">
-          <h2 class="step-title">Review</h2>
+          <h2 #stepTitle class="step-title" tabindex="-1">Review</h2>
           <app-kv-list [items]="summary()" [wide]="true" />
           <details class="config-details">
             <summary>Runtime settings</summary>
@@ -374,6 +375,7 @@
             <mat-label>Note for the approvers</mat-label>
             <textarea
               matInput
+              #noteInput
               class="ceremony-note-input"
               rows="2"
               [formControl]="note"
@@ -408,7 +410,7 @@
               type="button"
               class="register-button"
               [disabled]="op.busy() || !providers.hasValue() || problems().length > 0"
-              (click)="register()"
+              (click)="register(noteInput)"
             >
               {{ op.busy() ? 'Checking…' : 'Request ceremony' }}
             </button>

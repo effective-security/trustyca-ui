@@ -34,11 +34,14 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Check Playwright test discovery
+        run: npm run smoke -- --list
+
       - name: Test
         run: npm test
 
-      - name: Build
-        run: npm run build
+      - name: Build production bundle and test nginx image
+        run: make test-docker
 
       # The generated clients are committed. Checking that they match the
       # protos (`make proto && git diff --exit-code`) needs a checkout of

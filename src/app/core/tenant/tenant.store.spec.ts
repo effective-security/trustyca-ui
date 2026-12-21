@@ -81,6 +81,29 @@ describe('TenantStore', () => {
     expect(store.projectId()).toBe('p1');
   });
 
+  it('keeps profile overrides separate and clears them on changes, reset and org switch', async () => {
+    signIn(api.user, 'org1');
+    await settle();
+    const profiles = [
+      { Label: 'server', ProjectID: '', ID: 'default' },
+      { Label: 'server', ProjectID: 'p1', ID: 'override' },
+      { Label: 'private', ProjectID: 'p1', ID: 'private' },
+    ];
+    store.rememberProfileIds(profiles);
+    expect(store.profileId('server', 'p1')).toBe('override');
+    expect(store.profileId('server', 'p2')).toBe('default');
+    expect(store.profileId('private', 'p2')).toBeUndefined();
+    store.invalidateProfile('server');
+    expect(store.hasProfileLabel('server')).toBe(false);
+    expect(store.hasProfileLabel('private')).toBe(true);
+    store.reset();
+    expect(store.hasProfileLabel('private')).toBe(false);
+    store.rememberProfileIds(profiles);
+    signIn(api.user, 'org2');
+    await settle();
+    expect(store.hasProfileLabel('server')).toBe(false);
+  });
+
   it('offers a member with project grants only its projects, and selects one', async () => {
     signIn(api.user, 'org1', 'Viewer');
     api.auth.scope = CallerScope.create({

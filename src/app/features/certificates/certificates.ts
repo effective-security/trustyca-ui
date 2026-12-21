@@ -1,10 +1,10 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   inject,
   linkedSignal,
-  resource,
   signal,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
@@ -13,11 +13,12 @@ import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
 import {
   Certificate,
+  CertProfile,
   CertificateStatus_Enum,
   IssuerStatus_Enum,
 } from 'src/services/trustyca/protogen/pkix';
 import { isCaUnavailable } from 'src/services/trustyca/rpc/errors';
-import { pagedResource } from '../../core/api/paged-resource';
+import { Page, loadAllPages, pagedResource } from '../../core/api/paged-resource';
 import { CA_SERVICE } from '../../core/api/tokens';
 import { AuthStore } from '../../core/auth/auth.store';
 import { PreferencesStore } from '../../core/preferences/preferences.store';
@@ -32,8 +33,7 @@ import { EnumNamePipe, enumName } from '../../shared/pipes/enum-name.pipe';
 import { ScopeNamePipe } from '../../shared/pipes/scope-name.pipe';
 import { expiryState } from '../../shared/pipes/time';
 import { StatusChip, certificateStatusTone } from '../../shared/status-chip/status-chip';
-import { loadIssuers } from '../issuers/issuer-list';
-import { loadProfiles } from '../profiles/profile.model';
+import { issuerFilter } from '../issuers/issuer-filter';
 import {
   CERTIFICATE_STATUSES,
   CertificateFilters,
@@ -73,10 +73,9 @@ const EXPIRY_FILTERS: readonly FilterOption<number>[] = [
 /**
  * The certificates of the org or of the selected project (DESIGN.md section
  * 8.4): ListCertificates, newest first, with the issuer, profile, status
- * and expiry filters and cursor paging. The label of an issuer comes from
- * the labels the CA pages remembered; the keys of a page they do not hold
- * are asked for once (`ListIssuers{IKIDs}`). A row opens its certificate;
- * Issue certificate for who may sign.
+ * and expiry filters and cursor paging. Each page resolves just the issuer
+ * keys and profile labels missing from the tenant cache. A profile link
+ * names the current definition, which may have changed since issuance.
  */
 @Component({
   selector: 'app-certificates',
@@ -102,6 +101,7 @@ const EXPIRY_FILTERS: readonly FilterOption<number>[] = [
 })
 export class Certificates {
   private readonly ca = inject(CA_SERVICE);
+  private readonly destroy = inject(DestroyRef);
   private readonly router = inject(Router);
   protected readonly session = inject(AuthStore);
   protected readonly tenant = inject(TenantStore);
@@ -137,28 +137,41 @@ export class Certificates {
     },
     loader: async (p, cursor) => {
       const res = await this.ca.listCertificates(certificateListRequest(p, p.pageSize, cursor));
-      await this.resolveIssuers(p.orgId, res.Certificates);
+      // Render the page immediately, even if a reference lookup is slow or fails.
+      if (p.orgId === this.session.orgId() && !this.destroy.destroyed) {
+        this.resolveReferences(res.Certificates);
+      }
       return { items: res.Certificates, next: res.NextPage?.Cursor ?? '' };
     },
   });
 
-  private readonly issuers = resource({
-    params: () => this.session.orgId() || undefined,
-    loader: async () => {
-      const rows = await loadIssuers(this.ca);
-      this.rememberLabels(rows);
-      return rows;
+  // Opening a filter is the only reason to read beyond the keys of the page.
+  protected readonly issuers = issuerFilter();
+  protected readonly profileFilter = linkedSignal({
+    source: this.session.orgId,
+    computation: () => false,
+  });
+  protected readonly profiles = pagedResource<string, Pick<CertProfile, 'Label' | 'ProjectID'>>({
+    params: () =>
+      this.profileFilter() && this.session.can('/pb.CA/ListProfiles')
+        ? this.session.orgId() || undefined
+        : undefined,
+    loader: async (_, cursor) => {
+      const res = await this.ca.listProfiles({ ProjectID: '', Limit: 200, Cursor: cursor });
+      return {
+        items: res.Profiles.map(({ Label, ProjectID }) => ({ Label, ProjectID })),
+        next: res.NextPage?.Cursor ?? '',
+      };
     },
   });
-  private readonly profiles = resource({
-    params: () => this.session.orgId() || undefined,
-    loader: () => loadProfiles(this.ca, { ProjectID: '' }),
-  });
   protected readonly issuerChoices = computed(() =>
-    issuerOptions(this.issuers.hasValue() ? this.issuers.value() : [], this.tenant.projectId()),
+    issuerOptions(
+      this.issuers.rows.hasValue() ? this.issuers.rows.value() : [],
+      this.tenant.projectId(),
+    ),
   );
   protected readonly profileChoices = computed(() =>
-    profileOptions(this.profiles.hasValue() ? this.profiles.value() : [], this.tenant.projectId()),
+    profileOptions(this.profiles.items(), this.tenant.projectId()),
   );
 
   protected readonly unavailable = computed(() => isCaUnavailable(this.certificates.error()));
@@ -182,8 +195,12 @@ export class Certificates {
   protected readonly revoked = CertificateStatus_Enum.Revoked;
   protected readonly activeIssuer = IssuerStatus_Enum.Active;
 
-  /** The issuer keys the server was asked about in this visit, by org: it is asked once */
-  private readonly asked = new Set<string>();
+  // Pending lookups and absent keys last only for this visit to the org.
+  private readonly asked = computed(() => ({
+    orgId: this.session.orgId(),
+    issuers: new Set<string>(),
+    profiles: new Set<string>(),
+  }));
 
   protected open(certificate: Certificate): void {
     void this.router.navigate(['/certificates', certificate.ID]);
@@ -202,28 +219,72 @@ export class Certificates {
     this.setExpiring(0);
   }
 
-  /**
-   * Asks for the issuers of a page whose label is not known. The rows do
-   * not depend on the answer: without it they show the name of the issuer
-   * as the certificate has it.
-   */
-  private async resolveIssuers(orgId: string, certs: readonly Certificate[]): Promise<void> {
-    const key = (ikid: string) => `${orgId}/${ikid}`;
+  private resolveReferences(certs: readonly Certificate[]): void {
+    const asked = this.asked();
     const ikids = unknownIssuerKeys(
       certs,
-      (ikid) => this.tenant.issuerLabel(ikid) !== undefined || this.asked.has(key(ikid)),
+      (key) => this.tenant.issuerLabel(key) !== undefined || asked.issuers.has(key),
     );
-    if (ikids.length === 0) {
-      return;
+    const labels = [...new Set(certs.map((c) => c.Profile))].filter(
+      (label) => label && !this.tenant.hasProfileLabel(label) && !asked.profiles.has(label),
+    );
+
+    if (ikids.length && this.session.can('/pb.CA/ListIssuers')) {
+      void this.lookup(
+        asked.issuers,
+        ikids,
+        async (cursor) => {
+          const res = await this.ca.listIssuers({
+            ProjectID: '',
+            IKIDs: ikids,
+            Limit: 500,
+            Cursor: cursor,
+          });
+          return { items: res.Issuers, next: res.NextPage?.Cursor ?? '' };
+        },
+        (rows) => this.rememberLabels(rows),
+      );
     }
+    if (
+      labels.length &&
+      this.session.can('/pb.CA/ListProfiles') &&
+      this.session.can('/pb.CA/GetProfile')
+    ) {
+      void this.lookup(
+        asked.profiles,
+        labels,
+        async (cursor) => {
+          const res = await this.ca.listProfiles({
+            ProjectID: '',
+            Labels: labels,
+            Limit: 500,
+            Cursor: cursor,
+          });
+          return { items: res.Profiles, next: res.NextPage?.Cursor ?? '' };
+        },
+        (rows) => this.tenant.rememberProfileIds(rows),
+      );
+    }
+  }
+
+  /** A label can match many projects. Publish only a complete response,
+   * and release the keys on failure so the next page can retry. */
+  private async lookup<T>(
+    pending: Set<string>,
+    keys: string[],
+    load: (cursor: string) => Promise<Page<T>>,
+    remember: (rows: T[]) => void,
+  ): Promise<void> {
+    const visit = this.asked();
+    const current = () => !this.destroy.destroyed && visit === this.asked();
+    keys.forEach((key) => pending.add(key));
     try {
-      const res = await this.ca.listIssuers({ ProjectID: '', IKIDs: ikids });
-      ikids.forEach((ikid) => this.asked.add(key(ikid)));
-      if (orgId === this.session.orgId()) {
-        this.rememberLabels(res.Issuers);
-      }
+      const rows = await loadAllPages(async (cursor) =>
+        current() ? load(cursor) : { items: [], next: '' },
+      );
+      if (current()) remember(rows);
     } catch {
-      // the next page asks again
+      keys.forEach((key) => pending.delete(key));
     }
   }
 

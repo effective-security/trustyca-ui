@@ -133,6 +133,26 @@ describe('Organization page', () => {
       );
     };
 
+    it('focuses invalid fields in order and returns to the opener on cancel', async () => {
+      const h = await open('/org/members');
+      const opener = page(h).querySelector<HTMLButtonElement>('.register-button')!;
+      opener.focus();
+      await form(h, '');
+      const dialog = document.querySelector('app-add-member-dialog')!;
+      const email = dialog.querySelector<HTMLInputElement>('input')!;
+      const button = dialog.querySelector<HTMLButtonElement>('.save-button')!;
+      button.focus();
+      await save(h);
+      expect(document.activeElement).toBe(email);
+      setValue(email, USER_TWO.email);
+      button.focus();
+      await save(h);
+      expect(document.activeElement).toBe(dialog.querySelector('[formControlName="Role"]'));
+      dialog.querySelector<HTMLButtonElement>('[mat-dialog-close]')!.click();
+      await flush(h);
+      expect(document.activeElement).toBe(opener);
+    });
+
     it('adds an existing approver org-wide and refreshes the grants', async () => {
       const h = await open('/org/members');
       const { role } = await form(h, USER_TWO.email);
@@ -318,6 +338,9 @@ describe('Organization page', () => {
 
       el.querySelectorAll<HTMLButtonElement>('.remove-member')[0].click();
       await flush(h);
+      expect(document.activeElement).toBe(
+        confirmDialog()?.querySelector('mat-dialog-actions button'),
+      );
       expect(confirmDialog()?.textContent).toContain(`Remove ${USER_TWO.email}?`);
       expect(confirmDialog()?.textContent).toContain('loses the Security role · Org-wide');
       expect(confirmDialog()?.textContent).toContain('A role in a project is a grant of its own');
@@ -474,6 +497,10 @@ describe('Organization page', () => {
     await flush(h);
     const dialog = document.querySelector('app-confirm-dialog');
     expect(dialog?.textContent).toContain('Delete Acme?');
+    expect(document.activeElement).toBe(dialog?.querySelector('input'));
+    expect(dialog?.querySelector('input')?.getAttribute('aria-describedby')).toContain(
+      dialog?.querySelector('mat-hint')?.id,
+    );
     const confirm = dialog?.querySelector<HTMLButtonElement>('.confirm-button');
     expect(confirm?.disabled).toBe(true);
     setValue(dialog?.querySelector('input'), 'acme');
@@ -491,6 +518,7 @@ describe('Organization page', () => {
     const el = page(h);
     expect(texts(el, 'td.primary .row-sub')).toEqual(['legacy', 'payments', 'web']);
     expect(texts(el, 'app-status-chip')).toEqual(['Inactive', 'Active', 'Active']);
+    expect(el.querySelector('th:last-child')?.getAttribute('aria-label')).toBe('Actions');
     expect(el.querySelectorAll('.edit-project')).toHaveLength(3);
     expect(el.querySelectorAll('.delete-project')).toHaveLength(2);
 

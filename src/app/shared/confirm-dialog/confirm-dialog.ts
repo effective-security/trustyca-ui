@@ -45,9 +45,6 @@ export interface ConfirmOptions {
         </ul>
       }
       @if (options.typeToConfirm) {
-        <p class="type-hint">
-          Type <code>{{ options.typeToConfirm }}</code> to confirm.
-        </p>
         <mat-form-field appearance="outline" class="type-field" subscriptSizing="dynamic">
           <mat-label>Confirmation</mat-label>
           <input
@@ -58,6 +55,9 @@ export interface ConfirmOptions {
             (input)="onTyped($event)"
             (keyup.enter)="ready() && close(true)"
           />
+          <mat-hint class="type-hint"
+            >Type <code>{{ options.typeToConfirm }}</code> to confirm.</mat-hint
+          >
         </mat-form-field>
       }
     </mat-dialog-content>
@@ -133,7 +133,8 @@ export class ConfirmService {
       data: options,
       width: '460px',
       maxWidth: 'calc(100vw - 32px)',
-      autoFocus: options.typeToConfirm ? 'input' : 'dialog',
+      // The first action in an untyped confirmation is always Cancel.
+      autoFocus: options.typeToConfirm ? 'input' : 'button',
       restoreFocus: true,
     });
     return (await firstValueFrom(ref.afterClosed())) === true;

@@ -12,6 +12,7 @@ import { MatInputModule } from '@angular/material/input';
 import { firstValueFrom } from 'rxjs';
 import { Ceremony } from 'src/services/trustyca/protogen/ca';
 import { CA_SERVICE } from '../../core/api/tokens';
+import { FocusInvalid } from '../../shared/forms/focus-invalid';
 import { Operation } from '../../shared/ca-state/operation';
 import { RequestError } from '../../shared/ca-state/request-error';
 import { wideDialog } from '../../shared/dialog/dialog-config';
@@ -38,6 +39,7 @@ const MAX_COMMENT = 1024;
 @Component({
   selector: 'app-decision-dialog',
   imports: [
+    FocusInvalid,
     ReactiveFormsModule,
     MatButtonModule,
     MatDialogModule,
@@ -48,7 +50,7 @@ const MAX_COMMENT = 1024;
   template: `<h2 mat-dialog-title>
       {{ approving ? 'Approve' : 'Reject' }} {{ data.ceremony.Label }}
     </h2>
-    <form [formGroup]="form" (ngSubmit)="decide()">
+    <form appFocusInvalid [formGroup]="form" (ngSubmit)="decide()">
       <mat-dialog-content class="decision-form">
         @if (approving) {
           <p class="decision-note">

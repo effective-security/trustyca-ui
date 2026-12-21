@@ -40,7 +40,13 @@
 />
 
 @if (ready()) {
-  <form class="panel" [formGroup]="form" (ngSubmit)="save()" aria-labelledby="identity-title">
+  <form
+    appFocusInvalid
+    class="panel"
+    [formGroup]="form"
+    (ngSubmit)="save()"
+    aria-labelledby="identity-title"
+  >
     <header class="panel-header">
       <div>
         <h2 id="identity-title">Identity</h2>

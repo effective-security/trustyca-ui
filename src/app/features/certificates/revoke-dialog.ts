@@ -25,6 +25,7 @@ import {
   RevokedCertificate,
 } from 'src/services/trustyca/protogen/pkix';
 import { CA_SERVICE } from '../../core/api/tokens';
+import { FocusInvalid } from '../../shared/forms/focus-invalid';
 import { Operation } from '../../shared/ca-state/operation';
 import { RequestError } from '../../shared/ca-state/request-error';
 import { wideDialog } from '../../shared/dialog/dialog-config';
@@ -48,6 +49,7 @@ import {
 @Component({
   selector: 'app-revoke-dialog',
   imports: [
+    FocusInvalid,
     ReactiveFormsModule,
     MatButtonModule,
     MatDialogModule,
@@ -58,7 +60,7 @@ import {
     RequestError,
   ],
   template: `<h2 mat-dialog-title>Revoke certificate</h2>
-    <form [formGroup]="form" (ngSubmit)="revoke()">
+    <form appFocusInvalid [formGroup]="form" (ngSubmit)="revoke()">
       <mat-dialog-content class="revoke-form">
         <p class="revoke-subject">
           <strong>{{ certificate.Label || certificate.Subject }}</strong>

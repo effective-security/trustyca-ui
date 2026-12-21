@@ -10,7 +10,9 @@ endif
 UID := $(shell id -u)
 GID := $(shell id -g)
 
-.PHONY: all install test build proto typecheck format lint
+IMAGE ?= trustyca-ui:local
+
+.PHONY: all install test build docker test-docker proto typecheck format lint
 
 all: install build docker
 
@@ -38,6 +40,11 @@ build:
 	@echo "Running build"
 	@npm run build
 
+docker:
+	docker build -t "$(IMAGE)" .
+
+test-docker: docker
+	sh docker/test-image.sh "$(IMAGE)"
 
 proto:
 	rm -rf ./src/services/trustyca/protogen

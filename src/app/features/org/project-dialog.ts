@@ -6,6 +6,7 @@ import { Project } from 'src/services/trustyca/protogen/orgs';
 import { ProjectFields, projectForm } from './project-fields';
 import { toUiError } from '../../core/api/errors';
 import { ORGS_SERVICE } from '../../core/api/tokens';
+import { FocusInvalid } from '../../shared/forms/focus-invalid';
 
 export interface ProjectDialogData {
   readonly mode: 'create' | 'edit';
@@ -20,11 +21,11 @@ export interface ProjectDialogData {
  */
 @Component({
   selector: 'app-project-dialog',
-  imports: [ReactiveFormsModule, MatButtonModule, MatDialogModule, ProjectFields],
+  imports: [FocusInvalid, ReactiveFormsModule, MatButtonModule, MatDialogModule, ProjectFields],
   template: `<h2 mat-dialog-title>
       {{ data.mode === 'create' ? 'Register project' : 'Edit project' }}
     </h2>
-    <form [formGroup]="form" (ngSubmit)="save()">
+    <form appFocusInvalid [formGroup]="form" (ngSubmit)="save()">
       <mat-dialog-content class="project-form">
         <app-project-fields [form]="form" [editing]="data.mode === 'edit'" />
         @if (failure()) {
