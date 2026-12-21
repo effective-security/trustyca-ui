@@ -11,6 +11,7 @@ import {
 } from './console';
 
 const restricted = process.env['TRUSTYCA_REQUIRE_INVITATIONS'] === 'true';
+const sessionCookieName = 'trustyca_access_token';
 const rootProject = 'offline-root';
 const l1Project = 'offline-l1';
 
@@ -31,13 +32,14 @@ async function sessionCookies(page: Page) {
     return createHash('sha256').update(cookie.value).digest('hex');
   }
   return {
-    auth: fingerprint('avn_trustyca_access_token', true),
-    csrf: fingerprint('avn_trustyca_csrf_token', false),
+    auth: fingerprint(sessionCookieName, true),
+    csrf: fingerprint('trustyca_csrf_token', false),
   };
 }
 
 async function recoverSetup(page: Page, org: string) {
-  const cookieMode = new URL(page.url()).hostname === 'app.local.trustyca.io';
+  const cookies = await page.context().cookies(page.url());
+  const cookieMode = cookies.some((cookie) => cookie.name === sessionCookieName);
   const selection = cookieMode ? '**/v1/auth/org' : '**/pb.Auth/SelectOrg';
   // Registration succeeds, but the browser loses connectivity before selection.
   await page.route(selection, (route) => route.abort('failed'), { times: 1 });
