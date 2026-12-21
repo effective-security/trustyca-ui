@@ -11,3 +11,7 @@
 .row-clip.subject {
   max-width: 320px;
 }
+a.row-clip {
+  color: var(--mat-sys-primary);
+  text-underline-offset: 2px;
+}

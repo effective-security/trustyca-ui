@@ -1,12 +1,15 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
+  afterRenderEffect,
   computed,
   effect,
   inject,
   resource,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import {
@@ -29,6 +32,7 @@ import { AuthorityType_Enum, IssuerStatus_Enum } from 'src/services/trustyca/pro
 import { CA_SERVICE } from '../../core/api/tokens';
 import { AuthStore } from '../../core/auth/auth.store';
 import { TenantStore } from '../../core/tenant/tenant.store';
+import { FocusInvalid } from '../../shared/forms/focus-invalid';
 import { Operation } from '../../shared/ca-state/operation';
 import { RequestError } from '../../shared/ca-state/request-error';
 import { Icon } from '../../shared/icon/icon';
@@ -89,6 +93,7 @@ const subjectRequired: ValidatorFn = (group: AbstractControl): ValidationErrors 
   providers: [IssuerProfileOptions, IssuerUrlOptions],
   selector: 'app-register-issuer',
   imports: [
+    FocusInvalid,
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,
@@ -260,7 +265,18 @@ export class RegisterIssuer {
     return v ? describeConfig(valuesToConfig(v.config)) : [];
   });
 
+  private readonly stepTitle = viewChild.required<ElementRef<HTMLElement>>('stepTitle');
+
   constructor() {
+    // Each step replaces the previous form. Start at its heading on Next,
+    // Back and rail selection, without moving focus on initial navigation.
+    let initial = true;
+    afterRenderEffect(() => {
+      const title = this.stepTitle().nativeElement;
+      if (!initial) title.focus();
+      initial = false;
+    });
+
     // a Root signs itself; the others are signed by a parent
     effect(() => {
       const modes = this.modes();
@@ -356,7 +372,7 @@ export class RegisterIssuer {
    * refuses here what it would refuse when it runs (a label in use, a
    * profile the parent does not allow), and nothing is made yet
    */
-  protected async register(): Promise<void> {
+  protected async register(noteInput: HTMLTextAreaElement): Promise<void> {
     const values = this.collect();
     this.review.set(values);
     if (
@@ -365,6 +381,7 @@ export class RegisterIssuer {
       this.note.invalid
     ) {
       this.note.markAsTouched();
+      if (this.note.invalid) noteInput.focus();
       return;
     }
     const ceremony = await this.op.run(() =>

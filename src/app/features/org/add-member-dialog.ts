@@ -10,6 +10,7 @@ import { AddMemberResponse, Role_Enum } from 'src/services/trustyca/protogen/org
 import { ORGS_SERVICE } from '../../core/api/tokens';
 import { AuthStore } from '../../core/auth/auth.store';
 import { TenantStore } from '../../core/tenant/tenant.store';
+import { FocusInvalid } from '../../shared/forms/focus-invalid';
 import { Operation } from '../../shared/ca-state/operation';
 import { RequestError } from '../../shared/ca-state/request-error';
 import { textControl } from '../../shared/forms/controls';
@@ -19,6 +20,7 @@ import { grantableRoles } from './members.model';
 @Component({
   selector: 'app-add-member-dialog',
   imports: [
+    FocusInvalid,
     ReactiveFormsModule,
     MatButtonModule,
     MatDialogModule,
@@ -29,7 +31,7 @@ import { grantableRoles } from './members.model';
     EnumNamePipe,
   ],
   template: `<h2 mat-dialog-title>Add member</h2>
-    <form [formGroup]="form" (ngSubmit)="save()">
+    <form appFocusInvalid [formGroup]="form" (ngSubmit)="save()">
       <mat-dialog-content class="member-form">
         <p>
           Existing users get access immediately. For a new user, the server creates an invitation.

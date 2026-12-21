@@ -23,6 +23,7 @@ import { CertProfile, IssuerStatus_Enum } from 'src/services/trustyca/protogen/p
 import { CA_SERVICE } from '../../core/api/tokens';
 import { AuthStore } from '../../core/auth/auth.store';
 import { TenantStore } from '../../core/tenant/tenant.store';
+import { FocusInvalid } from '../../shared/forms/focus-invalid';
 import { Operation } from '../../shared/ca-state/operation';
 import { RequestError } from '../../shared/ca-state/request-error';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm-dialog';
@@ -55,6 +56,7 @@ import { profileInScope, replaceProfileConfirm } from './replace-profile';
   selector: 'app-profile-editor',
   host: { '[class.in-dialog]': '!!dialog' },
   imports: [
+    FocusInvalid,
     ReactiveFormsModule,
     MatButtonModule,
     MatCheckboxModule,
@@ -245,6 +247,7 @@ export class ProfileEditor {
       }),
     );
     if (saved) {
+      this.tenant.invalidateProfile(saved.Label);
       this.notify.info(
         replaced
           ? `Profile ${saved.Label} saved. ${SIGNING_CACHE_NOTE}`

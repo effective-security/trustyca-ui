@@ -1,5 +1,6 @@
 import { Injectable, computed, effect, inject, resource, signal, untracked } from '@angular/core';
 import { Project, RoleSource_Enum } from 'src/services/trustyca/protogen/orgs';
+import type { CertProfile } from 'src/services/trustyca/protogen/pkix';
 import { ItemStatus_Enum } from 'src/services/trustyca/protogen/types';
 import { loadAllPages } from '../api/paged-resource';
 import { APP_USER, ORGS_SERVICE } from '../api/tokens';
@@ -16,7 +17,7 @@ export const ALL_PROJECTS = 'All projects';
 /**
  * What every page of the org needs and what is costly to re-fetch: the
  * projects, the project selection (persisted per org in AppUser) and the
- * issuer labels by key identifier, which the CA pages collect. Everything
+ * issuer labels and profile IDs, which the CA pages collect. Everything
  * follows the org of the session: a switch starts from nothing.
  */
 @Injectable({ providedIn: 'root' })
@@ -25,6 +26,9 @@ export class TenantStore {
   private readonly orgs = inject(ORGS_SERVICE);
   private readonly user = inject(APP_USER);
   private readonly labels = signal<ReadonlyMap<string, string>>(new Map());
+  // A label lookup covers every visible scope. Keep only the IDs, never
+  // the profile definitions that a signing decision would need to reread.
+  private readonly profileIds = signal<ReadonlyMap<string, ReadonlyMap<string, string>>>(new Map());
 
   /** Every project of the org, loaded once per org; invalidateProjects() after a change */
   readonly projects = resource({
@@ -83,11 +87,10 @@ export class TenantStore {
   readonly issuerLabels = this.labels.asReadonly();
 
   constructor() {
-    // the org changed: the labels of its issuers are gone (the projects
-    // reload by themselves, keyed by the org)
+    // Projects reload by themselves, keyed by the org.
     effect(() => {
       this.auth.orgId();
-      untracked(() => this.labels.set(new Map()));
+      untracked(() => this.clearReferences());
     });
     // a member with project grants only works in one of them
     effect(() => {
@@ -137,9 +140,44 @@ export class TenantStore {
     return this.labels().get(ikid);
   }
 
-  /** Forgets everything of the org: the labels, and the projects reload */
-  reset(): void {
+  /** Only call with the complete result of ListProfiles by label across all projects. */
+  rememberProfileIds(profiles: readonly Pick<CertProfile, 'Label' | 'ProjectID' | 'ID'>[]): void {
+    const byLabel = new Map<string, Map<string, string>>();
+    for (const { Label, ProjectID, ID } of profiles) {
+      const scopes = byLabel.get(Label) ?? new Map<string, string>();
+      scopes.set(ProjectID, ID);
+      byLabel.set(Label, scopes);
+    }
+    if (!byLabel.size) return;
+    const next = new Map(this.profileIds());
+    for (const [label, scopes] of byLabel) next.set(label, scopes);
+    this.profileIds.set(next);
+  }
+
+  hasProfileLabel(label: string): boolean {
+    return this.profileIds().has(label);
+  }
+
+  /** The current profile with that label, project override before org-wide. */
+  profileId(label: string, projectId: string): string | undefined {
+    const scopes = this.profileIds().get(label);
+    return scopes?.get(projectId) ?? scopes?.get('');
+  }
+
+  invalidateProfile(label: string): void {
+    if (!this.hasProfileLabel(label)) return;
+    const next = new Map(this.profileIds());
+    next.delete(label);
+    this.profileIds.set(next);
+  }
+
+  private clearReferences(): void {
     this.labels.set(new Map());
+    this.profileIds.set(new Map());
+  }
+
+  reset(): void {
+    this.clearReferences();
     this.projects.reload();
   }
 

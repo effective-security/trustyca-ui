@@ -113,7 +113,10 @@ export interface IssuerOption {
  * issuer signed nothing yet and the key of an upstream CA signs elsewhere.
  * A retired issuer stays: its certificates do.
  */
-export function issuerOptions(issuers: readonly Issuer[], projectId: string): IssuerOption[] {
+export function issuerOptions(
+  issuers: readonly Pick<Issuer, 'Label' | 'SKID' | 'Status' | 'ProjectID'>[],
+  projectId: string,
+): IssuerOption[] {
   const seen = new Set<string>();
   const options: IssuerOption[] = [];
   for (const i of issuers) {
@@ -133,7 +136,10 @@ export function issuerOptions(issuers: readonly Issuer[], projectId: string): Is
 }
 
 /** The profile labels of the filter: the profiles of the scope, once each */
-export function profileOptions(profiles: readonly CertProfile[], projectId: string): string[] {
+export function profileOptions(
+  profiles: readonly Pick<CertProfile, 'Label' | 'ProjectID'>[],
+  projectId: string,
+): string[] {
   const labels = profiles.filter((p) => inScope(p, projectId)).map((p) => p.Label);
   return [...new Set(labels)].sort((a, b) => a.localeCompare(b));
 }

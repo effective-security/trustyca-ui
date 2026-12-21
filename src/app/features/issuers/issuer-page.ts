@@ -28,7 +28,7 @@ export class IssuerPage {
     },
     loader: async ({ params }) => {
       const issuer = await this.ca.getIssuer({ ID: params.id });
-      this.remember(issuer);
+      if (params.orgId === this.auth.orgId()) this.remember(issuer);
       return issuer;
     },
   });

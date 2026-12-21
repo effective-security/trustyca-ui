@@ -116,7 +116,9 @@ describe('Profiles', () => {
     it('filters by the issuer and clears the filter', async () => {
       const h = await open('/profiles');
       const el = page(h);
+      expect(api.ca.listIssuers).not.toHaveBeenCalled();
       await selectOption(h, '.issuer-filter', 'Any allowed issuer');
+      expect(api.ca.listIssuers).toHaveBeenCalledTimes(1);
       expect(api.ca.listProfiles).toHaveBeenLastCalledWith(
         expect.objectContaining({ IssuerLabel: '*', Cursor: 'initial' }),
       );
@@ -288,6 +290,8 @@ describe('Profiles', () => {
 
     it('deletes a profile in its own project and goes back to the list', async () => {
       const h = await open('/profiles/pf4');
+      const tenant = TestBed.inject(TenantStore);
+      tenant.rememberProfileIds(api.ca.profiles);
       click(page(h), '.delete-button');
       await flush(h);
       click(confirmDialog(), '.confirm-button');
@@ -295,6 +299,7 @@ describe('Profiles', () => {
       expect(api.ca.deleteProfile).toHaveBeenCalledWith({ ID: 'pf4', ProjectID: 'p1' });
       expect(url()).toBe('/profiles');
       expect(snackBar()).toContain('payments-ca deleted');
+      expect(tenant.hasProfileLabel('payments-ca')).toBe(false);
     });
 
     it('warns that deleting a delegated OCSP responder stops its issuers', async () => {

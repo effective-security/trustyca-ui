@@ -22,6 +22,7 @@ import { firstValueFrom, merge } from 'rxjs';
 import { Ceremony } from 'src/services/trustyca/protogen/ca';
 import { Issuer } from 'src/services/trustyca/protogen/pkix';
 import { CA_SERVICE } from '../../core/api/tokens';
+import { FocusInvalid } from '../../shared/forms/focus-invalid';
 import { Operation } from '../../shared/ca-state/operation';
 import { RequestError } from '../../shared/ca-state/request-error';
 import { wideDialog } from '../../shared/dialog/dialog-config';
@@ -48,6 +49,7 @@ export interface ActivateIssuerData {
 @Component({
   selector: 'app-activate-issuer-dialog',
   imports: [
+    FocusInvalid,
     ReactiveFormsModule,
     MatButtonModule,
     MatDialogModule,
@@ -58,7 +60,7 @@ export interface ActivateIssuerData {
     RequestError,
   ],
   template: `<h2 mat-dialog-title>Activate {{ data.issuer.Label }}</h2>
-    <form [formGroup]="form" (ngSubmit)="activate()">
+    <form appFocusInvalid [formGroup]="form" (ngSubmit)="activate()">
       <mat-dialog-content class="activate-form">
         <p class="activate-note">
           Paste the certificate signed for the key of this issuer, the intermediate certificates

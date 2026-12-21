@@ -19,7 +19,13 @@
   <div class="filter-row">
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>Issuer</mat-label>
-      <mat-select [value]="ikid()" (valueChange)="ikid.set($event)" class="issuer-filter">
+      <mat-select
+        [value]="ikid()"
+        (valueChange)="ikid.set($event)"
+        class="issuer-filter"
+        [disabled]="!session.can('/pb.CA/ListIssuers')"
+        (openedChange)="$event && issuers.opened.set(true)"
+      >
         <mat-option value="">All issuers</mat-option>
         @for (o of issuerChoices(); track o.ikid) {
           <mat-option [value]="o.ikid">
@@ -29,17 +35,43 @@
             }
           </mat-option>
         }
+        @if (issuers.rows.isLoading()) {
+          <mat-option disabled>Loading issuers…</mat-option>
+        }
       </mat-select>
     </mat-form-field>
+    @if (issuers.rows.error()) {
+      <button mat-button type="button" (click)="issuers.rows.reload()">Retry issuer filter</button>
+    }
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>Profile</mat-label>
-      <mat-select [value]="profile()" (valueChange)="profile.set($event)" class="profile-filter">
+      <mat-select
+        [value]="profile()"
+        (valueChange)="profile.set($event)"
+        class="profile-filter"
+        [disabled]="!session.can('/pb.CA/ListProfiles')"
+        (openedChange)="$event && profileFilter.set(true)"
+      >
         <mat-option value="">All profiles</mat-option>
         @for (label of profileChoices(); track label) {
           <mat-option [value]="label">{{ label }}</mat-option>
         }
+        @if (profiles.isLoading()) {
+          <mat-option disabled>Loading profiles…</mat-option>
+        }
       </mat-select>
     </mat-form-field>
+    @if (profiles.hasMore() || profiles.error()) {
+      <button
+        mat-button
+        type="button"
+        class="more-profiles"
+        [disabled]="profiles.isLoading()"
+        (click)="profiles.hasMore() ? profiles.loadMore() : profiles.reload()"
+      >
+        {{ profiles.error() ? 'Retry profile filter' : 'Load more profiles' }}
+      </button>
+    }
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>Status</mat-label>
       <mat-select [value]="status()" (valueChange)="status.set($event)" class="status-filter">
@@ -100,9 +132,22 @@
         }
         <span class="row-clip row-muted" [title]="c.Issuer">{{ c.Issuer || '—' }}</span>
       </ng-container>
-      <ng-container *appColumn="'Profile' of certificates; header: 'Profile'; width: '130px'; let c"
-        ><span class="row-clip" [title]="c.Profile">{{ c.Profile || '—' }}</span></ng-container
+      <ng-container
+        *appColumn="'Profile' of certificates; header: 'Profile'; width: '130px'; let c"
       >
+        @if (session.can('/pb.CA/GetProfile') && tenant.profileId(c.Profile, c.ProjectID); as id) {
+          <a
+            class="row-clip"
+            [title]="c.Profile"
+            [attr.aria-label]="'View current profile ' + c.Profile"
+            [routerLink]="['/profiles', id]"
+            (click)="$event.stopPropagation()"
+            >{{ c.Profile }}</a
+          >
+        } @else {
+          <span class="row-clip" [title]="c.Profile || '—'">{{ c.Profile || '—' }}</span>
+        }
+      </ng-container>
       <ng-container *appColumn="'Serial' of certificates; header: 'Serial'; width: '150px'; let c"
         ><span class="row-clip row-mono" [title]="c.SerialNumber">{{
           c.SerialNumber

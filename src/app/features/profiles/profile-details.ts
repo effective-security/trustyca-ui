@@ -8,6 +8,7 @@ import { isCaUnavailable } from 'src/services/trustyca/rpc/errors';
 import { toUiError } from '../../core/api/errors';
 import { CA_SERVICE } from '../../core/api/tokens';
 import { AuthStore } from '../../core/auth/auth.store';
+import { TenantStore } from '../../core/tenant/tenant.store';
 import { CaUnavailable } from '../../shared/ca-state/ca-unavailable';
 import { Operation } from '../../shared/ca-state/operation';
 import { RequestError } from '../../shared/ca-state/request-error';
@@ -80,6 +81,7 @@ import { SIGNING_CACHE_NOTE, describeProfile, issuerUses } from './profile.model
 export class ProfileDetails {
   private readonly ca = inject(CA_SERVICE);
   private readonly session = inject(AuthStore);
+  private readonly tenant = inject(TenantStore);
   private readonly router = inject(Router);
   private readonly confirm = inject(ConfirmService);
   private readonly notify = inject(NotifyService);
@@ -162,6 +164,7 @@ export class ProfileDetails {
       return true;
     });
     if (deleted) {
+      this.tenant.invalidateProfile(profile.Label);
       this.notify.info(`Profile ${profile.Label} deleted`);
       await this.router.navigateByUrl('/profiles');
     }

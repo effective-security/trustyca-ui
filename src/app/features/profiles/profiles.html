@@ -24,6 +24,7 @@
       <mat-select
         [value]="issuerLabel()"
         (valueChange)="issuerLabel.set($event)"
+        (openedChange)="$event && issuers.opened.set(true)"
         class="issuer-filter"
       >
         <mat-option value="">All issuers</mat-option>
@@ -31,8 +32,14 @@
         @for (label of issuerLabels(); track label) {
           <mat-option [value]="label">{{ label }}</mat-option>
         }
+        @if (issuers.rows.isLoading()) {
+          <mat-option disabled>Loading issuers…</mat-option>
+        }
       </mat-select>
     </mat-form-field>
+    @if (issuers.rows.error()) {
+      <button mat-button type="button" (click)="issuers.rows.reload()">Retry issuer filter</button>
+    }
     @if (filtered()) {
       <button mat-button type="button" class="clear-filters" (click)="issuerLabel.set('')">
         Clear filters

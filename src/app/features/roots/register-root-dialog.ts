@@ -7,6 +7,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { RootCertificate, Trust_Enum } from 'src/services/trustyca/protogen/pkix';
 import { CA_SERVICE } from '../../core/api/tokens';
+import { FocusInvalid } from '../../shared/forms/focus-invalid';
 import { Operation } from '../../shared/ca-state/operation';
 import { wideDialog } from '../../shared/dialog/dialog-config';
 import { RequestError } from '../../shared/ca-state/request-error';
@@ -21,6 +22,7 @@ import { enumName } from '../../shared/pipes/enum-name.pipe';
 @Component({
   selector: 'app-register-root-dialog',
   imports: [
+    FocusInvalid,
     ReactiveFormsModule,
     MatButtonModule,
     MatDialogModule,
@@ -30,7 +32,7 @@ import { enumName } from '../../shared/pipes/enum-name.pipe';
     RequestError,
   ],
   template: `<h2 mat-dialog-title>Register trust anchor</h2>
-    <form [formGroup]="form" (ngSubmit)="save()">
+    <form appFocusInvalid [formGroup]="form" (ngSubmit)="save()">
       <mat-dialog-content class="root-form">
         <p class="root-note">
           A self-signed CA certificate your relying parties trust. The roots of the issuers

@@ -23,6 +23,7 @@ import { firstValueFrom } from 'rxjs';
 import { CertProfile, IssuerStatus_Enum } from 'src/services/trustyca/protogen/pkix';
 import { CA_SERVICE } from '../../core/api/tokens';
 import { TenantStore } from '../../core/tenant/tenant.store';
+import { FocusInvalid } from '../../shared/forms/focus-invalid';
 import { Operation } from '../../shared/ca-state/operation';
 import { RequestError } from '../../shared/ca-state/request-error';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm-dialog';
@@ -56,6 +57,7 @@ const MAX_LABEL = 64;
 @Component({
   selector: 'app-adopt-profile-dialog',
   imports: [
+    FocusInvalid,
     ReactiveFormsModule,
     MatButtonModule,
     MatDialogModule,
@@ -65,7 +67,7 @@ const MAX_LABEL = 64;
     RequestError,
   ],
   template: `<h2 mat-dialog-title>Copy {{ data.template.Label }}</h2>
-    <form [formGroup]="form" (ngSubmit)="submit()">
+    <form appFocusInvalid [formGroup]="form" (ngSubmit)="submit()">
       <mat-dialog-content class="adopt-form">
         <p class="adopt-note">
           {{ data.template.Description || 'A template of the catalog' }} ({{ kind }}). The copy
@@ -272,6 +274,7 @@ export class AdoptProfileDialog {
       this.ca.registerProfile(buildAdoptRequest(this.data.template, values)),
     );
     if (saved) {
+      this.tenant.invalidateProfile(saved.Label);
       this.ref.close(saved);
     }
   }

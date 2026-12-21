@@ -22,6 +22,7 @@ import { expiryState } from '../../shared/pipes/time';
 import { StatusChip, issuerStatusTone } from '../../shared/status-chip/status-chip';
 
 interface IssuerListParams {
+  readonly orgId: string;
   readonly projectId: string;
   readonly status: IssuerStatus_Enum;
   readonly type: AuthorityType_Enum;
@@ -100,6 +101,7 @@ export class Issuers {
     params: () =>
       this.session.orgId()
         ? {
+            orgId: this.session.orgId(),
             projectId: this.tenant.projectId(),
             status: this.status(),
             type: this.type(),
@@ -114,9 +116,11 @@ export class Issuers {
         Limit: p.pageSize,
         Cursor: cursor,
       });
-      this.tenant.rememberIssuerLabels(
-        res.Issuers.filter((i) => i.SKID).map((i) => [i.SKID, i.Label] as const),
-      );
+      if (p.orgId === this.session.orgId()) {
+        this.tenant.rememberIssuerLabels(
+          res.Issuers.filter((i) => i.SKID).map((i) => [i.SKID, i.Label] as const),
+        );
+      }
       return { items: res.Issuers, next: res.NextPage?.Cursor ?? '' };
     },
   });

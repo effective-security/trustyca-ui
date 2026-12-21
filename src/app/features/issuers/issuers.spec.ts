@@ -757,6 +757,26 @@ describe('Issuers', () => {
       await flush(h);
     };
 
+    it('starts at the new heading on Next, Back and rail selection', async () => {
+      const h = await open('/issuers/register');
+      const el = page(h);
+      const focusedStep = (label: string) => {
+        expect(step(h)).toBe(label);
+        expect(document.activeElement).toBe(el.querySelector('h2.step-title'));
+      };
+      setValue(el.querySelector('input[formControlName="label"]'), 'issuing2');
+      await next(h);
+      focusedStep('Type');
+      await next(h);
+      focusedStep('Subject');
+      click(el, '.step-back');
+      await flush(h);
+      focusedStep('Type');
+      click(el, '.step.done button');
+      await flush(h);
+      focusedStep('Scope and label');
+    });
+
     const rootSigning = async () => {
       const h = await open('/issuers/register?type=Root');
       setValue(page(h).querySelector('input[formControlName="label"]'), 'new-root');
@@ -934,6 +954,7 @@ describe('Issuers', () => {
       await next(h);
       expect(step(h)).toBe('Scope and label');
       expect(texts(el, 'mat-error')).toEqual(['A label is required.']);
+      expect(document.activeElement).toBe(el.querySelector('input[formControlName="label"]'));
       setValue(el.querySelector('input[formControlName="label"]'), 'issuing2');
       await next(h);
       expect(step(h)).toBe('Type');
@@ -942,6 +963,7 @@ describe('Issuers', () => {
       await next(h);
       expect(step(h)).toBe('Subject');
       expect(el.querySelector('.step-error')?.textContent).toContain('common name');
+      expect(document.activeElement).toBe(el.querySelector('input[formControlName="CommonName"]'));
       setValue(el.querySelector('input[formControlName="CommonName"]'), 'Acme Issuing CA 2');
       setValue(el.querySelector('input[formControlName="Organisation"]'), 'Acme');
       setValue(el.querySelector('input[formControlName="Country"]'), 'us');
@@ -977,7 +999,13 @@ describe('Issuers', () => {
       expect(summary).toContain('Signed by issuing with the CA profile tenant_ca');
       expect(summary).toContain('Default of the server');
       expect(el.querySelector('.problems')).toBeNull();
-      setValue(el.querySelector('.ceremony-note-input'), ' second issuing CA for the web tier ');
+      const note = el.querySelector<HTMLTextAreaElement>('.ceremony-note-input')!;
+      setValue(note, 'é'.repeat(note.maxLength));
+      click(el, '.register-button');
+      await flush(h);
+      expect(document.activeElement).toBe(note);
+      expect(api.ca.createCeremony).not.toHaveBeenCalled();
+      setValue(note, ' second issuing CA for the web tier ');
 
       click(el, '.register-button');
       await flush(h);

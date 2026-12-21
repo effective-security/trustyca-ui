@@ -2,8 +2,11 @@ import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
+  afterRenderEffect,
   computed,
   contentChildren,
+  inject,
   input,
   model,
   output,
@@ -84,8 +87,37 @@ export class DataTable<T> {
 
   protected readonly trackBy = (_index: number, row: T): unknown => this.rowId()?.(row) ?? row;
 
-  /** Asks for the next page */
-  protected next(): void {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private pendingFocus?: { from: HTMLElement; index: number };
+
+  constructor() {
+    afterRenderEffect(() => {
+      const count = this.items().length;
+      if (!count) this.pendingFocus = undefined;
+      if (this.isLoading() || !this.pendingFocus) return;
+      const { from, index } = this.pendingFocus;
+      this.pendingFocus = undefined;
+      const doc = from.ownerDocument;
+      // On the last page the button disappears. Never pull focus back
+      // from a different control the user reached during the request.
+      const removed = !from.isConnected && doc.activeElement === doc.body;
+      if (doc.activeElement !== from && !removed) return;
+      if (count > index) this.focusRow(index);
+    });
+  }
+
+  private focusRow(index: number): void {
+    this.host.nativeElement.querySelectorAll<HTMLElement>('tbody tr')[index]?.focus();
+  }
+
+  /** Keep the button focusable while busy and resume at the first appended row. */
+  protected next(event: MouseEvent | KeyboardEvent): void {
+    if (this.isLoading()) return;
+    const from = event.currentTarget as HTMLElement;
+    if (event.detail === 0 && from === from.ownerDocument.activeElement) {
+      this.pendingFocus = { from, index: this.items().length };
+    }
+    if (this.uiError()) return this.tryAgain();
     this.paged()?.loadMore();
     this.loadMore.emit();
   }
@@ -110,6 +142,27 @@ export class DataTable<T> {
   }
 
   protected onRowKey(event: KeyboardEvent, row: T): void {
+    if (
+      event.target !== event.currentTarget ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    ) {
+      return;
+    }
+    const size = this.pageSize();
+    if (size && (event.key === 'PageUp' || event.key === 'PageDown')) {
+      const index = (event.currentTarget as HTMLTableRowElement).sectionRowIndex;
+      const target = event.key === 'PageUp' ? index - size : index + size;
+      event.preventDefault();
+      if (target >= this.items().length && this.more()) {
+        this.next(event);
+      } else {
+        this.focusRow(Math.max(0, Math.min(target, this.items().length - 1)));
+      }
+      return;
+    }
     if (this.clickable() && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
       this.rowClick.emit(row);

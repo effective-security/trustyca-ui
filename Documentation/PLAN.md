@@ -1,6 +1,6 @@
 # Trusty CA Console Execution Plan
 
-Phases 0–5 and 11 are implemented. **Phase 12 is in progress.**
+Phases 0–9 and 11 are implemented. **Phases 10 and 12 are in progress.**
 [DESIGN.md](DESIGN.md) describes the console. The server baseline is
 `../trustyca` at `90e7b00` (2026-12-18), especially
 `Documentation/design/authorities.md` §§3–9 and 14,
@@ -13,11 +13,7 @@ the browser checks below. It does not verify the UI.
 1. Finish phase 12 and verify recovery from interrupted onboarding.
 2. Verify the Members list and Add member from phase 8 during onboarding.
    An Owner needs a second eligible member before setting two approvals.
-   Finish role changes, removal, invitation management, API keys and settings
-   in phase 8.
-3. Prioritize issuance from a CSR in phase 6. Then complete certificate
-   search, status, revocation and CRLs in phases 6–7, the rest of phase 8,
-   dashboard and deployment in phases 9–10.
+3. Continue phase 10 and exercise phases 6–9 against the dev server.
 
 The UI uses the tenant API of `trustyca`. Operator setup and cross-org
 support via `trustycactl` remain outside the console. The public proto files
@@ -901,17 +897,32 @@ attention" rows.
 
 ## Phase 10: hardening and deployment (M)
 
-- [ ] Dockerfile (node build, nginx serve), `docker-entrypoint.d` writing
+- [x] Dockerfile (node build, nginx serve), `docker-entrypoint.d` writing
       `config.js` from `TRUSTYCA_APP_*`, SPA fallback, cache headers, CSP;
       `make docker`.
-- [ ] Accessibility pass: focus order in the stepper and dialogs, table
+      `make test-docker` builds the image and checks both session modes,
+      a deep link, the headers and a missing bundle. On 2026-12-21 the
+      production build and the entrypoint checks passed locally. The Docker
+      socket was inaccessible, so the image run remains to be verified.
+- [x] Accessibility pass: focus order in the stepper and dialogs, table
       headers, chip contrast, keyboard paging.
-- [ ] Performance: lazy chunks per feature, bundle budgets kept, cursor
+      Component tests cover step navigation, invalid submissions, dialog
+      cancellation and confirmation, column names, Page Up and Page Down,
+      Load more and retry. The seven chip tones meet 4.5:1 for text and
+      3:1 for dots. Live keyboard and screen reader checks remain open.
+- [x] Performance: lazy chunks per feature, bundle budgets kept, cursor
       paging only, no full-list loads: the issuer labels of a page of
       certificates come from `ListIssuers{IKIDs}` and the profiles from
       `ListProfiles{Labels}` (BE-6, done in `trustyca`), cached per key in
       `TenantStore`; the full issuer list stays for the filters and the
-      trust map.
+      trust map. The inventory renders before the lookups finish. The
+      profile label links to its current definition, resolving the
+      certificate's project before the org. The two list pages load their
+      issuer choices on first open. The certificate profile filter follows
+      a separate cursor on demand. On 2026-12-21 all 830 tests passed,
+      including request and cache checks with the fake CA. The production
+      build was 482.64 kB initially, with no feature pages or CA messages
+      in the initial chunks. Live requests remain unverified.
 - [ ] Playwright smoke suite against a dev server with the `local` provider:
       sign in, select org, register issuer, register profile, issue, revoke,
       publish CRL, sign out.

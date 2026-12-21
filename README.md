@@ -102,6 +102,29 @@ keeps the values of the build: `src/environments/environment.development.ts`
 for `npm start`, `environment.cookie.ts` for `npm run start:cookie`, and
 `https://localhost:8880` in bearer mode otherwise.
 
+## Run the production image
+
+```sh
+make docker
+docker run --rm -p 127.0.0.1:4200:8080 \
+  -e TRUSTYCA_APP_API_URL=https://localhost:8880 trustyca-ui:local
+```
+
+Open <http://localhost:4200>. The image serves the console as an unprivileged
+nginx user on port 8080. The browser connects directly to the API. Set
+`TRUSTYCA_APP_API_URL` to the browser-facing HTTP(S) origin (DNS name or
+IPv4 address, optional port, no path). Allow the console origin in the
+server's CORS and redirect settings. Use HTTPS in production.
+
+Bearer mode (`code`) is the default. For `TRUSTYCA_APP_LOGIN_RESPONSE_TYPE=cookie`,
+terminate TLS in front of nginx and use the shared cookie domain described
+above. Recreate the container to change either setting. Both values are public
+and appear in `/config.js`.
+
+Use `make docker IMAGE=registry.example.com/trustyca-ui:dev` to choose a tag.
+`make test-docker` builds and checks both session configurations with Docker
+and curl. It needs no backend.
+
 ## Scripts
 
 ```sh

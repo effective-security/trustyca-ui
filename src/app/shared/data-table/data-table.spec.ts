@@ -23,7 +23,7 @@ const rows = (...names: string[]): Row[] =>
     [error]="error()"
     [hasMore]="hasMore()"
     [rowId]="id"
-    [clickable]="true"
+    [clickable]="clickable"
     emptyTitle="No things"
     emptyDescription="Nothing to show yet."
     (loadMore)="loads = loads + 1"
@@ -45,6 +45,7 @@ class Host {
   readonly error = signal<unknown>(undefined);
   readonly hasMore = signal(false);
   readonly id = (row: Row) => row.id;
+  clickable = true;
   loads = 0;
   retries = 0;
   clicked?: Row;
@@ -52,7 +53,7 @@ class Host {
 
 @Component({
   imports: [DataTable, ColumnDef],
-  template: `<app-data-table [paged]="things" [(pageSize)]="pageSize">
+  template: `<app-data-table [paged]="things" [(pageSize)]="pageSize" [clickable]="true">
     <ng-container *appColumn="'Name' of things; header: 'Name'; let row">{{
       row.name
     }}</ng-container>
@@ -95,6 +96,7 @@ describe('DataTable', () => {
     const el = fixture.nativeElement as HTMLElement;
 
     expect(texts(el, 'th')).toEqual(['Name', 'Size']);
+    expect(el.querySelectorAll('th[scope="col"]')).toHaveLength(2);
     expect(texts(el, 'tr.mat-mdc-row')).toEqual(['Alpha10', 'Beta20']);
     expect(el.querySelector('td.primary')?.textContent?.trim()).toBe('Alpha');
     expect(el.querySelector('td.align-end')?.textContent?.trim()).toBe('10');
@@ -146,8 +148,59 @@ describe('DataTable', () => {
 
     host.loading.set(true);
     await settle(fixture);
-    expect(el.querySelector<HTMLButtonElement>('.load-more')?.disabled).toBe(true);
+    expect(el.querySelector('.load-more')?.getAttribute('aria-disabled')).toBe('true');
+    el.querySelector<HTMLButtonElement>('.load-more')?.click();
+    expect(host.loads).toBe(1);
     expect(el.querySelector('.load-more')?.textContent?.trim()).toBe('Loading…');
+  });
+
+  it('pages from a focused row and leaves other keyboard commands alone', async () => {
+    const fixture = TestBed.createComponent(PagedHost);
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    const first = el.querySelector<HTMLElement>('tbody tr')!;
+    first.focus();
+    const key = (key: string, ctrlKey = false) =>
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent('keydown', { key, ctrlKey, cancelable: true }),
+      );
+    expect(key('PageDown', true)).toBe(true);
+    expect(key('PageDown')).toBe(false);
+    await settle(fixture);
+    expect(document.activeElement?.textContent).toBe('Gamma');
+    expect(el.querySelector('[role="status"]')?.textContent).toContain('3 loaded');
+    expect(key('PageUp')).toBe(false);
+    expect(document.activeElement).toBe(first);
+    expect(key('PageDown')).toBe(false);
+    expect(document.activeElement?.textContent).toBe('Gamma');
+  });
+
+  it('focuses the first new row unless the user moved on', async () => {
+    const fixture = TestBed.createComponent(Host);
+    const host = fixture.componentInstance;
+    host.clickable = false;
+    host.rows.set(rows('Alpha'));
+    host.hasMore.set(true);
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    const button = el.querySelector<HTMLButtonElement>('.load-more')!;
+    button.focus();
+    button.click();
+    host.loading.set(true);
+    await settle(fixture);
+    expect(document.activeElement).toBe(button);
+    const first = el.querySelector<HTMLElement>('tbody tr')!;
+    first.focus();
+    host.rows.set(rows('Alpha', 'Beta'));
+    host.loading.set(false);
+    await settle(fixture);
+    expect(document.activeElement).toBe(first);
+    button.focus();
+    button.click();
+    host.rows.set(rows('Alpha', 'Beta', 'Gamma'));
+    host.hasMore.set(false);
+    await settle(fixture);
+    expect(document.activeElement).toBe(el.querySelector('tbody tr:last-child'));
   });
 
   it('follows a paged resource: pages append, a failed page can be retried', async () => {
@@ -159,16 +212,19 @@ describe('DataTable', () => {
     expect(el.querySelector('.page-size select')).not.toBeNull();
 
     host.pages.set('c2', new Error('offline'));
+    el.querySelector<HTMLButtonElement>('.load-more')?.focus();
     el.querySelector<HTMLButtonElement>('.load-more')?.click();
     await settle(fixture);
     expect(texts(el, 'tr.mat-mdc-row')).toEqual(['Alpha', 'Beta']);
     expect(el.querySelector('.footer-error')?.textContent).toContain('Something went wrong');
     expect(el.querySelector('.load-more')?.textContent?.trim()).toBe('Try again');
+    expect(document.activeElement).toBe(el.querySelector('.load-more'));
 
     host.pages.set('c2', { items: rows('Gamma'), next: '' });
     el.querySelector<HTMLButtonElement>('.load-more')?.click();
     await settle(fixture);
     expect(texts(el, 'tr.mat-mdc-row')).toEqual(['Alpha', 'Beta', 'Gamma']);
+    expect(document.activeElement?.textContent).toBe('Gamma');
     expect(el.querySelector('.footer-error')).toBeNull();
     expect(el.querySelector('.load-more')).toBeNull();
 

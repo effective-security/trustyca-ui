@@ -14,6 +14,7 @@ import { firstValueFrom } from 'rxjs';
 import { Membership, Role_Enum } from 'src/services/trustyca/protogen/orgs';
 import { ORGS_SERVICE } from '../../core/api/tokens';
 import { TenantStore } from '../../core/tenant/tenant.store';
+import { FocusInvalid } from '../../shared/forms/focus-invalid';
 import { Operation } from '../../shared/ca-state/operation';
 import { RequestError } from '../../shared/ca-state/request-error';
 import { EnumNamePipe } from '../../shared/pipes/enum-name.pipe';
@@ -32,6 +33,7 @@ export interface ChangeRoleData {
 @Component({
   selector: 'app-change-role-dialog',
   imports: [
+    FocusInvalid,
     ReactiveFormsModule,
     MatButtonModule,
     MatDialogModule,
@@ -41,7 +43,7 @@ export interface ChangeRoleData {
     RequestError,
   ],
   template: `<h2 mat-dialog-title>Change role</h2>
-    <form [formGroup]="form" (ngSubmit)="save()">
+    <form appFocusInvalid [formGroup]="form" (ngSubmit)="save()">
       <mat-dialog-content class="role-form">
         <p>
           <strong>{{ member.Email }}</strong> is {{ member.Role | enumName: 'Role' }} ·
