@@ -1,52 +1,65 @@
 # Trusty CA Console
 
-An Angular Material dashboard and management console for Trusty Certification
-Authority. It signs users in through the identity providers of the `trustyca`
-server and calls the `wfe` listener over gRPC-Web. The design and the execution
-plan are in [Documentation/DESIGN.md](Documentation/DESIGN.md) and
-[Documentation/PLAN.md](Documentation/PLAN.md).
+The Angular Material console for members of a Trusty CA organization. Use it
+to manage projects and access, approve CA operations, issue certificates
+from signing requests, and publish revocation lists. The browser calls the
+`trustyca` web front end (`wfe`) over gRPC-Web.
+
+- [Develop locally](#run-locally) or [run the browser smoke test](#browser-smoke-test).
+- [Deploy and troubleshoot the console](Documentation/DEPLOYMENT.md).
+- [Set up a CA across tiers](Documentation/DESIGN.md#89-tiers-onboarding-and-the-setup-guide).
+- Read the [design](Documentation/DESIGN.md), [execution plan](Documentation/PLAN.md)
+  and [changelog](CHANGELOG.md).
 
 ## Requirements
 
 Node.js **22.22.3+** on the Node 22 line, **24.15+** on the Node 24 line, or
-**26+**, and npm. The pinned development version is in `.nvmrc`. The backend is
-the `trustyca` checkout next to this repository (`TRUSTYCA_PROJ`, default
-`../trustyca`).
+**26+**, and npm. The pinned development version is in `.nvmrc`. The generated
+clients are committed, so you can build and run the unit tests with this
+checkout alone.
 
 ```sh
 nvm install
 nvm use
 npm ci
+npm test
 ```
 
 ## Run locally
 
 ### 1. The server
 
-Start the all-in-one `trustycasvc` of the `trustyca` checkout: the `wfe`,
-`backend` and `aia` listeners in one process. A process without the `backend`
-listener answers every CA call with `UNAVAILABLE`. From `../trustyca`:
+If the local `trustycasvc` is already running, skip to the
+[console](#2-the-console-bearer-session-default). Otherwise follow
+`Documentation/LOCAL_TESTING.md` in the sibling `trustyca` checkout.
+For a fresh development environment, run these commands from `../trustyca`.
 
 ```sh
-make start-sql          # the dev database (once)
+make gen_test_certs start-localstack  # first setup
+make start-sql-dev                    # persistent dev database on 55433
 make build
-TRUSTYCA_DP_SEED=testseed bin/trustycasvc --cfg etc/dev/trustyca-config.yaml
-curl -k https://localhost:8880/v1/status/version
+export TRUSTYCA_DP_SEED="${TRUSTYCA_DP_SEED:-testseed}"
+bin/trustycasvc --cfg-override trustyca-config.dev.yaml
 ```
 
-`TRUSTYCA_DP_SEED` must be the seed the dev database was bootstrapped with
-(`testseed` unless your shell exports another; see "Data protection seed" in the
-`trustyca` README). The dev configuration offers the `local` identity provider,
-which needs no external IdP and no invitation.
+The override selects the dev database. The base configuration uses the
+unit-test database on 55432, which the backend tests can recreate. Keep
+`TRUSTYCA_DP_SEED` consistent across restarts so the service can read existing
+software keys. The dev default `testseed` is for local testing only.
 
-The browser has to trust the dev root that signed the server certificate,
-`~/.trustyca/certs/trusty_infra_root.pem` (or
-`etc/dev/infra/root/trusty_infra_root.pem` in `trustyca`): import it in Chrome
-under Settings, Privacy and security, Security, Manage certificates,
-Authorities, with "Trust this certificate for identifying websites". Without it
-every call fails with a network error and the footer reads "Server unreachable".
-That root is the PKI of the infrastructure only (TLS between the services); it
-is no authority of an organization.
+Check the web front end from a second terminal. The all-in-one process also
+runs the signing backend and the public AIA listener.
+
+```sh
+curl -fsS --cacert ~/.trustyca/certs/trusty_infra_root.pem https://localhost:8880/v1/status/version
+```
+
+For manual browser testing, trust the local infrastructure root that signed
+the server certificate. Import your dev stack's
+`~/.trustyca/certs/trusty_infra_root.pem` into the test browser's trusted
+authorities. Open <https://localhost:8880/v1/status/version> in that browser
+to check TLS before signing in. This root belongs to the development
+infrastructure and is separate from the CAs you create in the console.
 
 ### 2. The console, bearer session (default)
 
@@ -54,21 +67,29 @@ is no authority of an organization.
 npm start
 ```
 
-Open <http://localhost:4200>. The login page lists the providers of the server.
-Type `local+user1@trustyca.io` and choose **Continue with a local account** (or
-**Continue**) to sign in as `user1@trustyca.io`. The server accepts pending invitations
-and selects the first accessible organization. With no memberships, create an
+Open <http://localhost:4200>. Type `local+user1@trustyca.io` and choose
+**Continue with a local account** to sign in as `user1@trustyca.io` without
+an external identity provider. The server accepts pending invitations and
+selects the first accessible organization. With no memberships, create an
 organization and your first project. An invitation-only deployment may deny
 sign-in. **Remember me** keeps the bearer token in local storage instead of
 session storage. **Sign out** revokes it.
 
 Open **Issuers → Setup guide** (`/issuers/setup`) and select the project for
-each tier. The guide reads the effective approval policy, issuers, ceremonies,
-profiles and certificate counts. See [the three-tier walkthrough](Documentation/DESIGN.md#89-tiers-onboarding-and-the-setup-guide)
-and `../trustyca/Documentation/LOCAL_TESTING.md` for the customer CLI steps.
-Once an issuer and a profile are in place, **Certificates → Issue certificate**
-(`/certificates/issue`) signs a request made elsewhere, for example with
-`openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout server.key -out server.csr -subj "/CN=server.acme.test"`.
+each tier. Follow the [three-tier walkthrough](Documentation/DESIGN.md#89-tiers-onboarding-and-the-setup-guide).
+After a ceremony has enough approvals, an authorized user must still choose
+**Execute**. The guide distinguishes CA and end-entity records. Verify the
+resulting chain separately.
+
+Once an issuing CA has a `server` profile, generate a request in a fresh
+directory. Keep the private key on the requesting machine. Paste or upload
+only `server.csr` under **Certificates → Issue certificate**.
+
+```sh
+openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+  -keyout server.key -out server.csr -subj "/CN=server.acme.test" \
+  -addext "subjectAltName=DNS:server.acme.test"
+```
 
 ### 3. The console, cookie session
 
@@ -85,24 +106,25 @@ served from hosts under it, over https:
 npm run start:cookie
 ```
 
-Open <https://app.local.trustyca.io:4200> and accept the certificate of the dev
-server (Angular generates a self-signed one). The `cookie` configuration
+Open <https://app.local.trustyca.io:4200> in the test browser. Angular
+generates a self-signed certificate for the dev server. The `cookie` configuration
 (`src/environments/environment.cookie.ts`) points the console at
 `https://api.local.trustyca.io:8880` with `LOGIN_RESPONSE_TYPE` `cookie`. The
-server certificate must name `api.local.trustyca.io`: the certificates of a
-recent `make gen_test_certs` do, and the `trustyca` README ("Web UI sessions")
-shows how to issue a new server certificate alone.
+server certificate must name `api.local.trustyca.io`. For older dev stacks,
+see “Web UI sessions” in the `trustyca` README to reissue the server certificate.
 
 ### Configuration
 
 `public/config.js` is loaded before the bundle and sets
-`window.__TRUSTYCA_RUNTIME_CONFIG__`; a container rewrites it at start from
-`TRUSTYCA_APP_API_URL` and `TRUSTYCA_APP_LOGIN_RESPONSE_TYPE`. An empty object
-keeps the values of the build: `src/environments/environment.development.ts`
-for `npm start`, `environment.cookie.ts` for `npm run start:cookie`, and
-`https://localhost:8880` in bearer mode otherwise.
+`window.__TRUSTYCA_RUNTIME_CONFIG__`. The container generates its own copy
+at startup from `TRUSTYCA_APP_API_URL` and `TRUSTYCA_APP_LOGIN_RESPONSE_TYPE`.
+An empty object falls back to `src/environments/environment.development.ts`
+for `npm start` and `environment.cookie.ts` for `npm run start:cookie`.
+The production build defaults to `https://localhost:8880` in bearer mode.
 
 ## Run the production image
+
+Stop the Angular dev server first if it occupies port 4200.
 
 ```sh
 make docker
@@ -110,11 +132,10 @@ docker run --rm -p 127.0.0.1:4200:8080 \
   -e TRUSTYCA_APP_API_URL=https://localhost:8880 trustyca-ui:local
 ```
 
-Open <http://localhost:4200>. The image serves the console as an unprivileged
-nginx user on port 8080. The browser connects directly to the API. Set
-`TRUSTYCA_APP_API_URL` to the browser-facing HTTP(S) origin (DNS name or
-IPv4 address, optional port from 1 to 65535, no path). Allow the console origin in the
-server's CORS and redirect settings. Use HTTPS in production.
+Open <http://localhost:4200>. This uses the production build with the local
+API. Only Docker and Make are needed to build the image. The unprivileged
+nginx process serves the console on port 8080. The browser connects directly
+to the API.
 
 Bearer mode (`code`) is the default. For `TRUSTYCA_APP_LOGIN_RESPONSE_TYPE=cookie`,
 terminate TLS in front of nginx and use the shared cookie domain described
@@ -122,8 +143,8 @@ above. Recreate the container to change either setting. Both values are public
 and appear in `/config.js`.
 
 Use `make docker IMAGE=registry.example.com/trustyca-ui:dev` to choose a tag.
-`make test-docker` builds and checks both session configurations with Docker
-and curl. It needs no backend.
+See the [deployment guide](Documentation/DEPLOYMENT.md) for API origin rules,
+redirects, CORS, proxy settings, verification and rollback.
 
 ## Browser smoke test
 
@@ -146,6 +167,41 @@ and leaves its user, organization, project, profiles, two CAs and certificate
 records there. The test issues a TLS certificate, revokes it, checks its
 serial in the downloaded CRL, then signs out and checks access to a protected
 page. The test browser accepts the dev server's local TLS certificate.
+For cookie mode, start `npm run start:cookie` separately and run
+`TRUSTYCA_SMOKE_URL=https://app.local.trustyca.io:4200 npm run smoke`.
+
+## Onboarding acceptance tests
+
+Use the same local Playwright setup and disposable backend as the smoke
+test. With open registration, the test creates separate Alice and Bob
+sessions. It interrupts organization selection, drops the response to a
+committed project registration and reloads the console. It checks that
+setup resumes with one project, then grants Bob **Security**, changes
+the organization's policy to two approvals and executes a root ceremony
+after both users compare its digest. The test leaves the new organization,
+projects, members, policy and root in the dev database.
+
+```sh
+# Bearer session with the default dev server
+npm run acceptance
+
+# Cookie session with npm run start:cookie already running
+TRUSTYCA_SMOKE_URL=https://app.local.trustyca.io:4200 npm run acceptance
+```
+
+The cookie run also checks that selecting the organization replaces both
+the session and CSRF cookies. To check denial on a separate local backend
+already configured with `auth.require_invitations: true`, run the following
+against a console pointed at that backend.
+
+```sh
+TRUSTYCA_REQUIRE_INVITATIONS=true npm run acceptance
+```
+
+The flag selects the uninvited sign-in test and skips open registration.
+It does not change the backend. Set `TRUSTYCA_SMOKE_URL` as above to run
+this check in cookie mode. See the [remaining walkthrough](Documentation/PLAN.md#browser-acceptance-against-the-local-walkthrough)
+for the handoff between tiers.
 
 ## Scripts
 
@@ -153,16 +209,21 @@ page. The test browser accepts the dev server's local TLS certificate.
 npm run build       # production output: dist/trustyca-ui/browser
 npm test            # Vitest unit and component tests, once
 npm run test:watch  # development test watcher
+npx playwright test --list  # discover all browser tests without starting a browser or backend
 npm run smoke       # Playwright against the dev backend
+npm run acceptance  # onboarding or invitation denial against the local backend
 npm run lint        # angular-eslint
 npm run format      # Prettier check (format:fix writes)
 npm run typecheck   # tsc over the app and the specs
 make lint           # lint, format and typecheck together
+make test-docker    # build and check both image configurations with Docker and curl
 ```
 
 ## Project structure
 
 ```text
+docker/               nginx configuration, startup script and image checks
+e2e/                  Playwright CA lifecycle and onboarding tests
 public/
   brand/              SVG mark and full wordmark
   config.js           runtime configuration, rewritten by the container
@@ -173,11 +234,12 @@ src/app/
     tenant/           TenantStore: projects, project selection, issuer labels of the org
   layout/             console shell: navigation, org switcher, project selector, profile menu, session bar
   features/
-    auth/             landing, org selection, no-org and no-role notices, auth layout
+    auth/             landing, org selection, organization and first-project setup
     login/            providers, email sign-in, remember me
     ca/               lazy routes of the CA pages, with the CA services
-    org/              organization page: General, Projects, Members, API keys, Approvals
-    dashboard/ issuers/ certificates/ profiles/ roots/ revocation/ lookup/ account/ settings/
+    org/              General, Projects, Members, API keys, Approvals, Audit
+    dashboard/ issuers/ ceremonies/ certificates/ profiles/ roots/ revocation/ lookup/
+    account/ settings/
   shared/             brand, SVG icons, page heading, empty state, data table, status chip,
                       PEM viewer, key-value list, confirm dialog, notify (snackbar), pipes, validators
   testing/            fakes of the services for the specs
@@ -200,20 +262,24 @@ Angular: that layer is shared with a future mobile shell. Pages inject the
 
 ## API clients
 
-`make proto` regenerates the TypeScript clients from the protos of the
-`trustyca` checkout: `@protobuf-ts/protoc` writes the messages and gRPC-Web
-clients to `src/services/trustyca/protogen`, the `effectivesecurity/protoc-gen-go`
-image writes the enum display names to `src/services/trustyca/rpc/enums.ts`, and
-`npm run format:fix` formats the result. Generated files are committed and never
-edited by hand; `protogen` is excluded from Prettier and ESLint. The committed
-clients match `trustyca` commit `3f181dc`; regenerate after pulling the backend
-and commit the result.
+Regenerate clients when the public protos change. The [server baseline](Documentation/PLAN.md)
+includes `CA.GetServerMetadata`. Start with a clean working tree and Docker
+running. The Makefile looks in `../trustyca` by default.
 
-Every call to the `wfe` is gRPC-Web. The only REST calls are the two of a cookie
-session that replace or remove the HttpOnly cookie, which gRPC cannot set:
-`POST /v1/auth/org` (switch org) and `DELETE /pb.Auth/RevokeToken` (sign out).
-The sign-in itself is a browser navigation to `/v1/auth/authorize`.
+```sh
+make proto TRUSTYCA_PROJ=/path/to/trustyca
+git status --short
+make lint
+npm test
+```
 
-For static hosting, configure SPA fallback to `index.html` so deep links such as
-`/certificates` work on refresh. This is a client-rendered application; SSR is
-not enabled.
+`make proto` replaces `src/services/trustyca/protogen` using `@protobuf-ts/protoc`.
+The `effectivesecurity/protoc-gen-go` image writes display names to
+`src/services/trustyca/rpc/enums.ts`, then `npm run format:fix` formats the
+repository. Review the diff and commit generated changes together. Avoid
+hand edits to either output.
+
+Most API calls use gRPC-Web. A cookie session uses `POST /v1/auth/org` to
+switch organizations and `DELETE /pb.Auth/RevokeToken` to sign out. These
+REST endpoints replace or remove the HttpOnly cookie. Sign-in starts with
+a browser navigation to `/v1/auth/authorize`.

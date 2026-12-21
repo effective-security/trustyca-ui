@@ -1,8 +1,9 @@
 # Trusty CA Console Execution Plan
 
-Phases 0–9 and 11 are implemented. **Phases 10 and 12 are in progress.**
-[DESIGN.md](DESIGN.md) describes the console. The server baseline is
-`../trustyca` at `90e7b00` (2026-12-18), especially
+Phases 0–11 are implemented. **Live verification remains open for phases
+10 and 12.** See the [design](DESIGN.md), [deployment guide](DEPLOYMENT.md)
+and [changelog](../CHANGELOG.md). The server baseline is
+`../trustyca` at `54ef220` (2026-12-18), especially
 `Documentation/design/authorities.md` §§3–9 and 14,
 `Documentation/design/DESIGN.md` §§2–9 and the customer walkthrough in
 `Documentation/LOCAL_TESTING.md` §§5–8. Its CLI run is a reference for
@@ -10,15 +11,15 @@ the browser checks below. It does not verify the UI.
 
 ## Delivery order
 
-1. Finish phase 12 and verify recovery from interrupted onboarding.
-2. Verify the Members list and Add member from phase 8 during onboarding.
-   An Owner needs a second eligible member before setting two approvals.
-3. Continue phase 10 and exercise phases 6–9 against the dev server.
+1. Finish the phase 12 tier handoff and public address checks. Verify
+   invitation denial on a separate restricted backend.
+2. Check keyboard navigation and screen reader announcements in the
+   running console. Exercise the remaining live checks for phases 6–9.
 
 The UI uses the tenant API of `trustyca`. Operator setup and cross-org
-support via `trustycactl` remain outside the console. The public proto files
-are unchanged between server commits `d59b97d` and `90e7b00`. No generated
-client changes are needed for this review.
+support via `trustycactl` remain outside the console. The public protos and
+their third-party definitions match between server commits `bbcf036` and
+`54ef220`. The committed CA client includes `GetServerMetadata` (BE-15).
 
 ## Earlier implementation and verification
 
@@ -901,9 +902,9 @@ attention" rows.
       `config.js` from `TRUSTYCA_APP_*`, SPA fallback, cache headers, CSP;
       `make docker`.
       `make test-docker` builds the image and checks both session modes,
-      a deep link, the headers and a missing bundle. On 2026-12-21 the
-      production build and the entrypoint checks passed locally. The Docker
-      socket was inaccessible, so the image run remains to be verified.
+      a deep link, the headers and a missing bundle. It checks the limits
+      of the API port range and retries the startup request if Docker
+      resets the connection before nginx listens.
 - [x] Accessibility pass: focus order in the stepper and dialogs, table
       headers, chip contrast, keyboard paging.
       Component tests cover step navigation, invalid submissions, dialog
@@ -928,14 +929,23 @@ attention" rows.
       publish CRL, sign out. `npm run smoke` creates an isolated organization
       and project, executes the root and issuing CA ceremonies with `inmem`,
       and checks the revoked serial in the downloaded CRL. On 2026-12-21
-      Playwright discovered the suite and the OpenSSL checks passed with
-      local fixtures. Live verification against the image remains pending
-      because the sandbox denied local sockets.
-- [ ] Docs: README for developers and operators, `Documentation/` updated,
-      `CHANGELOG`.
+      Chrome passed this flow against the Angular dev server in bearer
+      and cookie modes and the production image in bearer mode with the
+      local v0.1.41 backend.
+- [x] Updated the [README](../README.md) and [design](DESIGN.md) and added
+      the [operator guide](DEPLOYMENT.md) and [changelog](../CHANGELOG.md).
 
-Verification: the image runs with only `TRUSTYCA_APP_API_URL` set and the
-smoke suite passes against it.
+On 2026-12-21 [CI for `b3cff32`](https://github.com/effective-security/trustyca-ui/actions/runs/50894693308)
+passed the clean install, lint, formatting, type checks, Playwright discovery,
+832 tests and `make test-docker`. The initial production bundle was 482.64 kB.
+The image served the console with only `TRUSTYCA_APP_API_URL` set in bearer
+mode and with the mode explicitly set in the cookie run.
+
+To repeat the image check, start the [image](../README.md#run-the-production-image)
+on port 4200 with the local dev API, then run
+`TRUSTYCA_SMOKE_URL=http://localhost:4200 npm run smoke` as described in
+the [browser smoke test](../README.md#browser-smoke-test). The explicit
+URL prevents Angular from starting in place of the image.
 
 ## Phase 11: tiers, ceremonies and onboarding (L)
 
@@ -1088,9 +1098,10 @@ organization, projects, profiles and authorities explicitly.
       host than the suggested one is pointed out, not refused. A server
       that answers `UNIMPLEMENTED` keeps the manual fields; another failure
       is shown with a retry and the fields stay usable.
-- [ ] Complete the browser checks below in both session modes. Confirm
-      cookie rotation on selection, reload after a committed registration,
-      and denial with `auth.require_invitations` on a restricted deployment.
+- [x] Check cookie rotation on selection, recovery after a committed
+      registration, two-person approval and project isolation in Chrome.
+- [ ] Complete the remaining tier handoff checks below in both session
+      modes and verify denial on a deployment with `auth.require_invitations`.
 - [x] With phase 6, distinguish a verified TLS leaf from a nonzero summary
       count. A subordinate certificate is a record in the signing project.
       Never infer successful chain verification from `GetSummary`.
@@ -1114,12 +1125,23 @@ organization, projects, profiles and authorities explicitly.
 
 The 2026-12-18 checks cover the guide, the first-project flow and the
 public addresses with the Angular router and fake services (468 tests).
-The live browser checks remain open, the addresses among them: a
+The remaining live checks for public addresses require a
 `ca.issuer_urls` with an `allowed` list on the dev `trustycasvc`, a
 registration whose certificates carry the expanded URLs, and the
 `InvalidArgument` of the server for an address outside the list.
 
 ### Browser acceptance against the local walkthrough
+
+The [onboarding tests](../README.md#onboarding-acceptance-tests) automate
+step 1 and the root ceremony and project isolation checks of step 2. They
+also check cookie rotation on the local cookie host and offer a separate
+invitation-only run. On 2026-12-21 Chrome passed the open-registration
+scenario against the Angular dev server in both session modes and the
+production image in bearer mode. Both the browser and Angular router
+tests confirmed that the second approval appears after refresh, the
+Owner still has to execute, and the root stays out of the empty L1
+project. The local backend allowed registration, so Playwright skipped
+the invitation-only case.
 
 Use separate sessions for Alice and Bob. Use fresh names on an existing
 database and leave existing keys and organizations intact.
@@ -1140,10 +1162,12 @@ database and leave existing keys and organizations intact.
    requesting the issuing key. Sign its CSR in offline-l1. Return to
    acme to activate. Its one-approval policy still requires Execute in
    the console. Check that switching orgs clears the previous guide.
-5. Bind `server` to `l2`. Follow LOCAL_TESTING.md §8 for the CSR,
-   `trustyca ca cert sign`, `openssl verify`, status and revocation until
-   phase 6 replaces the CLI steps. Separately exercise upstream CRL import
-   with a parent whose key is absent from this deployment.
+5. Bind `server` to `l2`. Generate the CSR from LOCAL_TESTING.md §8, issue
+   it at `/certificates/issue` and check the downloaded chain with
+   `openssl verify`. Check the certificate in Lookup, revoke it and confirm
+   its serial in the CRL published from the issuer's Revocation tab.
+   Separately exercise upstream CRL import with a parent whose key is
+   absent from this deployment.
 
 ## Verification checklist per phase
 

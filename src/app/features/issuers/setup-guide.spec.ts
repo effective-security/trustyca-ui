@@ -9,7 +9,11 @@ import {
   SummaryResponse,
 } from 'src/services/trustyca/protogen/ca';
 import { Role_Enum } from 'src/services/trustyca/protogen/orgs';
-import { CeremonyStatus_Enum, CertificateStatus_Enum } from 'src/services/trustyca/protogen/pkix';
+import {
+  AuthorityType_Enum,
+  CeremonyStatus_Enum,
+  CertificateStatus_Enum,
+} from 'src/services/trustyca/protogen/pkix';
 import { CaUnavailableError } from 'src/services/trustyca/rpc/errors';
 import { routes } from '../../app.routes';
 import { TenantStore } from '../../core/tenant/tenant.store';
@@ -153,6 +157,53 @@ describe('Setup guide', () => {
     await flush(h);
     expect(url()).toBe(`/issuers/${made.ID}/chain`);
     expect(el.querySelector('.csr-digest')).not.toBeNull();
+  });
+
+  it('refreshes a second approval without executing the root or completing the next tier', async () => {
+    const tenant = TestBed.inject(TenantStore);
+    tenant.selectProject('p1');
+    api.ca.issuers = [];
+    api.ca.profiles = [];
+    api.ca.policy = { ...api.ca.policy, Approvals: 2 };
+    const c = await api.ca.createCeremony({
+      ProjectID: 'p1',
+      IssuerKey: {
+        ProjectID: 'p1',
+        Label: 'offline-root',
+        Type: AuthorityType_Enum.Root,
+        Subject: { CommonName: 'Offline Root' },
+        Profile: 'root_ca',
+      },
+    });
+    const h = await open('/issuers/setup');
+    const el = page(h);
+    const summary = () => texts(el, '.step-authority .step-summary')[0];
+    expect(summary()).toContain('waits for approvals (1 of 2)');
+
+    const owner = api.ca.caller;
+    api.ca.caller = { id: '43', email: 'bob@example.com' };
+    await api.ca.approveCeremony({ ID: c.ID, ProjectID: 'p1', Digest: c.Digest });
+    api.ca.caller = owner;
+    click(el, '.refresh-button');
+    await flush(h);
+    expect(summary()).toContain('approved and waits to be executed');
+    click(el, '.step-authority .step-actions a');
+    await flush(h);
+    expect(url()).toBe(`/ceremonies/${c.ID}?project=p1`);
+    expect(texts(el, '.approvals-tag')).toEqual(['2 of 2 approvals']);
+    expect(api.ca.executeCeremony).not.toHaveBeenCalled();
+    click(el, '.execute-button');
+    await flush(h);
+    click(document.querySelector('app-confirm-dialog'), '.confirm-button');
+    await flush(h);
+    expect(api.ca.executeCeremony).toHaveBeenCalledWith({ ID: c.ID, ProjectID: 'p1' });
+    await h.navigateByUrl('/issuers/setup');
+    await flush(h);
+    expect(summary()).toContain('offline-root');
+    tenant.selectProject('p2');
+    await flush(h);
+    expect(summary()).toBe('No certification authority yet.');
+    expect(texts(el, '.step-policy .step-summary')[0]).toContain('2 approvals');
   });
 
   it('shows an organization that issues certificates as set up', async () => {
