@@ -175,6 +175,28 @@ describe('DataTable', () => {
     expect(document.activeElement?.textContent).toBe('Gamma');
   });
 
+  it.each([
+    { appended: 25, target: 35 },
+    { appended: 4, target: 28 },
+  ])(
+    'pages down from row index 10 to $target after fetching $appended rows',
+    async ({ appended, target }) => {
+      const fixture = TestBed.createComponent(PagedHost);
+      const host = fixture.componentInstance;
+      const page = (start: number, count: number) =>
+        rows(...Array.from({ length: count }, (_, i) => `Row ${start + i}`));
+      host.pages.set('initial', { items: page(0, 25), next: 'c2' });
+      host.pages.set('c2', { items: page(25, appended), next: '' });
+      await settle(fixture);
+      const el = fixture.nativeElement as HTMLElement;
+      const row = el.querySelectorAll<HTMLElement>('tbody tr')[10];
+      row.focus();
+      row.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown' }));
+      await settle(fixture);
+      expect(document.activeElement?.textContent).toBe(`Row ${target}`);
+    },
+  );
+
   it('focuses the first new row unless the user moved on', async () => {
     const fixture = TestBed.createComponent(Host);
     const host = fixture.componentInstance;
@@ -197,10 +219,10 @@ describe('DataTable', () => {
     expect(document.activeElement).toBe(first);
     button.focus();
     button.click();
-    host.rows.set(rows('Alpha', 'Beta', 'Gamma'));
+    host.rows.set(rows('Alpha', 'Beta', 'Gamma', 'Delta'));
     host.hasMore.set(false);
     await settle(fixture);
-    expect(document.activeElement).toBe(el.querySelector('tbody tr:last-child'));
+    expect(document.activeElement).toBe(el.querySelector('tbody tr:nth-child(3)'));
   });
 
   it('follows a paged resource: pages append, a failed page can be retried', async () => {

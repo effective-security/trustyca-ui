@@ -5,6 +5,8 @@ src/services/trustyca/protogen
 dist
 .angular
 coverage
+test-results
+playwright-report
 node_modules
 
 # hand-written documents keep their table layout

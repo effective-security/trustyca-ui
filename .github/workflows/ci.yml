@@ -34,6 +34,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Check Playwright test discovery
+        run: npm run smoke -- --list
+
       - name: Test
         run: npm test
 

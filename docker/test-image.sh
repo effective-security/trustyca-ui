@@ -13,15 +13,25 @@ cleanup() {
 }
 trap cleanup EXIT
 
-api=https://api.example.test:8880
+# Exercise both ends of the allowed port range.
 for mode in code cookie; do
-  set -- -e "TRUSTYCA_APP_API_URL=$api/"
+  api=https://api.example.test:1
+  set --
   if [ "$mode" = cookie ]; then
-    set -- "$@" -e TRUSTYCA_APP_LOGIN_RESPONSE_TYPE=cookie
+    api=https://api.example.test:65535
+    set -- -e TRUSTYCA_APP_LOGIN_RESPONSE_TYPE=cookie
   fi
-  container=$(docker run -d -p 127.0.0.1::8080 "$@" "$image")
+  container=$(docker run -d -p 127.0.0.1::8080 -e "TRUSTYCA_APP_API_URL=$api/" "$@" "$image")
   url=http://$(docker port "$container" 8080/tcp)
-  curl -fsS --retry 5 --retry-connrefused "$url/" -o "$tmp/index"
+  # Docker can reset a connection to the published port before nginx listens.
+  # Retry only this startup GET. All subsequent requests must work immediately.
+  curl -fsS --retry 5 --retry-all-errors --retry-delay 1 --max-time 3 \
+      "$url/" -o "$tmp/index" 2>"$tmp/startup" || {
+    status=$?
+    echo "nginx did not become ready for $mode at $url/" >&2
+    cat "$tmp/startup" >&2
+    exit "$status"
+  }
   grep -F '<script src="config.js">' "$tmp/index" >/dev/null
   curl -fsS "$url/config.js" -D "$tmp/headers" -o "$tmp/config"
   grep -Fi 'Cache-Control: no-store' "$tmp/headers"
@@ -44,10 +54,17 @@ for mode in code cookie; do
   container=
 done
 
-# The entrypoint must reject values that could escape into JS or nginx.
-if docker run --rm -e 'TRUSTYCA_APP_API_URL=https://api.example.test";' \
-    "$image" nginx -t >"$tmp/invalid" 2>&1; then
-  echo 'Accepted invalid API origin' >&2
-  exit 1
-fi
-grep -F 'TRUSTYCA_APP_API_URL must be an HTTP(S) origin' "$tmp/invalid"
+# Reject out-of-range ports and values that could escape into JS or nginx.
+for invalid in 'https://api.example.test";' https://api.example.test:0 \
+    https://api.example.test:65536 https://api.example.test:99999; do
+  if docker run --rm -e "TRUSTYCA_APP_API_URL=$invalid" \
+      "$image" nginx -t >"$tmp/invalid" 2>&1; then
+    echo "Accepted invalid API origin $invalid" >&2
+    exit 1
+  fi
+  if ! grep -Fq 'TRUSTYCA_APP_API_URL must be an HTTP(S) origin' "$tmp/invalid"; then
+    cat "$tmp/invalid" >&2
+    exit 1
+  fi
+done
+echo 'Docker image checks passed for code, cookie and rejection of invalid API origins.'

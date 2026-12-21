@@ -21,5 +21,7 @@ REVIEW.md
 /out-tsc
 /.angular
 /coverage
+/test-results
+/playwright-report
 *.tsbuildinfo
 .eslintcache

@@ -113,7 +113,7 @@ docker run --rm -p 127.0.0.1:4200:8080 \
 Open <http://localhost:4200>. The image serves the console as an unprivileged
 nginx user on port 8080. The browser connects directly to the API. Set
 `TRUSTYCA_APP_API_URL` to the browser-facing HTTP(S) origin (DNS name or
-IPv4 address, optional port, no path). Allow the console origin in the
+IPv4 address, optional port from 1 to 65535, no path). Allow the console origin in the
 server's CORS and redirect settings. Use HTTPS in production.
 
 Bearer mode (`code`) is the default. For `TRUSTYCA_APP_LOGIN_RESPONSE_TYPE=cookie`,
@@ -125,12 +125,35 @@ Use `make docker IMAGE=registry.example.com/trustyca-ui:dev` to choose a tag.
 `make test-docker` builds and checks both session configurations with Docker
 and curl. It needs no backend.
 
+## Browser smoke test
+
+Use the all-in-one dev server above with its default profiles, approval policy,
+and `inmem` key provider. Install OpenSSL with `req -addext` support on your
+PATH. After `npm ci`, run the following from the console checkout.
+
+```sh
+npx playwright install chromium
+npm run smoke
+```
+
+Playwright starts Angular or reuses the console at `http://localhost:4200`.
+To test the running Docker image without starting Angular, run
+`TRUSTYCA_SMOKE_URL=http://localhost:4200 npm run smoke`. To use an installed
+Google Chrome, skip the Chromium download and set `TRUSTYCA_SMOKE_CHANNEL=chrome`.
+
+Use a disposable dev database. Each run signs in with a unique `local+` email
+and leaves its user, organization, project, profiles, two CAs and certificate
+records there. The test issues a TLS certificate, revokes it, checks its
+serial in the downloaded CRL, then signs out and checks access to a protected
+page. The test browser accepts the dev server's local TLS certificate.
+
 ## Scripts
 
 ```sh
 npm run build       # production output: dist/trustyca-ui/browser
 npm test            # Vitest unit and component tests, once
 npm run test:watch  # development test watcher
+npm run smoke       # Playwright against the dev backend
 npm run lint        # angular-eslint
 npm run format      # Prettier check (format:fix writes)
 npm run typecheck   # tsc over the app and the specs

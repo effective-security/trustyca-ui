@@ -923,9 +923,14 @@ attention" rows.
       including request and cache checks with the fake CA. The production
       build was 482.64 kB initially, with no feature pages or CA messages
       in the initial chunks. Live requests remain unverified.
-- [ ] Playwright smoke suite against a dev server with the `local` provider:
+- [x] Playwright smoke suite against a dev server with the `local` provider:
       sign in, select org, register issuer, register profile, issue, revoke,
-      publish CRL, sign out.
+      publish CRL, sign out. `npm run smoke` creates an isolated organization
+      and project, executes the root and issuing CA ceremonies with `inmem`,
+      and checks the revoked serial in the downloaded CRL. On 2026-12-21
+      Playwright discovered the suite and the OpenSSL checks passed with
+      local fixtures. Live verification against the image remains pending
+      because the sandbox denied local sockets.
 - [ ] Docs: README for developers and operators, `Documentation/` updated,
       `CHANGELOG`.
 
