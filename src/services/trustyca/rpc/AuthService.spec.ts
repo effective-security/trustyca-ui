@@ -68,7 +68,7 @@ describe('AuthService', () => {
     localStorage.clear();
     sessionStorage.clear();
     storage = new StorageService(platform, 'h_');
-    user = new AppUser(storage, { cookie: 'avn_trustyca_csrf_token=csrf-1' });
+    user = new AppUser(storage, { cookie: 'trustyca_csrf_token=csrf-1' });
     transport = new FakeTransport({ interceptors: [authInterceptor(user)] });
     fetchFn = vi.fn<typeof fetch>();
   });
@@ -145,7 +145,7 @@ describe('AuthService', () => {
   });
 
   it('loads the cookie profile with the CSRF header and keeps no token', async () => {
-    user.setCsrfTokenName('avn_trustyca_csrf_token');
+    user.setCsrfTokenName('trustyca_csrf_token');
     transport.respond('GetUserToken', userToken(''));
     await service('cookie').getUserToken();
 
@@ -177,7 +177,7 @@ describe('AuthService', () => {
   });
 
   it('switches the org of a cookie session over REST, which replaces the cookies', async () => {
-    user.setCsrfTokenName('avn_trustyca_csrf_token');
+    user.setCsrfTokenName('trustyca_csrf_token');
     user.setToken(new Token('', COOKIE_TOKEN_TYPE, exp()), {
       ID: '42',
       Name: 'u',
@@ -227,7 +227,7 @@ describe('AuthService', () => {
   });
 
   it('expires a cookie session the org switch finds refused, not one denied the org', async () => {
-    user.setCsrfTokenName('avn_trustyca_csrf_token');
+    user.setCsrfTokenName('trustyca_csrf_token');
     user.setToken(new Token('', COOKIE_TOKEN_TYPE, exp()), {
       ID: '42',
       Name: 'u',
@@ -258,7 +258,7 @@ describe('AuthService', () => {
       authorization: 'Bearer jwt-1',
     });
 
-    user.setCsrfTokenName('avn_trustyca_csrf_token');
+    user.setCsrfTokenName('trustyca_csrf_token');
     user.setToken(new Token('', COOKIE_TOKEN_TYPE, exp()), {
       ID: '42',
       Name: 'u',

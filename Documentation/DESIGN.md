@@ -201,7 +201,7 @@ configuration `loginResponseType`:
   `allowed_redirect_domains` and `cors.allowed_origins`, including
   `http://localhost:4200`. `SelectOrg` simply replaces the stored token.
 - **`cookie`: HttpOnly session cookie.** The server sets
-  `avn_trustyca_access_token` (HttpOnly) and `avn_trustyca_csrf_token`
+  `trustyca_access_token` (HttpOnly) and `trustyca_csrf_token`
   (readable) on `identity_map.cookies.domain` (`.local.trustyca.io` in dev),
   `SameSite=None; Secure`. The console stores only the CSRF cookie *name*
   from the `csrf` query parameter, reads the cookie on every call and sends
