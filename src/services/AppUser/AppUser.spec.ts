@@ -81,8 +81,8 @@ describe('AppUser', () => {
   });
 
   it('sends the CSRF cookie of a cookie session', () => {
-    const user = new AppUser(storage, { cookie: 'other=1; avn_trustyca_csrf_token=abc%3D; x=2' });
-    user.setCsrfTokenName('avn_trustyca_csrf_token');
+    const user = new AppUser(storage, { cookie: 'other=1; trustyca_csrf_token=abc%3D; x=2' });
+    user.setCsrfTokenName('trustyca_csrf_token');
     user.setToken(new Token('', COOKIE_TOKEN_TYPE, inAnHour()), profile());
 
     expect(user.isAuthenticated).toBe(true);

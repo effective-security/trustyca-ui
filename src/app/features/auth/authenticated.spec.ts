@@ -48,12 +48,10 @@ describe('Authenticated landing', () => {
   });
 
   it('reads the cookie session with the CSRF cookie name of the landing', async () => {
-    await land(
-      '/auth/authenticated?cookie_set=true&csrf=avn_trustyca_csrf_token&expires_in=172800',
-    );
+    await land('/auth/authenticated?cookie_set=true&csrf=trustyca_csrf_token&expires_in=172800');
 
     expect(sessionStorage.getItem(TEST_PREFIX + PERSISTED_CSRF_TOKEN_NAME)).toBe(
-      'avn_trustyca_csrf_token',
+      'trustyca_csrf_token',
     );
     expect(api.auth.getUserToken).toHaveBeenCalledWith();
     expect(api.auth.exchangeCode).not.toHaveBeenCalled();
