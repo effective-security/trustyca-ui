@@ -33,9 +33,16 @@ export async function adopt(page: Page, project: string, template: string, issue
   });
 }
 
-export async function requestIssuer(page: Page, project: string, label: string, parent?: string) {
-  const type = parent ? 'Issuing' : 'Root';
-  await test.step(`Request the key ceremony for ${label}`, async () => {
+type Signing = { parent: string } | { external: 'Intermediate' | 'Issuing' } | { self: true };
+
+export async function requestIssuer(
+  page: Page,
+  project: string,
+  label: string,
+  signing: Signing = { self: true },
+) {
+  const type = 'external' in signing ? signing.external : 'parent' in signing ? 'Issuing' : 'Root';
+  return test.step(`Request the key ceremony for ${label}`, async () => {
     async function next(title: string) {
       await page.locator('.step-next').click();
       await expect(page.locator('.step-title')).toHaveText(title);
@@ -51,18 +58,40 @@ export async function requestIssuer(page: Page, project: string, label: string, 
     await next('Key');
     await choose(page, '.provider-select', /^inmem/);
     await next('Signing');
-    if (parent) {
-      await choose(page, '.parent-select', parent);
+    if ('external' in signing) {
+      await page.getByRole('radio', { name: /In another tier/ }).check();
+    } else {
+      if ('parent' in signing) await choose(page, '.parent-select', signing.parent);
+      await choose(page, '.profile-select', type === 'Root' ? /^root_ca/ : /^issuing_ca/);
     }
-    await choose(page, '.profile-select', type === 'Root' ? /^root_ca/ : /^issuing_ca/);
     await next('Configuration');
-    // Keep the dev CRL distribution point. Neither CA runs an OCSP responder.
-    await expect(page.locator('.crl-url input')).toHaveValue(/^https?:\/\//);
-    await page.locator('.ocsp-url input').clear();
+    // The dev server may restrict public addresses to a list of templates.
+    const address = (field: string) =>
+      page
+        .locator(field)
+        .locator('input, mat-select')
+        .evaluate((el) => (el instanceof HTMLInputElement ? el.value : el.textContent.trim()));
+    await expect.poll(() => address('.crl-url')).toMatch(/^https?:\/\//);
+    const templates: string[] = [];
+    if ('external' in signing && signing.external === 'Issuing') {
+      await page.locator('input[formControlName="DelegatedOcspProfile"]').fill('ocsp');
+      await choose(page, '.allowed-select', /^ocsp$/);
+      await page.keyboard.press('Escape');
+      for (const field of ['.aia-url', '.ocsp-url', '.crl-url']) {
+        const template = await address(field);
+        expect(template).toContain(':ISSUER_ID');
+        templates.push(template);
+      }
+    } else if (await page.locator('.ocsp-url mat-select').isVisible()) {
+      await choose(page, '.ocsp-url mat-select', /^None/);
+    } else {
+      await page.locator('.ocsp-url input').clear();
+    }
     await next('Review');
     await page.locator('.register-button').click();
 
     await expect(page.locator('.ceremony-digest')).toBeVisible();
+    return templates;
   });
 }
 
@@ -77,4 +106,10 @@ export async function openActiveIssuer(page: Page, label: string) {
   await page.locator('.ceremony-note .result-link').click();
   await expect(page.locator('.issuer-heading h1')).toHaveText(label);
   await expect(page.locator('.issuer-chips app-status-chip')).toHaveText('Active');
+}
+
+export async function download(page: Page, viewer: string) {
+  const downloading = page.waitForEvent('download');
+  await page.locator(viewer).getByRole('button', { name: 'Download' }).click();
+  return (await downloading).path();
 }

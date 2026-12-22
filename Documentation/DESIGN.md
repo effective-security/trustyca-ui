@@ -1501,8 +1501,13 @@ which the copied folders already use.
   for the Owner and Security officer. It interrupts the first org selection
   and discards the first project response after forwarding the request.
   The guide must recover without duplicates, reflect the second approval
-  after refresh and keep execution explicit. A separate scenario checks
-  sign-in denial on an invitation-only backend. See the
+  after refresh and keep execution explicit. The test transfers CSRs and
+  signed chains from root to intermediate to issuing CA across two organizations.
+  [TLS checks](../e2e/tls.ts) verify the chain against the downloaded root,
+  compare public URLs with the selected templates, look up the leaf before
+  and after revocation and check dashboard counts. A separate [offline
+  parent](../e2e/upstream.ts) signs a CRL for import without giving its key
+  to the server. A restricted deployment checks uninvited sign-in denial. See the
   [run instructions](../README.md#onboarding-acceptance-tests) and
   [tier handoff checks](PLAN.md#browser-acceptance-against-the-local-walkthrough).
 

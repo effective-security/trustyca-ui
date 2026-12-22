@@ -173,13 +173,23 @@ For cookie mode, start `npm run start:cookie` separately and run
 ## Onboarding acceptance tests
 
 Use the same local Playwright setup and disposable backend as the smoke
-test. With open registration, the test creates separate Alice and Bob
-sessions. It interrupts organization selection, drops the response to a
-committed project registration and reloads the console. It checks that
-setup resumes with one project, then grants Bob **Security**, changes
-the organization's policy to two approvals and executes a root ceremony
-after both users compare its digest. The test leaves the new organization,
-projects, members, policy and root in the dev database.
+test. Install OpenSSL with support for `req -addext`, `verify` and
+`ca -gencrl`. Use the dev issuer URL templates for AIA, OCSP and CRLs.
+
+With open registration, the tests exercise two workflows.
+
+- Alice recovers interrupted organization selection and a lost project
+  response. She grants Bob **Security** and sets a two-approval policy.
+  They compare ceremony digests and exchange CSRs and signed certificates
+  across three CA tiers in two organizations. OpenSSL verifies the issued
+  TLS chain against the original root. The test checks public URLs, Lookup,
+  revocation, the published CRL and dashboard expiry counts.
+- A temporary OpenSSL parent signs a separate intermediate and publishes
+  a CRL. The test imports that CRL in the console and checks it after a
+  reload. The parent key stays in a temporary directory removed after signing.
+
+The development database retains the new users, organizations, projects,
+policies, profiles, authorities, certificates and CRLs.
 
 ```sh
 # Bearer session with the default dev server
@@ -200,7 +210,7 @@ TRUSTYCA_REQUIRE_INVITATIONS=true npm run acceptance
 
 The flag selects the uninvited sign-in test and skips open registration.
 It does not change the backend. Set `TRUSTYCA_SMOKE_URL` as above to run
-this check in cookie mode. See the [remaining walkthrough](Documentation/PLAN.md#browser-acceptance-against-the-local-walkthrough)
+this check in cookie mode. See the [browser walkthrough](Documentation/PLAN.md#browser-acceptance-against-the-local-walkthrough)
 for the handoff between tiers.
 
 ## Scripts
