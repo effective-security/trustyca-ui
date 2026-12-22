@@ -26,7 +26,8 @@
 - Run image checks with `make test-docker` and the
   [Playwright smoke test](README.md#browser-smoke-test) against a local dev
   server. The [onboarding tests](README.md#onboarding-acceptance-tests) cover
-  interrupted setup, two-person approval and invitation-only sign-in.
+  interrupted setup, two-person approval, three-tier issuance, TLS chain
+  verification, revocation, upstream CRL import and invitation-only sign-in.
   CI checks test discovery and the image without a live backend.
 
 ### Fixes

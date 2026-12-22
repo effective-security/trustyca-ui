@@ -1,7 +1,8 @@
 # Trusty CA Console Execution Plan
 
-Phases 0–11 are implemented. **Live verification remains open for phases
-10 and 12.** See the [design](DESIGN.md), [deployment guide](DEPLOYMENT.md)
+Phases 0–12 are implemented. The browser walkthrough and the remaining
+live checks passed on 2026-12-21 against the local v0.1.41 backend.
+See the [design](DESIGN.md), [deployment guide](DEPLOYMENT.md)
 and [changelog](../CHANGELOG.md). The server baseline is
 `../trustyca` at `54ef220` (2026-12-18), especially
 `Documentation/design/authorities.md` §§3–9 and 14,
@@ -9,12 +10,13 @@ and [changelog](../CHANGELOG.md). The server baseline is
 `Documentation/LOCAL_TESTING.md` §§5–8. Its CLI run is a reference for
 the browser checks below. It does not verify the UI.
 
-## Delivery order
+## Regression checks
 
-1. Finish the phase 12 tier handoff and public address checks. Verify
-   invitation denial on a separate restricted backend.
-2. Check keyboard navigation and screen reader announcements in the
-   running console. Exercise the remaining live checks for phases 6–9.
+Run the [smoke and acceptance tests](../README.md#browser-smoke-test)
+against a disposable database after changing onboarding, approvals or CA
+setup. Repeat in both session modes. Use a separate invitation-only
+configuration for the denial case. The [phase 12 walkthrough](#browser-acceptance-against-the-local-walkthrough)
+records which checks need additional server configuration.
 
 The UI uses the tenant API of `trustyca`. Operator setup and cross-org
 support via `trustycactl` remain outside the console. The public protos and
@@ -321,9 +323,8 @@ working transport and services against the dev server.
       `https://app.local.trustyca.io:4200`). README.md has the dev root step
       for Chrome.
 
-Verification: done on 2026-10-23 (see "Earlier implementation and verification"); unit tests for every
-service and store; the server build in the footer and the calls of the
-browser itself still to be watched by hand.
+On 2026-12-21 Chrome displayed server build v0.1.41 in the footer.
+The phase 10 inventory check also inspected live gRPC-Web requests.
 
 ## Phase 2: authentication and session (M)
 
@@ -437,10 +438,9 @@ is built from the same parts. Needs only `pb.Orgs`.
       scope with the methods of an Owner (`callerScope()`), and run Material
       without animations (`MATERIAL_ANIMATIONS`).
 
-Verification: switch between two orgs of the dev database and see the
-project selector and the organization page follow; create and rename a
-project. The calls ran from Node on 2026-10-31 (see "Earlier implementation and verification"); the
-browser pass with two orgs is still to do by hand.
+On 2026-12-21 a Chrome session created and renamed a project, switched
+between two organizations and checked the General tab and project selector
+in each. The renamed project appeared again on return to its organization.
 
 ## Phase 4: issuers and trust anchors (L)
 
@@ -522,9 +522,9 @@ verified, and BE-5 for project Admins.
       (both lists, the PEM dialog, register, the refusal, the Viewer and the
       unavailable state of the org roots alone).
 
-Verification: the 2026-10-31 run above predates ceremonies. For a live
-recheck, use the phase 12 projects and file exchange. For lifecycle tests
-use a disposable issuer with no dependents.
+Phase 12 exercised registration, signing, transfer of the trust anchor and
+activation with live ceremonies on 2026-12-21. For lifecycle tests use a
+disposable issuer with no dependents.
 
 ## Phase 5: certificate profiles (M)
 
@@ -570,10 +570,8 @@ operation is involved.
       a label taken only above the project, duplicate, edit and a conflict; the
       Profiles tab. `FakeCaService` holds the profiles with the server's rules.
 
-Verification: register the `server` template profile for the issuing CA from the
-console and sign with it in phase 6. The requests ran from Node on 2026-11-09 (see
-"Earlier implementation and verification"); the dev org has no issuer, so the binding to a real one, signing
-and the browser pass are still to do.
+On 2026-12-21 Chrome copied the `server` template into project `l2`,
+bound it to the active issuing CA and issued both phase 6 certificates.
 
 ## Phase 6: certificates (L)
 
@@ -638,9 +636,7 @@ the longer deadline.
       registry of the server does, shows a profile whose issuer does not sign
       as disabled with the reason, and opens from the setup guide with
       `?project=&profile=&issuer=`. A DER file is wrapped into a PEM block and
-      sent as PEM. Verified with the fake service only: the verification
-      below (a real request against a backend with an active issuer) is
-      still to do.
+      sent as PEM.
 - [x] Revoke dialog with the RFC 5280 reasons (without `RemoveFromCRL`),
       note, confirmation; `RevokeCertificate`.
       Built as `features/certificates/revoke-dialog.ts` (rules in
@@ -687,9 +683,10 @@ the longer deadline.
       `revoke.model.spec.ts` and `issue-certificate.spec.ts`, each with the
       spec of its page; the lookup rules in `lookup.model.spec.ts`.
 
-Verification: generate a CSR with `openssl`, issue a certificate with the
-`server` profile, find it by serial in Lookup, revoke it, see it Revoked in
-the list and in `GetCertificateStatus`.
+On 2026-12-21 the browser issued `www.acme.example` from an OpenSSL CSR.
+OpenSSL verified the downloaded TLS chain and hostname against the original
+root. Lookup showed Active by SHA-256 thumbprint, then Revoked by issuer
+key and serial. The filtered inventory showed the same revoked record.
 
 ## Phase 7: revocation and CRLs (S)
 
@@ -754,8 +751,9 @@ reads.
       `issuer-revocation.spec.ts`, and the rules of the two kinds of CRL
       are in the model spec.
 
-Verification: revoke a certificate, publish the CRL, download it, and
-verify with `openssl crl -text` that the serial is listed.
+On 2026-12-21 Chrome published and downloaded the issuing CA's CRL.
+`openssl crl -text` included the revoked serial. A separate test imported an
+offline parent's CRL and checked the PEM after reload.
 
 ## Phase 8: organization administration (M)
 
@@ -805,9 +803,10 @@ only `pb.Orgs`, so it can run in parallel with phases 4 to 7.
       chips; the pages, the refusals and Retry of the keys (`api-keys.spec.ts`,
       `api-keys.model.spec.ts`).
 
-Verification: invite a new email, sign in with it through the `local`
-provider, see the invite accepted and the role in the members list; create
-an API key and call `Auth.AuthenticateAPIKey` with it from the CLI.
+On 2026-12-21 a new local user accepted a Viewer invitation. Members
+changed from Invited to Member and retained the role. A separate live check
+created a read-only API key in the console, called `Auth.AuthenticateAPIKey`
+from the command line, confirmed one use and deleted the key.
 
 ## Phase 9: dashboard (M)
 
@@ -892,9 +891,9 @@ Goal: the landing page reports the health of the tenant's PKI.
       `trustycasvc`; not looked at in a browser. The tests of the charts
       and of the activity panel come with those items.
 
-Verification: an organization with a few issued, one revoked and one
-expiring certificate shows the right numbers and the right "needs
-attention" rows.
+On 2026-12-21 the dashboard counted one revoked certificate and listed
+the short-lived `renew.acme.example` for renewal. The expiry count matched
+the rows and excluded the revoked certificate.
 
 ## Phase 10: hardening and deployment (M)
 
@@ -910,7 +909,10 @@ attention" rows.
       Component tests cover step navigation, invalid submissions, dialog
       cancellation and confirmation, column names, Page Up and Page Down,
       Load more and retry. The seven chip tones meet 4.5:1 for text and
-      3:1 for dots. Live keyboard and screen reader checks remain open.
+      3:1 for dots. On 2026-12-21 Chrome keyboard checks covered the project
+      dialog, invalid wizard input, step changes, opening a certificate
+      row with Enter and sign-out. Orca's speech log included the project
+      registration message, the required label error and the Type heading.
 - [x] Performance: lazy chunks per feature, bundle budgets kept, cursor
       paging only, no full-list loads: the issuer labels of a page of
       certificates come from `ListIssuers{IKIDs}` and the profiles from
@@ -923,7 +925,9 @@ attention" rows.
       a separate cursor on demand. On 2026-12-21 all 830 tests passed,
       including request and cache checks with the fake CA. The production
       build was 482.64 kB initially, with no feature pages or CA messages
-      in the initial chunks. Live requests remain unverified.
+      in the initial chunks. A separate Chrome check decoded the live
+      gRPC-Web requests on a fresh inventory page. `ListIssuers` requested
+      just the issuing key and `ListProfiles` requested only `server`.
 - [x] Playwright smoke suite against a dev server with the `local` provider:
       sign in, select org, register issuer, register profile, issue, revoke,
       publish CRL, sign out. `npm run smoke` creates an isolated organization
@@ -1045,19 +1049,13 @@ Not built, on purpose:
 - Registering the root above an activated issuer as a trust anchor
   automatically: anchors stay explicit, on the Trust anchors page.
 
-Verification: the checks of the list below pass (424 tests). The same flow is
-exercised against a real server by `trustyca` itself, not through the browser:
-`make dev-ca` (three tiers in two organizations, with files between them) and
-`make docker-citest` (`test_tiers.sh`: two instances, the root on the offline
-one, ceremonies with two approvals, an upstream CRL). Still to do by hand in a
-browser against the dev `trustycasvc`: sign in without an organization,
-create one, follow the guide with two members and a
-policy of two approvals, sign the request with a second organization, and
-verify a certificate to its root with `openssl verify`.
+The phase 12 browser walkthrough exercised both approvers, cross-organization
+signing and OpenSSL verification on 2026-12-21. For the backend equivalents
+see `make dev-ca` and `make docker-citest` in `trustyca`.
 
 ## Phase 12 — First sign-in and CA setup by project
 
-In progress. See [DESIGN.md §8.9](DESIGN.md#89-tiers-onboarding-and-the-setup-guide).
+Verified on 2026-12-21. See [DESIGN.md §8.9](DESIGN.md#89-tiers-onboarding-and-the-setup-guide).
 A new deployment has providers and templates. The customer creates the
 organization, projects, profiles and authorities explicitly.
 
@@ -1084,7 +1082,7 @@ organization, projects, profiles and authorities explicitly.
       retry after failed selection, project recovery, switching tiers,
       reviewing a ceremony at one of two approvals, inactive overrides,
       wildcard bindings and the customer CLI command.
-- [x] [Issuer wizard improvements](../ROADMAP.md) include scoped CA profile
+- [x] Issuer wizard improvements include scoped CA profile
       selection, profile creation, editing and template copies, plus multiple
       selection of allowed profiles across register, import and edit.
 - [x] Consume the public AIA, OCSP and CDP templates from BE-15
@@ -1100,7 +1098,7 @@ organization, projects, profiles and authorities explicitly.
       is shown with a retry and the fields stay usable.
 - [x] Check cookie rotation on selection, recovery after a committed
       registration, two-person approval and project isolation in Chrome.
-- [ ] Complete the remaining tier handoff checks below in both session
+- [x] Complete the tier handoff checks below in both session
       modes and verify denial on a deployment with `auth.require_invitations`.
 - [x] With phase 6, distinguish a verified TLS leaf from a nonzero summary
       count. A subordinate certificate is a record in the signing project.
@@ -1118,30 +1116,25 @@ organization, projects, profiles and authorities explicitly.
       the step asks for are named in its notes, as is a list that has
       older records. A caller who may not list the certificates is told
       the count and that the guide cannot tell what they are. The console
-      verifies no chain; `openssl verify` stays the check of the person.
-      Tested with the fakes and certificates made by openssl, a responder
-      among them: 720 tests on 2026-12-19. Not run against the dev
-      `trustycasvc`; not looked at in a browser.
-
-The 2026-12-18 checks cover the guide, the first-project flow and the
-public addresses with the Angular router and fake services (468 tests).
-The remaining live checks for public addresses require a
-`ca.issuer_urls` with an `allowed` list on the dev `trustycasvc`, a
-registration whose certificates carry the expanded URLs, and the
-`InvalidArgument` of the server for an address outside the list.
+      leaves chain verification to the operator. The browser test runs
+      `openssl verify` on the downloaded files.
 
 ### Browser acceptance against the local walkthrough
 
-The [onboarding tests](../README.md#onboarding-acceptance-tests) automate
-step 1 and the root ceremony and project isolation checks of step 2. They
-also check cookie rotation on the local cookie host and offer a separate
-invitation-only run. On 2026-12-21 Chrome passed the open-registration
-scenario against the Angular dev server in both session modes and the
-production image in bearer mode. Both the browser and Angular router
-tests confirmed that the second approval appears after refresh, the
-Owner still has to execute, and the root stays out of the empty L1
-project. The local backend allowed registration, so Playwright skipped
-the invitation-only case.
+On 2026-12-21 the [onboarding tests](../README.md#onboarding-acceptance-tests)
+passed steps 1–5 in Chrome with bearer and cookie sessions. The cookie
+run also checked rotation of both cookies after organization selection.
+The same tests ran with an allowed list for each of the three
+`ca.issuer_urls` fields. The TLS certificate contained each selected
+template expanded with the issuing key identifier.
+
+Two separate checks used temporary local server configurations.
+
+- With URL restrictions enabled, interrupt `GetServerMetadata` to expose
+  the manual fields and submit a valid AIA URL outside the list. The live
+  `CreateCeremony` request returned `InvalidArgument`.
+- With `auth.require_invitations` enabled, the invitation-only test
+  confirmed denial for a fresh local identity in both session modes.
 
 Use separate sessions for Alice and Bob. Use fresh names on an existing
 database and leave existing keys and organizations intact.
