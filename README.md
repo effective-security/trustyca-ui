@@ -284,7 +284,9 @@ npm test
 ```
 
 `make proto` replaces `src/services/trustyca/protogen` using `@protobuf-ts/protoc`.
-The `effectivesecurity/protoc-gen-go` image writes display names to
+The `config.protocVersion` field in `package.json` pins the compiler to
+reproduce the checked-in files. The `effectivesecurity/protoc-gen-go` image
+writes display names to
 `src/services/trustyca/rpc/enums.ts`, then `npm run format:fix` formats the
 repository. Review the diff and commit generated changes together. Avoid
 hand edits to either output.
