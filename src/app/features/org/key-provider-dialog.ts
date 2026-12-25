@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  computed,
   effect,
   inject,
   signal,
@@ -86,6 +87,14 @@ export class KeyProviderDialog {
     accessKeyId: textControl(),
     secret: textControl(),
     serviceAccount: textControl(),
+  });
+
+  /** True after a failed attempt with a secret: it was cleared, so the form cannot be sent again as it is */
+  protected readonly reenter = computed(() => !!this.op.error() && this.method() !== 'role');
+  /** The failure, with Try again for a role only: its form holds everything the request needs */
+  protected readonly failure = computed(() => {
+    const err = this.op.error();
+    return err && this.reenter() ? { ...err, retry: false } : err;
   });
 
   constructor() {

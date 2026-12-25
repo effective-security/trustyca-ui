@@ -1,6 +1,7 @@
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { MatSelectHarness } from '@angular/material/select/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -24,6 +25,8 @@ import { CaUnavailableError } from 'src/services/trustyca/rpc/errors';
 import { routes } from '../../app.routes';
 import { TenantStore } from '../../core/tenant/tenant.store';
 import { groupDigest } from '../../shared/pki/digest';
+import { IssuerUrlOptions } from './issuer-url-options';
+import { RegisterIssuer } from './register-issuer';
 import {
   CERT_PEM,
   CRL_PEM,
@@ -371,6 +374,8 @@ describe('Issuers', () => {
       await flush(h);
       expect(el.textContent).toContain('no longer Active');
       expect(el.querySelector('.execute-button')).toBeNull();
+      // the page read the issuer again: the request was not sent for the server to refuse
+      expect(api.ca.executeCeremony).not.toHaveBeenCalled();
     });
 
     it('shows the request packet of a Pending issuer and activates it in a ceremony', async () => {
@@ -1532,6 +1537,57 @@ describe('Issuers', () => {
       expect(api.ca.createCeremony.mock.calls[0][0].IssuerKey?.KeyProvider).toBe('kms-issuing');
     });
 
+    it('does not start a renewal in another provider that has the name of the current one', async () => {
+      api.ca.issuers[0].KeyProvider = 'kms-issuing';
+      api.ca.issuers[0].KeyProviderID = 'kp-removed';
+      const h = await open('/issuers/i1/renew');
+      const el = page(h);
+      setValue(el.querySelector('input[formControlName="CommonName"]'), 'New CA');
+      await next(h);
+      expect(el.querySelector('.current-provider')?.textContent).toContain('kms-issuing');
+      expect(el.querySelector('.provider-select')?.textContent).toContain('Default of the server');
+      // the choice of the person is kept
+      await select(h, '.provider-select', 'kms-issuing');
+      for (let n = 0; n < 3; n++) await next(h);
+      click(el, '.register-button');
+      await flush(h);
+      expect(api.ca.createCeremony.mock.calls[0][0].IssuerKey?.KeyProvider).toBe('kms-issuing');
+    });
+
+    it('returns to Configuration when the server refuses an address after the step was passed', async () => {
+      const h = await open('/issuers/register?type=Root');
+      const el = page(h);
+      setValue(el.querySelector('input[formControlName="label"]'), 'late-root');
+      await next(h);
+      await next(h);
+      setValue(el.querySelector('input[formControlName="CommonName"]'), 'Late Root');
+      await next(h);
+      await next(h);
+      await select(h, '.profile-select', 'root_ca');
+      await next(h);
+      setValue(el.querySelector('.aia-url input'), 'http://ca.acme.test/cert/:ISSUER_ID');
+      await next(h);
+      expect(step(h)).toBe('Review');
+      // the addresses of the server arrive late, and list another one
+      api.ca.issuerUrls = IssuerURLs.create({
+        AiaURL: urlTemplates(PKI_AIA, [PKI_AIA]),
+        OcspURL: urlTemplates(),
+        CrlURL: urlTemplates(),
+      });
+      h.fixture.debugElement
+        .query(By.directive(RegisterIssuer))
+        .injector.get(IssuerUrlOptions)
+        .reload();
+      await flush(h);
+      click(el, '.register-button');
+      await flush(h);
+      expect(api.ca.createCeremony).not.toHaveBeenCalled();
+      expect(step(h)).toBe('Configuration');
+      expect(texts(el, '.aia-url mat-error')).toEqual([
+        'The server does not accept this address: choose another, or none.',
+      ]);
+    });
+
     it('asks for the key of an issuer another tier signs, and ends on its request', async () => {
       const h = await open('/issuers/register?signing=external');
       const el = page(h);
@@ -1703,6 +1759,48 @@ describe('Issuers', () => {
           AiaURL: ISSUER_CONFIG.AiaURL,
         },
       });
+    });
+
+    it('starts a URI renewal in the organization provider of the current issuer', async () => {
+      api.ca.orgKeyProviders = [
+        OrgKeyProvider.create({
+          ID: 'kp1',
+          Name: 'company',
+          Status: KeyProviderStatus_Enum.Active,
+        }),
+      ];
+      api.ca.issuers[0].KeyProvider = 'company';
+      api.ca.issuers[0].KeyProviderID = 'kp1';
+      const h = await open('/issuers/i1/renew');
+      const el = page(h);
+      click(el, 'mat-radio-button[value="import"] input');
+      await flush(h);
+      expect(el.querySelector('.provider-select')?.textContent).toContain('company');
+      setValue(el.querySelector('.certificate-input textarea'), CERT_PEM);
+      setValue(el.querySelector('input[formControlName="keyUri"]'), 'awskms://key/new');
+      submit(el.querySelector('form.panel'));
+      await flush(h);
+      expect(api.ca.createCeremony).toHaveBeenCalledTimes(1);
+      expect(api.ca.createCeremony.mock.calls[0][0].IssuerImport).toMatchObject({
+        ReplaceID: 'i1',
+        KeyProvider: 'company',
+        KeyURI: 'awskms://key/new',
+      });
+    });
+
+    it('refuses a URI renewal whose organization provider is no longer offered', async () => {
+      api.ca.issuers[0].KeyProvider = 'company';
+      api.ca.issuers[0].KeyProviderID = 'kp-removed';
+      const h = await open('/issuers/i1/renew');
+      const el = page(h);
+      click(el, 'mat-radio-button[value="import"] input');
+      await flush(h);
+      setValue(el.querySelector('.certificate-input textarea'), CERT_PEM);
+      setValue(el.querySelector('input[formControlName="keyUri"]'), 'awskms://key/new');
+      submit(el.querySelector('form.panel'));
+      await flush(h);
+      expect(api.ca.createCeremony).not.toHaveBeenCalled();
+      expect(el.textContent).toContain('That provider is unavailable');
     });
 
     it('imports an issuer with its key PEM, sent once and never kept', async () => {

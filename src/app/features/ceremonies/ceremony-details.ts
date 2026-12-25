@@ -248,6 +248,7 @@ export class CeremonyDetails {
   protected decide(decision: Decision): Promise<void> {
     return this.withCeremony(async (c) => {
       const identity = this.identity();
+      if (decision === 'approve' && !(await this.replaceable(c))) return;
       const decided = await DecisionDialog.open(this.dialog, this.injector, c, decision);
       if (identity !== this.identity()) return;
       if (decided) {
@@ -295,6 +296,7 @@ export class CeremonyDetails {
       if (!(await this.confirm.confirm(this.executionPrompt(c))) || identity !== this.identity()) {
         return;
       }
+      if (!(await this.replaceable(c))) return;
       const done = await this.run(c);
       if (identity !== this.identity()) return;
       if (done) {
@@ -336,6 +338,24 @@ export class CeremonyDetails {
       this.loaded.set(res.Ceremony);
     }
     return true;
+  }
+
+  /**
+   * Reads the issuer to replace again before an approval or an execution is
+   * sent: another ceremony may have archived it since the page read it. The
+   * server checks once more when the ceremony runs.
+   */
+  private async replaceable(c: Ceremony): Promise<boolean> {
+    const id = c.Preview?.ReplaceID;
+    if (!id) return true;
+    const identity = this.identity();
+    const issuer = await this.ca.getIssuer({ ID: id }).catch(() => undefined);
+    if (identity !== this.identity()) return false;
+    if (issuer?.Status === IssuerStatus_Enum.Active) return true;
+    // the page shows the issuer as it is now, or the failed read with its retry
+    if (issuer) this.replacement.set(issuer);
+    else this.replacement.reload();
+    return false;
   }
 
   private executionPrompt(c: Ceremony): ConfirmOptions {

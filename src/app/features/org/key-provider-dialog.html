@@ -119,7 +119,10 @@
         </mat-form-field>
       }
     }
-    <app-request-error [error]="op.error()" (retry)="save()" />
+    <app-request-error [error]="failure()" (retry)="save()" />
+    @if (reenter()) {
+      <p class="reenter">The secret is not kept after an attempt. Enter it again to send it.</p>
+    }
   </mat-dialog-content>
   <mat-dialog-actions align="end">
     <button mat-button type="button" mat-dialog-close [disabled]="op.busy()">Cancel</button>

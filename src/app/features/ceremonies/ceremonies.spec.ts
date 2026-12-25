@@ -275,6 +275,24 @@ describe('Ceremonies', () => {
       expect(el.querySelector('.execute-button')).not.toBeNull();
     });
 
+    it('reads the issuer to replace again before an approval', async () => {
+      api.ca.policy.Approvals = 2;
+      const c = await requestKey();
+      c.Preview = { ...c.Preview!, ReplaceID: 'i1' };
+      asSecondPerson();
+      const h = await open(`/ceremonies/${c.ID}`);
+      const el = page(h);
+      expect(el.querySelector('.approve-button')).not.toBeNull();
+      // another ceremony archives the issuer while the page is open
+      await api.ca.updateIssuer({ ID: 'i1', Status: IssuerStatus_Enum.Archived });
+      click(el, '.approve-button');
+      await flush(h);
+      expect(document.querySelector('app-decision-dialog')).toBeNull();
+      expect(el.textContent).toContain('no longer Active');
+      expect(el.querySelector('.approve-button')).toBeNull();
+      expect(api.ca.approveCeremony).not.toHaveBeenCalled();
+    });
+
     it('keeps the refusal of an approval in the dialog', async () => {
       api.ca.policy.Approvals = 2;
       const c = await requestKey();

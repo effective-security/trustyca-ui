@@ -41,8 +41,6 @@ See `trustyca/Documentation/design/issuer-renewal.md` §§3–5 and 7
       copy: an AIA or CRL address without `:ISSUER_ID`, or an OCSP address
       with the key identifier of the current issuer. Today the refusal
       arrives on Review (`inheritedConfig` in the server).
-- [ ] Preselect the organization provider of the current issuer in a URI
-      import renewal, as the registration form does for its Key step.
 
 ## Phase 15 — Unlisted issuer addresses
 

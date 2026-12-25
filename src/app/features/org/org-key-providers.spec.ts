@@ -131,6 +131,28 @@ describe('Organization key providers', () => {
     expect(api.ca.createCeremony).not.toHaveBeenCalled();
   });
 
+  it('asks for a cleared secret again and sends a role again as it is', async () => {
+    await open();
+    await click('.register-button');
+    input('name', 'company');
+    input('region', 'us-east-1');
+    access();
+    api.ca.registerKeyProvider.mockRejectedValueOnce(new RpcError('try later', 'UNAVAILABLE'));
+    await save();
+    expect(dialog()?.querySelector<HTMLInputElement>('[formControlName=secret]')?.value).toBe('');
+    // Try again would send a form without its secret
+    expect(dialog()?.querySelector('.retry-button')).toBeNull();
+    expect(dialog()?.querySelector('.reenter')?.textContent).toContain('Enter it again');
+    await method('AWS IAM role');
+    expect(dialog()?.querySelector('.reenter')).toBeNull();
+    api.ca.registerKeyProvider.mockRejectedValueOnce(new RpcError('try later', 'UNAVAILABLE'));
+    await save();
+    expect(dialog()?.querySelector('.reenter')).toBeNull();
+    await click('app-key-provider-dialog .retry-button');
+    expect(api.ca.registerKeyProvider).toHaveBeenCalledTimes(3);
+    expect(dialog()).toBeNull();
+  });
+
   it('registers without credentials, copies the AWS trust policy and submits only the role ARN', async () => {
     api.ca.awsTrustPolicy = '{"Condition":"external-id"}';
     const writeText = vi.fn().mockResolvedValue(undefined);

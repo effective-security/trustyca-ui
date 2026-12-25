@@ -80,7 +80,14 @@ export class ImportIssuer implements OnInit {
     const old = this.renewal();
     if (!old) return;
     this.configForm.reset(configToValues(old.Config));
-    this.form.patchValue({ projectId: old.ProjectID, label: old.Label, type: old.Type });
+    // A key by its URI starts in the organization provider of the current issuer. The
+    // form refuses one that is no longer offered until another choice is made.
+    this.form.patchValue({
+      projectId: old.ProjectID,
+      label: old.Label,
+      type: old.Type,
+      providerId: old.KeyProviderID,
+    });
     this.form.controls.projectId.disable();
     this.form.controls.label.disable();
     this.form.controls.type.disable();

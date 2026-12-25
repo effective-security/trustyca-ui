@@ -440,16 +440,22 @@ are asked for as ceremonies (section 8.10) and the page opens the ceremony.
   label and type fixed. An unchanged configuration omits `Config` so the server
   copies the current settings, including allowed profiles, into the request.
   Editing any setting sends the complete configuration. The Key step starts
-  in the key provider of the current issuer while the server still offers it.
-  The server checks the new key, public addresses and delegated responder
-  before replacement.
+  in the key provider of the current issuer while the server still offers it:
+  the same name with the same provider ID. A URI import starts in the
+  organization provider of the current issuer, and refuses one that is no
+  longer offered until another is chosen. If the server restricts an address
+  after the Configuration step, the request returns to that step and shows
+  the error. The server checks the new key, public addresses and delegated
+  responder before replacement.
   - Registration with a local signer and import send `ReplaceID`. For external
     signing, registration first creates a Pending key without `ReplaceID`.
     Activation resolves the label in the Pending issuer's scope and asks for
     confirmation before sending both the Pending ID and the Active `ReplaceID`.
   - The ceremony links to the replaced issuer and shows `ReplaceSha256`.
-    A stale target blocks approval and execution. Execution archives the prior
-    issuer. Destroying its key requires a separate ceremony.
+    A stale target blocks approval and execution. The page reads the target
+    again before it opens the approval and after the execution is confirmed.
+    The server checks once more when the ceremony runs. Execution archives the
+    prior issuer. Destroying its key requires a separate ceremony.
   - Profiles still bind by label. Within a scope the Active issuer takes
     precedence over Pending and historical issuers. Certificate and revocation
     filters identify each signing key by SKID and certificate links use IKID.
@@ -1594,7 +1600,9 @@ which the copied folders already use.
 - Cookie mode is HttpOnly plus CSRF header, `SameSite=None; Secure`, and
   needs the shared cookie domain.
 - The key provider form clears credentials on method changes and close.
-  It clears secret fields after every submission. Request logging redacts
+  It clears secret fields after every submission, so a failed access key or
+  Google request asks for the secret again and offers no retry. A role request
+  can be sent again as it is. Request logging redacts
   the entire `Credentials` object and both secret fields at any depth.
 - Imported keys (`ImportIssuer.KeyPem`) and API key secrets are shown or
   sent once and never cached or logged; `log.debug` of requests redacts

@@ -131,7 +131,8 @@ export class RegisterIssuer implements OnInit {
       signing: old.Type === AuthorityType_Enum.Root ? 'self' : old.ParentID ? 'parent' : 'external',
       parentId: old.ParentID,
     });
-    // The new key starts where the current one lives. A provider no longer offered is dropped.
+    // The new key starts where the current one lives. A provider no longer offered, or
+    // another one that has its name, is dropped.
     this.keyForm.patchValue({ keyProvider: old.KeyProvider });
     this.stepper.selectedIndex.set(2);
   }
@@ -201,6 +202,7 @@ export class RegisterIssuer implements OnInit {
     { label: 'Configuration', control: this.configForm },
     { label: 'Review' },
   ]);
+  protected readonly CONFIG_STEP = 5;
   protected readonly REVIEW_STEP = 6;
 
   protected readonly projectId = toSignal(this.scopeForm.controls.projectId.valueChanges, {
@@ -351,9 +353,12 @@ export class RegisterIssuer implements OnInit {
       if (!this.providers.hasValue()) {
         return;
       }
-      const names = this.providers.value().map((p) => p.Name);
       const control = this.keyForm.controls.keyProvider;
-      if (control.value && !names.includes(control.value)) {
+      const offered = this.providers.value().find((p) => p.Name === control.value);
+      const old = this.renewal();
+      // the name a renewal starts with must still be the provider of the current issuer
+      const other = old !== undefined && control.pristine && offered?.ID !== old.KeyProviderID;
+      if (control.value && (!offered || other)) {
         control.setValue('');
       }
     });
@@ -396,9 +401,14 @@ export class RegisterIssuer implements OnInit {
   protected async register(noteInput: HTMLTextAreaElement): Promise<void> {
     const values = this.collect();
     this.review.set(values);
+    if (this.configForm.invalid) {
+      // the addresses the server accepts arrived after the step was passed: show what it refuses
+      this.configForm.markAllAsTouched();
+      this.stepper.selectedIndex.set(this.CONFIG_STEP);
+      return;
+    }
     if (
       !this.providers.hasValue() ||
-      this.configForm.invalid ||
       validateRegistration(values).length > 0 ||
       this.note.invalid
     ) {
