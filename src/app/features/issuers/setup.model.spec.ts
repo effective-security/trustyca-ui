@@ -187,7 +187,17 @@ describe('setup guide model', () => {
     });
     const authority = step(over, 'authority');
     expect(authority.summary).toBe('2 issuers sign: issuing, second.');
-    expect(authority.notes).toEqual(['issuing has its key and waits for its certificate.']);
+    expect(authority.notes).toEqual([
+      'issuing has its key and waits for its certificate.',
+      'issuing · Org-wide · Active · ID i1',
+      'issuing · Org-wide · Pending · ID i3',
+    ]);
+    // a renewed label: the retired generation holds it no more, and is not told apart
+    const retired = issuer({ ID: 'i0', Status: IssuerStatus_Enum.Archived });
+    expect(step({ issuers: [...over.issuers, retired] }, 'authority').notes).toEqual(
+      authority.notes,
+    );
+    expect(step({ issuers: [issuer(), retired] }, 'authority').notes).toEqual([]);
     expect(step({ issuers: [issuer()] }, 'authority').summary).toBe('1 issuer signs: issuing.');
     // an upstream CA, an archived and a destroyed issuer sign nothing
     expect(

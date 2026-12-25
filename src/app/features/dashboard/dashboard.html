@@ -70,7 +70,7 @@
                     <a [routerLink]="['/issuers', row.issuer.ID]">{{ row.issuer.Label }}</a>
                     <small
                       >{{ row.issuer.Type | enumName: 'AuthorityType' }} ·
-                      {{ row.issuer.ProjectID | scopeName }}</small
+                      {{ row.issuer.ProjectID | scopeName }} · ID {{ row.issuer.ID }}</small
                     >
                   </span>
                   @if (row.issuer.Status !== ACTIVE) {

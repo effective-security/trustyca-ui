@@ -65,6 +65,7 @@ describe('Organization page', () => {
       'Members',
       'API keys',
       'Approvals',
+      'Key providers',
       'Audit',
     ]);
     const values = texts(el, '.kv-list dd');

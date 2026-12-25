@@ -183,12 +183,30 @@ export class CeremonyDetails {
     const c = this.ceremony();
     return c ? requestText(c) : '';
   });
+  protected readonly replacement = resource({
+    params: () => {
+      const c = this.ceremony();
+      return c?.Preview?.ReplaceID &&
+        (c.Status === this.PENDING || c.Status === this.APPROVED || c.Status === this.FAILED)
+        ? { id: c.Preview.ReplaceID, ceremony: c }
+        : undefined;
+    },
+    loader: ({ params }) => this.ca.getIssuer({ ID: params.id }),
+  });
+  protected readonly stale = computed(
+    () =>
+      this.replacement.hasValue() && this.replacement.value().Status !== IssuerStatus_Enum.Active,
+  );
   protected readonly actions = computed(() => {
     const c = this.ceremony();
     const me = this.auth.profile();
-    return c
+    const actions = c
       ? ceremonyActions(c, { id: me.ID, email: me.Email }, (method) => this.auth.can(method))
       : { approve: false, reject: false, cancel: false, execute: false };
+    if (c?.Preview?.ReplaceID && (!this.replacement.hasValue() || this.stale())) {
+      return { ...actions, approve: false, execute: false };
+    }
+    return actions;
   });
   /** Who executes the ceremony: an Owner for a change of the policy */
   protected readonly executor = computed(() => {

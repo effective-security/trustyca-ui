@@ -193,9 +193,9 @@ describe('Certificates', () => {
     // an issuer that never signed, pending or upstream, is no choice; a retired one says so
     expect(await optionTexts(h, '.issuer-filter')).toEqual([
       'All issuers',
-      'issuing',
-      'legacy Archived',
-      'payments-root',
+      'issuing Org-wide · Active · a1b2c3d4e5f6',
+      'legacy Org-wide · Archived · skid-old',
+      'payments-root Payments · Active · root-p1',
     ]);
     expect(await optionTexts(h, '.profile-filter')).toEqual([
       'All profiles',

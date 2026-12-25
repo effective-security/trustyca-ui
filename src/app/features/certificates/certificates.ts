@@ -15,7 +15,6 @@ import {
   Certificate,
   CertProfile,
   CertificateStatus_Enum,
-  IssuerStatus_Enum,
 } from 'src/services/trustyca/protogen/pkix';
 import { isCaUnavailable } from 'src/services/trustyca/rpc/errors';
 import { Page, loadAllPages, pagedResource } from '../../core/api/paged-resource';
@@ -193,7 +192,6 @@ export class Certificates {
   protected readonly statusTone = certificateStatusTone;
   protected readonly expiry = expiryState;
   protected readonly revoked = CertificateStatus_Enum.Revoked;
-  protected readonly activeIssuer = IssuerStatus_Enum.Active;
 
   // Pending lookups and absent keys last only for this visit to the org.
   private readonly asked = computed(() => ({

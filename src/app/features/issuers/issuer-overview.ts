@@ -94,6 +94,9 @@ export class IssuerOverview {
             ? 'None: the key is in another tier'
             : 'Server default',
       },
+      ...(i.KeyProviderID
+        ? [{ key: 'Organization provider ID', value: i.KeyProviderID, mono: true }]
+        : []),
     ];
   });
 

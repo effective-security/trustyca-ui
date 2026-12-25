@@ -13,6 +13,7 @@
           [label]="i.Status | enumName: 'IssuerStatus'"
           [tone]="statusTone(i.Status)"
         />
+        <span class="subtle-tag">ID {{ i.ID }}</span>
         <span class="subtle-tag">{{ i.ProjectID | scopeName }}</span>
         @if (i.KeyProvider) {
           <span class="subtle-tag">Key in {{ i.KeyProvider }}</span>
@@ -24,6 +25,9 @@
         <button mat-flat-button type="button" class="activate-button" (click)="activate()">
           <app-icon name="bolt" />Activate
         </button>
+      }
+      @if (page.canRenew()) {
+        <a mat-stroked-button routerLink="renew" class="renew-link">Renew</a>
       }
       @if (page.canSign()) {
         <a mat-stroked-button routerLink="sign" class="sign-link">

@@ -1,0 +1,130 @@
+<h2 mat-dialog-title>
+  {{ provider ? 'Credentials for ' + provider.Name : 'Register key provider' }}
+</h2>
+<form appFocusInvalid [formGroup]="form" (ngSubmit)="save()" autocomplete="off">
+  <mat-dialog-content class="fields">
+    @if (!provider) {
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Name</mat-label>
+        <input matInput required formControlName="name" maxlength="64" />
+        <mat-error
+          >Start with a letter or digit. Dots, underscores and hyphens may follow.</mat-error
+        >
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Description</mat-label>
+        <input matInput formControlName="description" />
+        <mat-error>Enter up to 1,024 bytes.</mat-error>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Authority types</mat-label>
+        <mat-select multiple formControlName="types" placeholder="All types">
+          @for (t of types; track t.value) {
+            <mat-option [value]="t.value">{{ t.label }}</mat-option>
+          }
+        </mat-select>
+        <mat-hint>Leave empty to allow all types.</mat-hint>
+      </mat-form-field>
+    } @else {
+      <p>
+        New credentials must still reach the same account and issuer keys. The server verifies them
+        before saving.
+      </p>
+    }
+    @if (!provider || provider.TrustPolicy) {
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Credentials</mat-label>
+        <mat-select
+          class="credential-method"
+          [value]="method()"
+          (selectionChange)="changeMethod($event.value)"
+          [disabled]="op.busy()"
+        >
+          <mat-option value="access">AWS access key</mat-option>
+          <mat-option value="role">AWS IAM role</mat-option>
+          @if (!provider) {
+            <mat-option value="google">Google Cloud service account</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    }
+    @if (!provider) {
+      @if (method() === 'google') {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Key ring</mat-label>
+          <input
+            matInput
+            required
+            formControlName="keyRing"
+            placeholder="projects/…/locations/…/keyRings/…"
+          />
+          <mat-error>Enter the full Google Cloud key ring path.</mat-error>
+        </mat-form-field>
+      } @else {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>AWS region</mat-label>
+          <input matInput required formControlName="region" placeholder="us-east-1" />
+          <mat-error>Enter the AWS region.</mat-error>
+        </mat-form-field>
+      }
+    }
+    @switch (method()) {
+      @case ('role') {
+        @if (provider) {
+          <p>Install the trust policy for this provider before entering the role ARN.</p>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Role ARN</mat-label>
+            <input matInput required formControlName="roleArn" spellcheck="false" />
+            <mat-error>Enter the ARN of the AWS IAM role.</mat-error>
+          </mat-form-field>
+        } @else {
+          <p>
+            Register first to obtain the external ID and trust policy. If this deployment has no AWS
+            principal, you can add an access key instead.
+          </p>
+        }
+      }
+      @case ('access') {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Access key ID</mat-label>
+          <input matInput required formControlName="accessKeyId" spellcheck="false" />
+          <mat-hint>Use a permanent IAM user key.</mat-hint>
+          <mat-error>Enter the access key ID.</mat-error>
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Secret access key</mat-label>
+          <input
+            matInput
+            required
+            type="password"
+            formControlName="secret"
+            autocomplete="new-password"
+          />
+          <mat-error>Enter the secret access key.</mat-error>
+        </mat-form-field>
+      }
+      @case ('google') {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Service account key (JSON)</mat-label>
+          <textarea
+            matInput
+            rows="5"
+            required
+            formControlName="serviceAccount"
+            spellcheck="false"
+            autocapitalize="off"
+            autocomplete="off"
+          ></textarea>
+          <mat-error>Paste the service account JSON key.</mat-error>
+        </mat-form-field>
+      }
+    }
+    <app-request-error [error]="op.error()" (retry)="save()" />
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button mat-button type="button" mat-dialog-close [disabled]="op.busy()">Cancel</button>
+    <button mat-flat-button type="submit" [disabled]="op.busy()">
+      {{ op.busy() ? 'Saving…' : provider ? 'Verify and save' : 'Register' }}
+    </button>
+  </mat-dialog-actions>
+</form>

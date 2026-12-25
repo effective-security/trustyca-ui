@@ -168,6 +168,7 @@ describe('Organization audit', () => {
       'Projects',
       'Members',
       'Sign-in and API keys',
+      'Key providers',
       'Issuers and roots',
       'Profiles',
       'Certificates and CRLs',

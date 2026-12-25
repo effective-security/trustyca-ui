@@ -20,6 +20,7 @@ import { EnumNamePipe, enumName } from '../../shared/pipes/enum-name.pipe';
 import { ScopeNamePipe } from '../../shared/pipes/scope-name.pipe';
 import { expiryState } from '../../shared/pipes/time';
 import { StatusChip, issuerStatusTone } from '../../shared/status-chip/status-chip';
+import { reportsAddresses, unlistedAddresses } from './issuer-urls.model';
 
 interface IssuerListParams {
   readonly orgId: string;
@@ -97,7 +98,7 @@ export class Issuers {
   /** Starts at the preference of the person (Settings); the footer changes it for this visit */
   protected readonly pageSize = signal(inject(PreferencesStore).pageSize());
 
-  protected readonly issuers = pagedResource<IssuerListParams, Issuer>({
+  protected readonly issuers = pagedResource<IssuerListParams, Issuer & { warning: string }>({
     params: () =>
       this.session.orgId()
         ? {
@@ -121,7 +122,25 @@ export class Issuers {
           res.Issuers.filter((i) => i.SKID).map((i) => [i.SKID, i.Label] as const),
         );
       }
-      return { items: res.Issuers, next: res.NextPage?.Cursor ?? '' };
+      return {
+        items: res.Issuers.map((i) => {
+          const names = unlistedAddresses(i)
+            .map((a) => a.name)
+            .join(', ');
+          return {
+            ...i,
+            warning: !res.URLsUnchecked
+              ? names && 'Unlisted ' + names
+              : reportsAddresses(i)
+                ? 'Addresses unchecked'
+                : '',
+          };
+        }),
+        warning: res.URLsUnchecked
+          ? 'The server could not check issuer addresses for at least one page. Unchecked addresses may be outside the allowed list.'
+          : undefined,
+        next: res.NextPage?.Cursor ?? '',
+      };
     },
   });
 

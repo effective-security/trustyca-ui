@@ -44,11 +44,18 @@ export class IssuerPage {
   /** True for an upstream CA: the certificate alone, its key is in another tier */
   readonly isExternal = computed(() => this.current()?.Status === IssuerStatus_Enum.External);
 
-  /** The actions the status allows (the server's transitions: Active, Archived, Destroyed) */
+  /** The actions allowed by the current status and caller scope. */
   readonly canActivate = computed(
     () =>
       this.current()?.Status === IssuerStatus_Enum.Pending &&
       this.ceremony('/pb.CA/ActivateIssuer'),
+  );
+  readonly canRegister = computed(() => this.ceremony('/pb.CA/RegisterIssuer'));
+  readonly canImport = computed(() => this.ceremony('/pb.CA/ImportIssuer'));
+  readonly canRenew = computed(
+    () =>
+      this.current()?.Status === IssuerStatus_Enum.Active &&
+      (this.canRegister() || this.canImport()),
   );
   readonly canArchive = computed(
     () =>

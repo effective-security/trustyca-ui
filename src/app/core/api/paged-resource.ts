@@ -7,6 +7,7 @@ export const INITIAL_CURSOR = 'initial';
 export interface Page<T> {
   readonly items: readonly T[];
   readonly next: string;
+  readonly warning?: string;
 }
 
 export interface PagedResourceOptions<P, T> {
@@ -19,6 +20,7 @@ export interface PagedResourceOptions<P, T> {
 
 export interface PagedResource<T> {
   readonly items: Signal<readonly T[]>;
+  readonly warnings: Signal<readonly string[]>;
   readonly isLoading: Signal<boolean>;
   readonly error: Signal<unknown>;
   readonly hasMore: Signal<boolean>;
@@ -56,6 +58,7 @@ export async function loadAllPages<T>(load: (cursor: string) => Promise<Page<T>>
 export function pagedResource<P, T>(options: PagedResourceOptions<P, T>): PagedResource<T> {
   const injector = options.injector ?? inject(Injector);
   const items = signal<readonly T[]>([]);
+  const warnings = signal<readonly string[]>([]);
   const next = signal('');
   const isLoading = signal(false);
   const error = signal<unknown>(undefined);
@@ -68,6 +71,11 @@ export function pagedResource<P, T>(options: PagedResourceOptions<P, T>): PagedR
       const page = await options.loader(p, cursor);
       if (gen === generation) {
         items.update((current) => [...current, ...page.items]);
+        const warning = page.warning;
+        if (warning)
+          warnings.update((current) =>
+            current.includes(warning) ? current : [...current, warning],
+          );
         next.set(page.next);
         // a retry of loadMore that succeeds clears the failure before it
         error.set(undefined);
@@ -86,6 +94,7 @@ export function pagedResource<P, T>(options: PagedResourceOptions<P, T>): PagedR
   const start = (p: P | undefined) => {
     const gen = ++generation;
     items.set([]);
+    warnings.set([]);
     next.set('');
     error.set(undefined);
     isLoading.set(false);
@@ -104,6 +113,7 @@ export function pagedResource<P, T>(options: PagedResourceOptions<P, T>): PagedR
 
   return {
     items: items.asReadonly(),
+    warnings: warnings.asReadonly(),
     isLoading: isLoading.asReadonly(),
     error: error.asReadonly(),
     hasMore: computed(() => next() !== ''),

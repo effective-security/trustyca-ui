@@ -1,5 +1,13 @@
 import type { PartialMessage } from '@protobuf-ts/runtime';
-import { ChangeDetectionStrategy, Component, effect, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  input,
+  effect,
+  inject,
+  resource,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -10,8 +18,9 @@ import { MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
 import { ImportIssuerRequest } from 'src/services/trustyca/protogen/ca';
-import { AuthorityType_Enum } from 'src/services/trustyca/protogen/pkix';
+import { Issuer, AuthorityType_Enum } from 'src/services/trustyca/protogen/pkix';
 import { CA_SERVICE } from '../../core/api/tokens';
+import { AuthStore } from '../../core/auth/auth.store';
 import { TenantStore } from '../../core/tenant/tenant.store';
 import { Operation } from '../../shared/ca-state/operation';
 import { RequestError } from '../../shared/ca-state/request-error';
@@ -26,7 +35,7 @@ import { IssuerProfileOptions } from './issuer-profile-options';
 import { IssuerUrlOptions } from './issuer-url-options';
 import { offerUrlDefaults } from './issuer-urls.model';
 import { IssuerConfigFormFields } from './issuer-config-form';
-import { issuerConfigForm, valuesToConfig } from './issuer-config.model';
+import { configToValues, issuerConfigForm, valuesToConfig } from './issuer-config.model';
 import { ISSUER_TYPES } from './register-issuer.model';
 
 export type KeyMode = 'uri' | 'pem';
@@ -65,7 +74,18 @@ const PRIVATE_KEY = pem({ typeSuffix: 'PRIVATE KEY' });
   styleUrl: '../ca/ca-pages.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ImportIssuer {
+export class ImportIssuer implements OnInit {
+  readonly renewal = input<Issuer>();
+  ngOnInit(): void {
+    const old = this.renewal();
+    if (!old) return;
+    this.configForm.reset(configToValues(old.Config));
+    this.form.patchValue({ projectId: old.ProjectID, label: old.Label, type: old.Type });
+    this.form.controls.projectId.disable();
+    this.form.controls.label.disable();
+    this.form.controls.type.disable();
+  }
+
   private readonly ca = inject(CA_SERVICE);
   private readonly router = inject(Router);
   private readonly notify = inject(NotifyService);
@@ -83,6 +103,7 @@ export class ImportIssuer {
     intermediates: textControl('', [pem({ type: 'CERTIFICATE', multiple: true })]),
     root: textControl('', [pem({ type: 'CERTIFICATE' })]),
     keyMode: new FormControl<KeyMode>('uri', { nonNullable: true }),
+    providerId: textControl(),
     keyUri: textControl('', [Validators.required, keyUriWithoutPin()]),
     keyPem: textControl('', [PRIVATE_KEY]),
   });
@@ -92,13 +113,40 @@ export class ImportIssuer {
     initialValue: this.form.controls.keyMode.value,
   });
 
+  private readonly session = inject(AuthStore);
+  private readonly project = toSignal(this.form.controls.projectId.valueChanges, {
+    initialValue: this.form.controls.projectId.value,
+  });
+  private readonly type = toSignal(this.form.controls.type.valueChanges, {
+    initialValue: this.form.controls.type.value,
+  });
+  protected readonly providers = resource({
+    params: () =>
+      this.keyMode() === 'uri' && this.session.orgId()
+        ? { ProjectID: this.project(), Type: this.type() }
+        : undefined,
+    loader: async ({ params }) =>
+      (await this.ca.getKeyProviders(params)).Providers.filter((p) => p.ID),
+  });
+
   constructor() {
     this.urls.attach(this.configForm);
     // the addresses nobody entered start from what the server offers
     effect(() => {
+      if (this.renewal()) return;
       const policies = this.urls.policies();
       if (policies) {
         offerUrlDefaults(this.configForm, policies);
+      }
+    });
+    // A scope change must not turn a selected organization key into a deployment key.
+    effect(() => {
+      const control = this.form.controls.providerId;
+      const rows = this.providers.hasValue() ? this.providers.value() : [];
+      if (this.keyMode() !== 'uri') {
+        control.reset();
+      } else if (control.value) {
+        control.setErrors(rows.some((p) => p.ID === control.value) ? null : { unavailable: true });
       }
     });
     // the key the mode names is the required one
@@ -119,6 +167,16 @@ export class ImportIssuer {
       return;
     }
     const v = this.form.getRawValue();
+    const provider =
+      v.keyMode === 'uri' && this.providers.hasValue()
+        ? this.providers.value().find((p) => p.ID === v.providerId)
+        : undefined;
+    if (v.keyMode === 'uri' && v.providerId && !provider) {
+      this.form.controls.providerId.setErrors({ unavailable: true });
+      this.form.controls.providerId.markAsTouched();
+      return;
+    }
+    const old = this.renewal();
     const request: PartialMessage<ImportIssuerRequest> = {
       ProjectID: v.projectId,
       Label: v.label.trim(),
@@ -126,9 +184,13 @@ export class ImportIssuer {
       Certificate: v.certificate.trim(),
       Intermediates: v.intermediates.trim(),
       Root: v.root.trim(),
+      KeyProvider: provider?.Name ?? '',
       KeyURI: v.keyMode === 'uri' ? v.keyUri.trim() : '',
       KeyPem: v.keyMode === 'pem' ? v.keyPem.trim() : '',
-      Config: valuesToConfig(this.configForm.getRawValue()),
+      ...(old ? { ReplaceID: old.ID } : {}),
+      ...(old && this.configForm.pristine
+        ? {}
+        : { Config: valuesToConfig(this.configForm.getRawValue()) }),
     };
     if (v.keyMode === 'uri') {
       const ceremony = await this.op.run(() =>

@@ -35,6 +35,18 @@ describe('issue model', () => {
   const labels = (options: ReturnType<typeof issueOptions>) =>
     options.map((o) => [o.profile.Label, o.signers.map((i) => i.ID), o.problem]);
 
+  it('keeps signing with the Active generation regardless of list order', () => {
+    const old = issuer({ ID: 'old', Status: IssuerStatus_Enum.Archived });
+    const pending = issuer({ ID: 'pending', Status: IssuerStatus_Enum.Pending });
+    const active = issuer();
+    for (const rows of [
+      [active, pending, old],
+      [pending, old, active],
+    ]) {
+      expect(labels(issueOptions([profile()], rows, ''))).toEqual([['server', ['i1'], '']]);
+    }
+  });
+
   it('offers the active end-entity profiles of the scope with the issuer that signs each', () => {
     const profiles = [
       profile(),

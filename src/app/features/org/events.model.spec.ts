@@ -102,6 +102,9 @@ describe('the audit events model', () => {
       expect(target(T.OrgMemberInvited, 'inv1')).toEqual(['/org/members']);
       expect(target(T.ProjectMemberRoleChanged)).toEqual(['/org/members']);
       expect(target(T.APIKeyCreated, 'k1')).toEqual(['/org/api-keys']);
+      expect(target(T.KeyProviderRegistered, 'kp1')).toEqual(['/org/key-providers']);
+      expect(target(T.KeyProviderCheckFailed, 'kp1')).toEqual(['/org/key-providers']);
+      expect(target(T.KeyProviderDeleted, 'kp1')).toEqual(['/org/key-providers']);
       expect(target(T.PolicyChanged, 'pol1')).toEqual(['/org/approvals']);
       expect(target(T.ProjectCreated, 'p1')).toEqual(['/org/projects']);
     });

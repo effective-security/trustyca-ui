@@ -1,6 +1,8 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  OnInit,
+  input,
   ElementRef,
   afterRenderEffect,
   computed,
@@ -28,7 +30,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { AuthorityType_Enum, IssuerStatus_Enum } from 'src/services/trustyca/protogen/pkix';
+import { Issuer, AuthorityType_Enum, IssuerStatus_Enum } from 'src/services/trustyca/protogen/pkix';
 import { CA_SERVICE } from '../../core/api/tokens';
 import { AuthStore } from '../../core/auth/auth.store';
 import { TenantStore } from '../../core/tenant/tenant.store';
@@ -115,7 +117,25 @@ const subjectRequired: ValidatorFn = (group: AbstractControl): ValidationErrors 
   styleUrl: './register-issuer.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class RegisterIssuer {
+export class RegisterIssuer implements OnInit {
+  readonly renewal = input<Issuer>();
+  ngOnInit(): void {
+    const old = this.renewal();
+    if (!old) return;
+    this.configForm.reset(configToValues(old.Config));
+    this.scopeForm.reset({ projectId: old.ProjectID, label: old.Label });
+    this.typeForm.reset({ type: old.Type });
+    this.scopeForm.disable();
+    this.typeForm.disable();
+    this.signingForm.patchValue({
+      signing: old.Type === AuthorityType_Enum.Root ? 'self' : old.ParentID ? 'parent' : 'external',
+      parentId: old.ParentID,
+    });
+    // The new key starts where the current one lives. A provider no longer offered is dropped.
+    this.keyForm.patchValue({ keyProvider: old.KeyProvider });
+    this.stepper.selectedIndex.set(2);
+  }
+
   private readonly ca = inject(CA_SERVICE);
   private readonly router = inject(Router);
   private readonly session = inject(AuthStore);
@@ -227,7 +247,7 @@ export class RegisterIssuer {
     const rows = this.parents.hasValue() ? this.parents.value() : [];
     const projectId = this.projectId();
     return rows
-      .filter((i) => !i.ProjectID || i.ProjectID === projectId)
+      .filter((i) => i.ID !== this.renewal()?.ID && (!i.ProjectID || i.ProjectID === projectId))
       .sort((a, b) => a.Label.localeCompare(b.Label));
   });
   protected readonly selectedParent = computed(() =>
@@ -298,6 +318,7 @@ export class RegisterIssuer {
     // the server offers for an address the parent has not
     effect(() => {
       const parent = this.selectedParent();
+      if (this.renewal()) return;
       const policies = this.urls.policies();
       if (!this.configForm.dirty) {
         this.configForm.reset(configToValues(parent?.Config));
@@ -340,7 +361,7 @@ export class RegisterIssuer {
     effect(() => {
       const options = this.parentOptions();
       const id = untracked(this.parentId);
-      if (id && !options.some((p) => p.ID === id)) {
+      if (id && this.parents.hasValue() && !options.some((p) => p.ID === id)) {
         this.signingForm.controls.parentId.setValue('');
       }
     });
@@ -377,6 +398,7 @@ export class RegisterIssuer {
     this.review.set(values);
     if (
       !this.providers.hasValue() ||
+      this.configForm.invalid ||
       validateRegistration(values).length > 0 ||
       this.note.invalid
     ) {
@@ -394,11 +416,13 @@ export class RegisterIssuer {
   }
 
   private collect(): RegisterIssuerValues {
+    const old = this.renewal();
     const scope = this.scopeForm.getRawValue();
     const subject = this.subjectForm.getRawValue();
     const key = this.keyForm.getRawValue();
     const signing = this.signingForm.getRawValue();
     return {
+      renewal: old ? { id: old.ID, inherit: this.configForm.pristine } : undefined,
       projectId: scope.projectId,
       label: scope.label,
       type: this.typeForm.controls.type.value,
@@ -431,6 +455,17 @@ export class RegisterIssuer {
       external: 'In another tier: the issuer waits for its certificate with a signing request',
     }[v.signing];
     return [
+      ...(v.renewal
+        ? [
+            { key: 'Archive on activation', value: v.renewal.id },
+            {
+              key: 'Settings',
+              value: v.renewal.inherit
+                ? 'Inherit from the Active issuer'
+                : 'Use the edited settings',
+            },
+          ]
+        : []),
       { key: 'Scope', value: this.tenant.scopeLabel(v.projectId) },
       { key: 'Label', value: v.label, mono: true },
       { key: 'Type', value: enumName('AuthorityType', v.type) },

@@ -1,5 +1,5 @@
 import { importUpstreamCrl } from './upstream';
-import { exerciseTls } from './tls';
+import { exerciseTls, issue, verifyArchivedOcsp } from './tls';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { createHash, randomUUID, X509Certificate } from 'node:crypto';
@@ -187,7 +187,18 @@ async function switchScope(page: Page, project: string, org?: string) {
   await expect(page.locator('#setup-title')).toContainText(project);
 }
 
+async function checkSigner(page: Page, host: string, expected: string) {
+  await issue(page, 'l2', 'l2', host);
+  await page.locator('.open-link').click();
+  await expect(page.locator('.issuer-link')).toHaveAttribute(
+    'href',
+    '/issuers/' + new URL(expected).pathname.split('/')[2],
+  );
+  return page.url();
+}
+
 interface Handoff {
+  renewalOf?: string;
   type: 'Intermediate' | 'Issuing';
   label: string;
   project: string;
@@ -211,7 +222,15 @@ async function handoff(alice: Page, bob: Page, tier: Handoff) {
     }
   }
   const csr = await test.step('Download the signing request for ' + label, async () => {
-    const templates = await requestIssuer(alice, project, label, { external: type });
+    if (tier.renewalOf) await alice.goto(tier.renewalOf);
+    const templates = await requestIssuer(
+      alice,
+      project,
+      label,
+      { external: type },
+      /^inmem/,
+      !!tier.renewalOf,
+    );
     await execute();
     await alice.locator('.ceremony-note .result-link').click();
     await expect(alice.locator('.issuer-chips app-status-chip')).toHaveText('Pending');
@@ -220,6 +239,7 @@ async function handoff(alice: Page, bob: Page, tier: Handoff) {
     const file = await download(alice, '.csr-viewer');
     const der = execFileSync('openssl', ['req', '-in', file, '-outform', 'DER']);
     expect(digest.replace(/\s/g, '')).toBe(createHash('sha256').update(der).digest('hex'));
+    if (tier.renewalOf) await checkSigner(alice, 'pending.acme.example', tier.renewalOf);
     return { file, digest, templates };
   });
   const signed = await test.step('Sign the request in ' + parentProject, async () => {
@@ -255,6 +275,13 @@ async function handoff(alice: Page, bob: Page, tier: Handoff) {
       await alice.locator('.intermediates-input .file-input').setInputFiles(signed.chain);
     await alice.locator('.root-input .file-input').setInputFiles(signed.root);
     await expect(alice.locator('.certificate-digest code')).toHaveText(signed.digest);
+    if (tier.renewalOf) {
+      await expect(alice.locator('.activate-submit')).toBeDisabled();
+      await expect(alice.locator('.replacement-digest')).toContainText(
+        new URL(tier.renewalOf).pathname.split('/')[2],
+      );
+      await alice.locator('.confirm-replacement input').check();
+    }
     await alice.locator('.expected-digest').fill('00'.repeat(32));
     await alice.locator('.activate-submit').click();
     await expect(alice.locator('.digest-mismatch')).toContainText('Nothing was sent');
@@ -339,7 +366,7 @@ test.describe('Open registration', () => {
         );
         await adopt(alice, 'l2', 'ocsp', '*');
       });
-      const issuing = await handoff(alice, bob, {
+      const online: Handoff = {
         type: 'Issuing',
         label: 'l2',
         project: 'l2',
@@ -349,11 +376,23 @@ test.describe('Open registration', () => {
         trustAnchor,
         parentOrg: org,
         org: acme,
-      });
+      };
+      const issuing = await handoff(alice, bob, online);
       await adopt(alice, 'l2', 'server', 'l2');
-      await exerciseTls(alice, 'l2', 'l2', 'www.acme.example', {
+      const revoked = await exerciseTls(alice, 'l2', 'l2', 'www.acme.example', {
         trustAnchor,
         templates: issuing.templates,
+      });
+      await test.step('Renew across tiers with continuous issuance under one label', async () => {
+        const earlier = await checkSigner(alice, 'before.acme.example', issuing.url);
+        const renewed = await handoff(alice, bob, { ...online, renewalOf: issuing.url });
+        expect(renewed.url).not.toBe(issuing.url);
+        await checkSigner(alice, 'after.acme.example', renewed.url);
+        await alice.goto(earlier);
+        await alice.locator('.issuer-link').click();
+        await expect(alice.locator('.issuer-chips app-status-chip')).toHaveText('Archived');
+        if (!revoked) throw new Error('Missing verified TLS chain');
+        verifyArchivedOcsp(revoked);
       });
       await signOut(bob);
       await signOut(alice);

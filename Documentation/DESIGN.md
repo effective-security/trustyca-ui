@@ -325,7 +325,7 @@ Profiles                /profiles              (also /profiles/catalog, the temp
 Trust anchors           /roots
 Revocation              /revocation            (CRLs per issuer, revoked certificates)
 Lookup                  /lookup                (CIS: status of any certificate by serial, SKID, SHA-256)
-Organization            /org                   (General, Projects, Members, API keys, Approvals, Audit)
+Organization            /org                   (General, Projects, Members, API keys, Approvals, Key providers, Audit)
 ---
 profile menu            Account, Settings, Switch organization, Sign out
 ```
@@ -333,8 +333,8 @@ profile menu            Account, Settings, Switch organization, Sign out
 The sidebar shows the entries in two groups, "Workspace" (the CA pages) and
 "Administration" (Organization); an entry names the method it needs and is
 hidden once the caller scope denies it (Ceremonies needs `ListCeremonies`;
-the Organization tabs Members, API keys, Approvals and Audit do the same
-with `GetMembers`, `ListAPIKeys`, `CA.GetPolicy` and `ListEvents`). The org switcher
+the Organization tabs Members, API keys, Approvals, Key providers and Audit do the same
+with `GetMembers`, `ListAPIKeys`, `CA.GetPolicy`, `CA.GetOrgKeyProviders` and `ListEvents`). The org switcher
 is the organization block at the top of the sidebar: a menu of
 `GetUserOrgs` (read when it first opens) that calls `SelectOrg` and lands
 on the home of the new org; "All organizations" opens the selection page,
@@ -363,15 +363,21 @@ Every issuer belongs to the organization: there is no platform issuer
 are asked for as ceremonies (section 8.10) and the page opens the ceremony.
 
 - **List** `CA.ListIssuers{ProjectID, Status, Type, Limit, Cursor}`:
-  label, type, status, subject, scope, not after, CRL number; filters by
+  label, ID, type, status, subject, scope, not after, CRL number; filters by
   status and type; actions: Setup guide (section 8.9), Register, Import. An
   upstream CA (below) is listed with the status `External`. The empty list
   leads to the setup guide.
+  Active and Pending rows flag the fields in `Issuer.UnlistedURLs`.
+  The Configuration tab shows their saved AIA, OCSP and CRL values.
+  The list marks the Active and Pending rows of pages with
+  `IssuersResponse.URLsUnchecked` and retains the warning until the list
+  reloads.
 - **Details** `CA.GetIssuer{ID}` with tabs. The state of the page lives as
   long as the route configuration, so an issuer that is opened again is read
   again: a ceremony executed on another page may have changed it.
   - Overview: subject, issuer, type, status, SKID, IKID, serial, SHA-256,
-    validity, key provider, parent (link), scope, timestamps.
+    validity, key provider and its `KeyProviderID` for an organization provider,
+    parent (link), scope, timestamps.
   - Chain: PEM viewer for `Certificate`, `Intermediates`, `Root` with copy
     and download (`.pem`, `.crt`). While Pending: the request packet for the
     tier that signs, which is `Csr` and `CsrSha256`, the SHA-256 of the DER of
@@ -418,8 +424,9 @@ are asked for as ceremonies (section 8.10) and the page opens the ceremony.
 
     | Action | Status | Call |
     | ------ | ------ | ---- |
+    | Renew | Active | Open `/issuers/:id/renew` to generate a key or import a replacement with the same label, scope and type |
     | Activate | Pending | A dialog takes the signed certificate, the intermediates and the root, shows the SHA-256 of the certificate and compares it with the one the signing tier showed when the person enters it (a different certificate is not sent); then `CreateCeremony{IssuerActivation}` |
-    | Delete | Pending | `DeleteIssuer`: the key is destroyed in its provider and the label is free again, to start a request again |
+    | Delete | Pending | `DeleteIssuer`: the server destroys the Pending key and frees the Pending slot for a new request |
     | Sign CA request | Active | The page `/issuers/:id/sign` (section 8.9); then `CreateCeremony{IssuerCertificate}` |
     | Archive | Active | `UpdateIssuer{Status: Archived}`, directly: CRL and OCSP keep being served and no key is touched |
     | Destroy | Archived | `CreateCeremony{IssuerDestruction}` after a confirmation that says nothing is destroyed yet; the label is typed when the ceremony is executed |
@@ -429,12 +436,31 @@ are asked for as ceremonies (section 8.10) and the page opens the ceremony.
     of the operation in the caller scope. Archive, Destroy, Delete and Remove
     run one at a time: while a request of the page is in flight a progress
     bar shows and their buttons wait.
+- **Renew** uses the registration and import forms. The form keeps the scope,
+  label and type fixed. An unchanged configuration omits `Config` so the server
+  copies the current settings, including allowed profiles, into the request.
+  Editing any setting sends the complete configuration. The Key step starts
+  in the key provider of the current issuer while the server still offers it.
+  The server checks the new key, public addresses and delegated responder
+  before replacement.
+  - Registration with a local signer and import send `ReplaceID`. For external
+    signing, registration first creates a Pending key without `ReplaceID`.
+    Activation resolves the label in the Pending issuer's scope and asks for
+    confirmation before sending both the Pending ID and the Active `ReplaceID`.
+  - The ceremony links to the replaced issuer and shows `ReplaceSha256`.
+    A stale target blocks approval and execution. Execution archives the prior
+    issuer. Destroying its key requires a separate ceremony.
+  - Profiles still bind by label. Within a scope the Active issuer takes
+    precedence over Pending and historical issuers. Certificate and revocation
+    filters identify each signing key by SKID and certificate links use IKID.
 - **Register** (`CreateCeremony{IssuerKey}` with the `RegisterIssuer` request), a
   stepper: scope and label; type (Root, Intermediate, Issuing, Shaken, Shaken
   delegated); subject (`X509Subject` fields, SAN); key (`KeySpec` ECDSA P-256
   default and P-384, RSA 2048 to 4096, ML-DSA 44, 65 and 87; the key provider
-  from `GetKeyProviders{ProjectID, Type}` (Admin, `ca:read`), which names the providers of the
-  deployment the type may use, or the default of the server); signing
+  from `GetKeyProviders{ProjectID, Type}` (Admin, `ca:read`), which lists eligible
+  organization providers first, followed by deployment providers. The picker
+  marks organization entries by their `ID` and sends the selected name in
+  `KeyProvider`. An empty name uses the server default); signing
   (self-signed for Root; a parent issuer from the Active issuers of the scope
   with the CA profile label; or "in another tier": the issuer gets its key and
   waits, Pending, for the certificate of a request); configuration
@@ -483,7 +509,9 @@ are asked for as ceremonies (section 8.10) and the page opens the ceremony.
   root PEM paste or file drop, configuration, and the key. A key by the URI of
   a provider (made with `xpkitui` or `hsm-tool`) is imported in a ceremony
   (`CreateCeremony{IssuerImport}`). The provider must admit the organization and
-  type. A provider key label starts with `trustyca/{org_id}/{project_id}/`
+  type. The URI picker uses `GetKeyProviders{ProjectID, Type}`. An organization
+  provider is selected by ID and sent by name in `ImportIssuerRequest.KeyProvider`.
+  A deployment URI leaves that field empty. A provider key label starts with `trustyca/{org_id}/{project_id}/`
   (project `0` for org-wide). The URI is stored as the key of the
   issuer and read by the approvers, so one with a PIN (`pin-value`,
   `pin-source`) is not sent, and the server refuses it. A key in PEM is for
@@ -839,6 +867,28 @@ Tabs under `/org`:
   ceremony (`CreateCeremony{PolicyChange}`), which is under the policy in
   force, so one person cannot lower the number and then act alone. The tab
   loads the CA services (`provideCaApi()` on its route).
+- **Key providers** at `/org/key-providers` uses the Owner permissions for
+  `CA.GetOrgKeyProviders`, `RegisterKeyProvider`, `VerifyKeyProvider`,
+  `UpdateKeyProvider` and `DeleteKeyProvider`. The session determines the
+  organization. The project selector and ceremony policy do not apply.
+  Registration takes `Name`, `Description`, `Types` (empty allows all),
+  `Cloud`, AWS `Region` or Google Cloud `KeyRing`, and optional `Credentials`.
+  Verify a Pending provider by ID after registering an AWS access key
+  (`AccessKeyID`, `SecretAccessKey`) or Google JSON key (`ServiceAccountKey`).
+  For an AWS role, register without credentials, install the returned
+  `TrustPolicy` with its `ExternalID`, then submit `RoleARN` through Update.
+  An empty policy means the deployment cannot accept roles. Update verifies
+  replacement credentials before storing them. Delete asks for confirmation
+  and the server refuses while any issuer using the provider is still
+  Active, Pending or Archived.
+
+  Each row shows identity and `VerifiedAt` separately from the scheduled
+  AWS `RoleCheck` and `CheckedAt`. Open and Denied block new keys, imports
+  and renewals until verification or another check succeeds. Audit groups
+  registration, verification, replacement, deletion and role check events
+  under Key providers and links them to this tab. They belong to the
+  organization, so Audit lists them under All projects. A change of
+  organization closes the credential form.
 - **Audit**: the events of `Orgs.ListEvents` (BE-3), newest first, for the
   organization or the project of the toolbar as `ProjectID`; a member with
   project grants only gets the org-wide events and those of its projects.
@@ -1059,7 +1109,7 @@ ceremonies of the offline tiers, and what it does not:
 | Resume after a failure | The setup guide reads the state from the issuers and the ceremonies; a Failed ceremony is executed again |
 | Evidence, sealed, with a transcript | The ceremony is the record: who asked, who approved what digest and when, who executed, the result; it is downloaded as a JSON file. It is not sealed: the sealed evidence is the one of the offline session |
 | `HANDOVER.md` | Two packets: the request with its SHA-256 on the Chain tab of a Pending issuer, and the signed certificate with its chain, root and SHA-256 on the page of the signing ceremony |
-| The wizard of provider configurations, the keys of a token, PINs | None: the providers are the configuration of the server. The console offers the names `GetKeyProviders` gives |
+| The wizard of provider configurations, the keys of a token, PINs | Deployment provider configuration stays with the operator. Owners manage cloud accounts in Organization → Key providers (§8.7) |
 | Creating a root, signing with a root or an L1 key | Only for a tier that is an organization of this service; the keys of an offline tier never come online |
 
 Decisions of the earlier design, as they were closed:
@@ -1283,7 +1333,8 @@ deadline of the key operations (60 s) and turns `UNAVAILABLE` into
 `CaUnavailableError` (section 2.1). `AuthService` owns the authorize URL,
 the REST cookie calls and the `setToken` into `AppUser`, as `secdi`'s
 `AuthService` does. Requests are logged with `KeyPem`, `KeyURI`, `Secret`,
-`Request`, `AccessToken`, `Code` and `Verifier` redacted.
+`Credentials`, `SecretAccessKey`, `ServiceAccountKey`, `Request`, `AccessToken`,
+`Code` and `Verifier` redacted.
 
 ### 10.3 Resources and caching
 
@@ -1542,6 +1593,9 @@ which the copied folders already use.
   (`StorageService.persisted` decides).
 - Cookie mode is HttpOnly plus CSRF header, `SameSite=None; Secure`, and
   needs the shared cookie domain.
+- The key provider form clears credentials on method changes and close.
+  It clears secret fields after every submission. Request logging redacts
+  the entire `Credentials` object and both secret fields at any depth.
 - Imported keys (`ImportIssuer.KeyPem`) and API key secrets are shown or
   sent once and never cached or logged; `log.debug` of requests redacts
   `KeyPem`, `KeyURI`, `Secret` and `Request` (CSR bytes). A key URI is no

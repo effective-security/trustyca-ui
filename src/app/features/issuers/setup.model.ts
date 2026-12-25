@@ -11,6 +11,7 @@ import {
 import { ItemStatus_Enum } from 'src/services/trustyca/protogen/types';
 import { parseCertificatePem } from '../../shared/pki/x509';
 import { approvalsText, ceremonyLink, isExpired, isOpen } from '../ceremonies/ceremony.model';
+import { issuersByLabel } from './issuer-list';
 import { ANY_ISSUER, byLabelInScope } from '../profiles/profile.model';
 
 /** Where a step stands: done, the one to do next, waiting for someone, or to do later */
@@ -187,6 +188,10 @@ function authorityStep(input: SetupInput, parentTier: boolean): SetupStep {
     (i) => i.Status === IssuerStatus_Enum.Archived || i.Status === IssuerStatus_Enum.Destroyed,
   );
   const upstream = input.issuers.filter((i) => i.Status === IssuerStatus_Enum.External);
+  // A label has at most one Active and one Pending issuer per scope. Retired generations sign nothing.
+  const holders = [...active, ...pending];
+  const counts = new Map<string, number>();
+  for (const issuer of holders) counts.set(issuer.Label, (counts.get(issuer.Label) ?? 0) + 1);
   const waiting = [
     ...pending.map((i) => `${i.Label} has its key and waits for its certificate.`),
     ...open.map((c) => `The ceremony ${c.Label} ${waitsFor(c)}.`),
@@ -196,7 +201,15 @@ function authorityStep(input: SetupInput, parentTier: boolean): SetupStep {
       ...base,
       state: 'done',
       summary: `${plural(active.length, 'issuer signs', 'issuers sign')}: ${labels(active)}.`,
-      notes: waiting,
+      notes: [
+        ...waiting,
+        ...holders
+          .filter((i) => (counts.get(i.Label) ?? 0) > 1)
+          .map(
+            (i) =>
+              `${i.Label} · ${i.ProjectID || 'Org-wide'} · ${IssuerStatus_Enum[i.Status]} · ID ${i.ID}`,
+          ),
+      ],
       actions: [
         ...open.slice(0, 1).map(ceremonyAction),
         ...pending
@@ -302,7 +315,7 @@ function signingOptions(input: SetupInput, parentTier: boolean): SigningOption[]
       ]);
   const options = new Map<CertProfile, SigningOption>();
   for (const projectId of scopes) {
-    const issuers = byLabelInScope(input.issuers, projectId);
+    const issuers = issuersByLabel(input.issuers, projectId);
     const eligible = [...issuers.values()].filter(
       (i) =>
         i.Status === IssuerStatus_Enum.Active &&

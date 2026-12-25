@@ -162,19 +162,22 @@ To test the running Docker image without starting Angular, run
 `TRUSTYCA_SMOKE_URL=http://localhost:4200 npm run smoke`. To use an installed
 Google Chrome, skip the Chromium download and set `TRUSTYCA_SMOKE_CHANNEL=chrome`.
 
-Use a disposable dev database. Each run signs in with a unique `local+` email
-and leaves its user, organization, project, profiles, two CAs and certificate
-records there. The test issues a TLS certificate, revokes it, checks its
-serial in the downloaded CRL, then signs out and checks access to a protected
-page. The test browser accepts the dev server's local TLS certificate.
+Use a disposable dev database. Each test signs in with a unique `local+` email
+and leaves its user, organization, project and CA records there. The smoke
+test issues and revokes TLS certificates before and after issuer renewal.
+It checks the downloaded CRLs, the link to the archived issuer and access
+after sign-out. A second test imports a root, checks rejection of key reuse
+and renews it with a new key. It removes the temporary OpenSSL files on exit.
+The test browser accepts the dev server's local TLS certificate.
 For cookie mode, start `npm run start:cookie` separately and run
 `TRUSTYCA_SMOKE_URL=https://app.local.trustyca.io:4200 npm run smoke`.
 
 ## Onboarding acceptance tests
 
 Use the same local Playwright setup and disposable backend as the smoke
-test. Install OpenSSL with support for `req -addext`, `verify` and
+test. Install OpenSSL with support for `req -addext`, `verify`, `ocsp` and
 `ca -gencrl`. Use the dev issuer URL templates for AIA, OCSP and CRLs.
+The OCSP check only contacts `http://localhost:8888/v1/ocspi/:ISSUER_ID`.
 
 With open registration, the tests exercise two workflows.
 
@@ -183,7 +186,10 @@ With open registration, the tests exercise two workflows.
   They compare ceremony digests and exchange CSRs and signed certificates
   across three CA tiers in two organizations. OpenSSL verifies the issued
   TLS chain against the original root. The test checks public URLs, Lookup,
-  revocation, the published CRL and dashboard expiry counts.
+  revocation, the published CRL and dashboard expiry counts. A second
+  handoff renews the issuing CA. The test checks which issuer signed
+  before, during and after activation. OpenSSL checks the archived
+  issuer's OCSP response for the revoked certificate.
 - A temporary OpenSSL parent signs a separate intermediate and publishes
   a CRL. The test imports that CRL in the console and checks it after a
   reload. The parent key stays in a temporary directory removed after signing.
@@ -212,6 +218,17 @@ The flag selects the uninvited sign-in test and skips open registration.
 It does not change the backend. Set `TRUSTYCA_SMOKE_URL` as above to run
 this check in cookie mode. See the [browser walkthrough](Documentation/PLAN.md#browser-acceptance-against-the-local-walkthrough)
 for the handoff between tiers.
+
+## Organization key provider acceptance
+
+Use the [local browser setup](#browser-smoke-test) with the dev KMS emulator,
+open registration and `ca.org_key_providers.enabled`. Run
+`npx playwright test e2e/key-providers.spec.ts`. The test uses synthetic AWS
+access keys, verifies and replaces credentials, creates a root issuer in
+the provider, and checks that deletion is refused while the key is in use.
+It follows the provider's audit event back to the Key providers tab. It leaves a fresh organization, provider, project, profile and issuer in the
+disposable environment. The emulator has no STS. AWS roles and Google Cloud
+are covered by component tests with fakes.
 
 ## Scripts
 
