@@ -1,12 +1,14 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatRadioModule } from '@angular/material/radio';
 import { ImportIssuer } from './import-issuer';
 import { IssuerPage } from './issuer-page';
+import { uninheritedAddresses } from './issuer-urls.model';
 import { RegisterIssuer } from './register-issuer';
 
 @Component({
   selector: 'app-renew-issuer',
-  imports: [ImportIssuer, RegisterIssuer, MatRadioModule],
+  imports: [ImportIssuer, RegisterIssuer, MatCheckboxModule, MatRadioModule],
   template: `
     @if (page.current(); as old) {
       @if (page.canRenew()) {
@@ -21,11 +23,35 @@ import { RegisterIssuer } from './register-issuer';
             <p>
               Current certificate SHA-256 <code>{{ old.Sha256 }}</code>
             </p>
-            <p>
-              Leave configuration unchanged to inherit settings and allowed profiles. Replace fixed
-              AIA or CRL addresses and any OCSP address tied to the old key. Editing a setting sends
-              the full configuration.
-            </p>
+            @if (uninherited().length) {
+              <div class="uninherited" role="note">
+                <p>
+                  The new issuer does not take these addresses of the current one. Set them in the
+                  configuration: the request then sends the full configuration, with the other
+                  settings and allowed profiles as they are shown.
+                </p>
+                <ul>
+                  @for (a of uninherited(); track a.field) {
+                    <li>
+                      {{ a.name }} <code>{{ a.address }}</code
+                      >: {{ a.reason }}.
+                    </li>
+                  }
+                </ul>
+                <mat-checkbox
+                  class="keep-addresses"
+                  [checked]="keep()"
+                  (change)="keep.set($event.checked)"
+                  >Keep these addresses for the new issuer: its certificates point where those of
+                  the current issuer do</mat-checkbox
+                >
+              </div>
+            } @else {
+              <p>
+                Leave configuration unchanged to inherit settings and allowed profiles. Editing a
+                setting sends the full configuration.
+              </p>
+            }
             @if (page.canImport() && page.canRegister()) {
               <mat-radio-group
                 aria-label="Renewal method"
@@ -39,9 +65,9 @@ import { RegisterIssuer } from './register-issuer';
           </div>
         </section>
         @if (page.canRegister() && (method() === 'generate' || !page.canImport())) {
-          <app-register-issuer [renewal]="old" />
+          <app-register-issuer [renewal]="old" [keepAddresses]="keep()" />
         } @else {
-          <app-import-issuer [renewal]="old" />
+          <app-import-issuer [renewal]="old" [keepAddresses]="keep()" />
         }
       } @else {
         <p role="alert">
@@ -64,9 +90,25 @@ import { RegisterIssuer } from './register-issuer';
       margin: 0;
       font-size: 18px;
     }
-    p {
+    p,
+    li {
       line-height: 1.6;
       font-size: 13px;
+    }
+    .uninherited {
+      padding: 2px 14px;
+      border-radius: 8px;
+      border: 1px solid #ecdcb4;
+      background: #fbf5e6;
+      color: #7a5a16;
+    }
+    .uninherited ul {
+      margin: 0 0 4px;
+      padding-left: 18px;
+    }
+    .keep-addresses {
+      display: block;
+      margin-bottom: 8px;
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -74,4 +116,11 @@ import { RegisterIssuer } from './register-issuer';
 export class RenewIssuer {
   protected readonly page = inject(IssuerPage);
   protected readonly method = signal<'generate' | 'import'>('generate');
+  /** The person keeps the addresses the server does not copy: the request names them */
+  protected readonly keep = signal(false);
+  /** The addresses the new issuer has to name: the server does not copy them */
+  protected readonly uninherited = computed(() => {
+    const old = this.page.current();
+    return old ? uninheritedAddresses(old) : [];
+  });
 }

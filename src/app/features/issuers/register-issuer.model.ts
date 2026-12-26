@@ -1,6 +1,6 @@
 import type { PartialMessage } from '@protobuf-ts/runtime';
 import { CreateCeremonyRequest, RegisterIssuerRequest } from 'src/services/trustyca/protogen/ca';
-import { AuthorityType_Enum, X509Subject } from 'src/services/trustyca/protogen/pkix';
+import { AuthorityType_Enum, Issuer, X509Subject } from 'src/services/trustyca/protogen/pkix';
 import { IssuerConfigValues, valuesToConfig } from './issuer-config.model';
 
 /**
@@ -247,4 +247,30 @@ export function keyLabel(algo: KeyAlgo, size: number): string {
     default:
       return `RSA ${size}`;
   }
+}
+
+/** The key of an issuer as the server reports it (Issuer.KeySpec), in the words of the Key step */
+export function keySpecLabel(spec: { Algo: string; Size: number }): string {
+  const algo = keyAlgoOf(spec.Algo);
+  return algo ? keyLabel(algo, spec.Size) : spec.Algo + ' ' + spec.Size;
+}
+
+function keyAlgoOf(name: string): KeyAlgo | undefined {
+  const text = name.trim().toUpperCase();
+  return KEY_ALGOS.find((a) => a === text || a.replace('-', '') === text);
+}
+
+/**
+ * The key a renewal starts from: the one of the current issuer, when the
+ * server makes such a key. Nothing for a key it does not generate
+ * (Issuer.KeySpecUnsupported), or one this console does not know: the
+ * person chooses.
+ */
+export function renewalKey(
+  issuer: Pick<Issuer, 'KeySpec' | 'KeySpecUnsupported'>,
+): { algo: KeyAlgo; size: number } | undefined {
+  const spec = issuer.KeySpec;
+  if (!spec || issuer.KeySpecUnsupported) return undefined;
+  const algo = keyAlgoOf(spec.Algo);
+  return algo && KEY_SIZES[algo].includes(spec.Size) ? { algo, size: spec.Size } : undefined;
 }

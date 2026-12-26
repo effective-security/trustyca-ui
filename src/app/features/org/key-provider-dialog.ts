@@ -29,6 +29,16 @@ import { ISSUER_TYPES } from '../issuers/register-issuer.model';
 
 type Method = 'access' | 'role' | 'google';
 
+export interface KeyProviderDialogData {
+  /** The provider whose credentials are replaced; null for a registration */
+  readonly provider: OrgKeyProvider | null;
+  /**
+   * Whether the deployment admits an AWS role (ServerMetadata.OrgKeyProviders):
+   * undefined when the server does not say, and the form then offers it
+   */
+  readonly awsRole?: boolean;
+}
+
 @Component({
   selector: 'app-key-provider-dialog',
   imports: [
@@ -61,7 +71,10 @@ type Method = 'access' | 'role' | 'google';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class KeyProviderDialog {
-  protected readonly provider = inject<OrgKeyProvider | null>(MAT_DIALOG_DATA);
+  private readonly data = inject<KeyProviderDialogData>(MAT_DIALOG_DATA);
+  protected readonly provider = this.data.provider;
+  /** False when the server says it admits no AWS role: the form does not offer one */
+  protected readonly awsRole = this.data.awsRole;
   private readonly ref = inject<MatDialogRef<KeyProviderDialog, OrgKeyProvider>>(MatDialogRef);
   private readonly ca = inject(CA_SERVICE);
   private readonly session = inject(AuthStore);
@@ -72,7 +85,8 @@ export class KeyProviderDialog {
   protected readonly method = signal<Method>(
     this.google
       ? 'google'
-      : this.provider?.TrustPolicy &&
+      : this.awsRole !== false &&
+          this.provider?.TrustPolicy &&
           (!this.provider.Identity || this.provider.Identity.startsWith('arn:'))
         ? 'role'
         : 'access',

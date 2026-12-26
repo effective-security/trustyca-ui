@@ -8,7 +8,9 @@ import {
   buildRegisterIssuerRequest,
   hasSubject,
   keyLabel,
+  keySpecLabel,
   parseLines,
+  renewalKey,
   requestedSigning,
   signingModes,
   subjectText,
@@ -202,5 +204,23 @@ describe('register issuer model', () => {
     expect(keyLabel('RSA', 2048)).toBe('RSA 2048');
     expect(keyLabel('ML-DSA', 87)).toBe('ML-DSA-87');
     expect(parseLines(' a \n\n b,c ')).toEqual(['a', 'b', 'c']);
+  });
+
+  it('starts a renewal from the key of the issuer when the server makes such a key', () => {
+    const spec = (Algo: string, Size: number, KeySpecUnsupported = false) => ({
+      KeySpec: { Algo, Size },
+      KeySpecUnsupported,
+    });
+    expect(renewalKey(spec('ECDSA', 384))).toEqual({ algo: 'ECDSA', size: 384 });
+    expect(renewalKey(spec('rsa', 4096))).toEqual({ algo: 'RSA', size: 4096 });
+    expect(renewalKey(spec('MLDSA', 65))).toEqual({ algo: 'ML-DSA', size: 65 });
+    // a key the server does not generate, a size or an algorithm this console does not know
+    expect(renewalKey(spec('ECDSA', 521, true))).toBeUndefined();
+    expect(renewalKey(spec('ECDSA', 521))).toBeUndefined();
+    expect(renewalKey(spec('Ed25519', 256))).toBeUndefined();
+    expect(renewalKey({ KeySpec: undefined, KeySpecUnsupported: false })).toBeUndefined();
+    expect(keySpecLabel({ Algo: 'ECDSA', Size: 521 })).toBe('ECDSA P-521');
+    expect(keySpecLabel({ Algo: 'mldsa', Size: 87 })).toBe('ML-DSA-87');
+    expect(keySpecLabel({ Algo: 'Ed25519', Size: 256 })).toBe('Ed25519 256');
   });
 });

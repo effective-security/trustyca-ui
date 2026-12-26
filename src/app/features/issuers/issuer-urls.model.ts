@@ -27,6 +27,37 @@ export function unlistedAddresses(issuer: Issuer) {
   );
 }
 
+/** An address of an Active issuer that a new issuer with its label does not take */
+export interface UninheritedAddress {
+  readonly field: UrlField;
+  readonly name: string;
+  readonly address: string;
+  /** Why the server does not copy it */
+  readonly reason: string;
+}
+
+/**
+ * The addresses a renewal has to name (Issuer.UninheritedURLs): the server
+ * refuses a request without a Config while the Active issuer has one.
+ */
+export function uninheritedAddresses(
+  issuer: Pick<Issuer, 'UninheritedURLs' | 'Config'>,
+): UninheritedAddress[] {
+  return URL_FIELDS.filter((field) =>
+    issuer.UninheritedURLs.includes(IssuerURLField_Enum[field]),
+  ).map((field) => ({
+    field,
+    name: URL_NAMES[field],
+    address: issuer.Config?.[field] ?? '',
+    reason:
+      field === 'OcspURL'
+        ? 'it has the key identifier of the current issuer and answers for that issuer only'
+        : 'it is one fixed address without ' +
+          ISSUER_ID_PLACEHOLDER +
+          ', where the certificates of the new issuer would find those of the current key',
+  }));
+}
+
 /**
  * What the server says of each address (GetServerMetadata, DESIGN.md
  * section 8.1): the template it offers first and the ones it accepts.
@@ -118,6 +149,20 @@ export function allowedUrl(policy: IssuerURLTemplates | undefined, kept = ''): V
   };
 }
 
+/**
+ * Valid when the address is not the one of the current issuer that a new
+ * issuer does not take; no address is valid. Error `urlUninherited`.
+ */
+export function notUninherited(address: string): ValidatorFn {
+  const refused = normalUrlTemplate(address);
+  return (control: AbstractControl): ValidationErrors | null => {
+    const v: unknown = control.value;
+    return refused !== '' && typeof v === 'string' && normalUrlTemplate(v) === refused
+      ? { urlUninherited: true }
+      : null;
+  };
+}
+
 /** The host of a template, with its port; undefined for a text that is no URL */
 export function urlHost(template: string): string | undefined {
   const text = normalUrlTemplate(template).replaceAll(ISSUER_ID_PLACEHOLDER, SAMPLE_ISSUER_ID);
@@ -188,6 +233,53 @@ export function offerUrlDefaults(form: IssuerConfigForm, policies: IssuerUrlPoli
     const offer = policies[field].Default;
     if (offer && control.pristine && control.value.trim() === '') {
       control.setValue(offer);
+    }
+  }
+}
+
+/**
+ * Puts the template the server offers first in place of an address the new
+ * issuer does not take, while the field still has that address. The change
+ * counts as an edit, so the request sends the configuration. An address
+ * without an offer stays, and the form refuses it until the person names
+ * another or chooses to keep it.
+ */
+export function replaceUninherited(
+  form: IssuerConfigForm,
+  policies: IssuerUrlPolicies,
+  addresses: readonly UninheritedAddress[],
+): void {
+  for (const { field, address } of addresses) {
+    const control = form.controls[field];
+    const offer = policies[field].Default;
+    const kept = normalUrlTemplate(control.value) === normalUrlTemplate(address);
+    if (offer && kept && offer !== normalUrlTemplate(address)) {
+      control.setValue(offer);
+      control.markAsDirty();
+    }
+  }
+}
+
+/**
+ * Puts the addresses of the current issuer back where the offer of the
+ * server took their place: the person chose to keep them. What the person
+ * entered stays.
+ */
+export function restoreUninherited(
+  form: IssuerConfigForm,
+  policies: IssuerUrlPolicies,
+  addresses: readonly UninheritedAddress[],
+): void {
+  for (const { field, address } of addresses) {
+    const control = form.controls[field];
+    const offer = policies[field].Default;
+    if (
+      offer &&
+      normalUrlTemplate(control.value) === offer &&
+      offer !== normalUrlTemplate(address)
+    ) {
+      control.setValue(address);
+      control.markAsDirty();
     }
   }
 }

@@ -9,6 +9,7 @@ import { formatFingerprint } from '../../shared/pipes/fingerprint.pipe';
 import { expiresIn, formatTime } from '../../shared/pipes/time';
 import { TenantStore } from '../../core/tenant/tenant.store';
 import { IssuerPage } from './issuer-page';
+import { keySpecLabel } from './register-issuer.model';
 
 /**
  * The Overview tab: the identity, the validity, the key and the lifecycle
@@ -97,6 +98,8 @@ export class IssuerOverview {
       ...(i.KeyProviderID
         ? [{ key: 'Organization provider ID', value: i.KeyProviderID, mono: true }]
         : []),
+      ...(i.KeySpec ? [{ key: 'Key', value: keySpecLabel(i.KeySpec) }] : []),
+      ...(i.CAProfile ? [{ key: 'CA profile', value: i.CAProfile }] : []),
     ];
   });
 

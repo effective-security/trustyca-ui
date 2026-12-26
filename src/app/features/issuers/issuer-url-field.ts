@@ -53,6 +53,8 @@ import {
         }
         @if (control().hasError('urlNotAllowed')) {
           <mat-error>{{ refused }}</mat-error>
+        } @else if (control().hasError('urlUninherited')) {
+          <mat-error>{{ uninherited }}</mat-error>
         }
       </mat-form-field>
     } @else {
@@ -80,6 +82,8 @@ import {
         }
         @if (control().hasError('urlTemplate')) {
           <mat-error>An http or https URL.</mat-error>
+        } @else if (control().hasError('urlUninherited')) {
+          <mat-error>{{ uninherited }}</mat-error>
         }
       </mat-form-field>
     }`,
@@ -132,6 +136,8 @@ export class IssuerUrlField {
 
   protected readonly none = 'None: the certificates carry no address';
   protected readonly refused = 'The server does not accept this address: choose another, or none.';
+  protected readonly uninherited =
+    'The new issuer does not take this address of the current one: enter another or none, or choose to keep these addresses above.';
 
   /** Counts the events of the control: the page also fills and resets it */
   private readonly changes = signal(0);

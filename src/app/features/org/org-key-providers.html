@@ -6,10 +6,16 @@
     </div>
     @if (canRead()) {
       <div class="panel-tools">
-        <button mat-button type="button" [disabled]="busy()" (click)="providers.reload()">
+        <button
+          mat-button
+          type="button"
+          class="refresh-button"
+          [disabled]="busy()"
+          (click)="refresh()"
+        >
           Refresh
         </button>
-        @if (canRegister()) {
+        @if (canRegister() && !notTaken()) {
           <button
             mat-flat-button
             type="button"
@@ -34,6 +40,12 @@
     />
   } @else if (!providers.hasValue()) {
     <p class="panel-note" role="status">Loading key providers…</p>
+  } @else if (notTaken()) {
+    <p class="panel-note not-taken">
+      This deployment takes no key providers of organizations. None can be registered, verified or
+      given new credentials, and a new issuer key cannot be made in one. Providers registered
+      earlier stay listed and can be deleted once no issuer uses them.
+    </p>
   } @else if (!providers.value().length) {
     <p class="panel-note">
       No organization key providers yet. Register an AWS KMS or Google Cloud KMS account to get
@@ -81,7 +93,7 @@
         </p>
       }
       <div class="actions">
-        @if (canVerify() && p.Identity) {
+        @if (canVerify() && p.Identity && !notTaken()) {
           <button
             mat-stroked-button
             type="button"
@@ -92,7 +104,7 @@
             {{ p.Status === active ? 'Re-verify access' : 'Verify access' }}
           </button>
         }
-        @if (canUpdate()) {
+        @if (canUpdate() && !notTaken()) {
           <button
             mat-stroked-button
             type="button"

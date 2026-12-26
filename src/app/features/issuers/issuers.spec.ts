@@ -1537,6 +1537,142 @@ describe('Issuers', () => {
       expect(api.ca.createCeremony.mock.calls[0][0].IssuerKey?.KeyProvider).toBe('kms-issuing');
     });
 
+    it('starts a renewal from the key and the CA profile of the current issuer', async () => {
+      api.ca.issuers[1].KeySpec = { Algo: 'ECDSA', Size: 384 };
+      api.ca.issuers[1].CAProfile = 'root_ca';
+      const h = await open('/issuers/i2/renew');
+      const el = page(h);
+      setValue(el.querySelector('input[formControlName="CommonName"]'), 'Payments Root G2');
+      await next(h);
+      expect(el.querySelector('.current-key')?.textContent).toContain('ECDSA P-384');
+      expect(el.querySelector('.current-key')?.textContent).toContain('starts from it');
+      expect(el.querySelector('.size-select')?.textContent).toContain('ECDSA P-384');
+      await next(h);
+      expect(step(h)).toBe('Signing');
+      expect(el.querySelector('.profile-select')?.textContent).toContain('root_ca');
+      await next(h);
+      await next(h);
+      click(el, '.register-button');
+      await flush(h);
+      expect(api.ca.createCeremony.mock.calls[0][0].IssuerKey).toMatchObject({
+        ReplaceID: 'i2',
+        KeySpec: { Algo: 'ECDSA', Size: 384 },
+        Profile: 'root_ca',
+      });
+      // the overview of an issuer names both
+      await h.navigateByUrl('/issuers/i2/overview');
+      await flush(h);
+      expect(texts(page(h), 'app-kv-list dt')).toEqual(
+        expect.arrayContaining(['Key', 'CA profile']),
+      );
+    });
+
+    it('asks for a key when the service makes none like the current one, and for a profile no longer eligible', async () => {
+      api.ca.issuers[1].KeySpec = { Algo: 'ECDSA', Size: 521 };
+      api.ca.issuers[1].KeySpecUnsupported = true;
+      api.ca.issuers[1].CAProfile = 'retired_ca';
+      const h = await open('/issuers/i2/renew');
+      const el = page(h);
+      setValue(el.querySelector('input[formControlName="CommonName"]'), 'Payments Root G2');
+      await next(h);
+      expect(el.querySelector('.current-key')?.textContent).toContain('ECDSA P-521');
+      expect(el.querySelector('.current-key')?.textContent).toContain('makes no such key');
+      expect(el.querySelector('.size-select')?.textContent).toContain('ECDSA P-256');
+      await next(h);
+      await next(h);
+      // no profile was chosen for the person
+      expect(step(h)).toBe('Signing');
+      expect(texts(el, '.profile-select + * mat-error, mat-error')).toContain(
+        'The CA profile is required.',
+      );
+    });
+
+    it('replaces an address the new issuer does not take with the one the server offers', async () => {
+      const FIXED = 'http://ca.acme.test/issuing.crt';
+      api.ca.issuers[0].Config = IssuerConfig.create({ ...ISSUER_CONFIG, AiaURL: FIXED });
+      api.ca.issuers[0].UninheritedURLs = [IssuerURLField_Enum.AiaURL];
+      api.ca.issuerUrls = IssuerURLs.create({
+        AiaURL: urlTemplates(PKI_AIA),
+        OcspURL: urlTemplates(),
+        CrlURL: urlTemplates(),
+      });
+      const h = await open('/issuers/i1/renew');
+      const el = page(h);
+      expect(el.querySelector('.uninherited')?.textContent).toContain(FIXED);
+      expect(el.querySelector('.uninherited')?.textContent).toContain('one fixed address');
+      expect(el.querySelector('app-renew-issuer')?.textContent).not.toContain('inherit settings');
+      setValue(el.querySelector('input[formControlName="CommonName"]'), 'New CA');
+      for (let n = 0; n < 3; n++) await next(h);
+      expect(step(h)).toBe('Configuration');
+      expect(address(el, '.aia-url')).toBe(PKI_AIA);
+      expect(hint(el, '.aia-url')).toBe('Suggested by the server.');
+      await next(h);
+      expect(step(h)).toBe('Review');
+      expect(el.textContent).toContain('Use the edited settings');
+      click(el, '.register-button');
+      await flush(h);
+      // the request names its settings: the server would refuse to copy them
+      expect(api.ca.createCeremony.mock.calls[0][0].IssuerKey?.Config).toMatchObject({
+        AiaURL: PKI_AIA,
+        OcspURL: ISSUER_CONFIG.OcspURL,
+        CrlURL: ISSUER_CONFIG.CrlURL,
+        AllowedProfiles: ISSUER_CONFIG.AllowedProfiles,
+      });
+    });
+
+    it('keeps a renewal on Configuration until an address without an offer is named', async () => {
+      const OCSP = 'http://ca.acme.test/ocsp/skid-1';
+      api.ca.issuers[0].Config = IssuerConfig.create({ ...ISSUER_CONFIG, OcspURL: OCSP });
+      api.ca.issuers[0].UninheritedURLs = [IssuerURLField_Enum.OcspURL];
+      const h = await open('/issuers/i1/renew');
+      const el = page(h);
+      expect(el.querySelector('.uninherited')?.textContent).toContain('key identifier');
+      setValue(el.querySelector('input[formControlName="CommonName"]'), 'New CA');
+      for (let n = 0; n < 4; n++) await next(h);
+      expect(step(h)).toBe('Configuration');
+      expect(texts(el, '.ocsp-url mat-error')).toEqual([
+        'The new issuer does not take this address of the current one: enter another or none, or choose to keep these addresses above.',
+      ]);
+      setValue(el.querySelector('.ocsp-url input'), 'http://ca.acme.test/ocsp/:ISSUER_ID');
+      await next(h);
+      expect(step(h)).toBe('Review');
+      click(el, '.register-button');
+      await flush(h);
+      expect(api.ca.createCeremony.mock.calls[0][0].IssuerKey?.Config).toMatchObject({
+        OcspURL: 'http://ca.acme.test/ocsp/:ISSUER_ID',
+        AiaURL: ISSUER_CONFIG.AiaURL,
+      });
+    });
+
+    it('keeps the addresses of the current issuer when the person chooses to, and names them in the request', async () => {
+      const FIXED = 'http://ca.acme.test/issuing.crt';
+      api.ca.issuers[0].Config = IssuerConfig.create({ ...ISSUER_CONFIG, AiaURL: FIXED });
+      api.ca.issuers[0].UninheritedURLs = [IssuerURLField_Enum.AiaURL];
+      api.ca.issuerUrls = IssuerURLs.create({
+        AiaURL: urlTemplates(PKI_AIA),
+        OcspURL: urlTemplates(),
+        CrlURL: urlTemplates(),
+      });
+      const h = await open('/issuers/i1/renew');
+      const el = page(h);
+      setValue(el.querySelector('input[formControlName="CommonName"]'), 'New CA');
+      for (let n = 0; n < 3; n++) await next(h);
+      expect(address(el, '.aia-url')).toBe(PKI_AIA);
+      // the choice puts the address of the current issuer back, and the form takes it
+      click(el, '.keep-addresses input');
+      await flush(h);
+      expect(address(el, '.aia-url')).toBe(FIXED);
+      await next(h);
+      expect(step(h)).toBe('Review');
+      click(el, '.register-button');
+      await flush(h);
+      // the server copies no such address: the request names it
+      expect(api.ca.createCeremony.mock.calls[0][0].IssuerKey?.Config).toMatchObject({
+        AiaURL: FIXED,
+        AllowedProfiles: ISSUER_CONFIG.AllowedProfiles,
+      });
+    });
+
     it('does not start a renewal in another provider that has the name of the current one', async () => {
       api.ca.issuers[0].KeyProvider = 'kms-issuing';
       api.ca.issuers[0].KeyProviderID = 'kp-removed';
@@ -1785,6 +1921,32 @@ describe('Issuers', () => {
         ReplaceID: 'i1',
         KeyProvider: 'company',
         KeyURI: 'awskms://key/new',
+      });
+    });
+
+    it('sends the settings of an import renewal when the server would not copy an address', async () => {
+      const FIXED = 'http://ca.acme.test/issuing.crl';
+      api.ca.issuers[0].Config = IssuerConfig.create({ ...ISSUER_CONFIG, CrlURL: FIXED });
+      api.ca.issuers[0].UninheritedURLs = [IssuerURLField_Enum.CrlURL];
+      const h = await open('/issuers/i1/renew');
+      const el = page(h);
+      click(el, 'mat-radio-button[value="import"] input');
+      await flush(h);
+      setValue(el.querySelector('.certificate-input textarea'), CERT_PEM);
+      setValue(el.querySelector('input[formControlName="keyUri"]'), 'pkcs11:token=ca;object=new');
+      submit(el.querySelector('form.panel'));
+      await flush(h);
+      expect(api.ca.createCeremony).not.toHaveBeenCalled();
+      expect(texts(el, '.crl-url mat-error')).toEqual([
+        'The new issuer does not take this address of the current one: enter another or none, or choose to keep these addresses above.',
+      ]);
+      // no address is a choice too: the certificates of the new issuer carry none
+      setValue(el.querySelector('.crl-url input'), '');
+      submit(el.querySelector('form.panel'));
+      await flush(h);
+      expect(api.ca.createCeremony.mock.calls[0][0].IssuerImport).toMatchObject({
+        ReplaceID: 'i1',
+        Config: { CrlURL: '', AiaURL: ISSUER_CONFIG.AiaURL },
       });
     });
 

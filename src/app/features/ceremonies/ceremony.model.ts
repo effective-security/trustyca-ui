@@ -201,6 +201,9 @@ export function previewItems(c: Ceremony): KvItem[] {
   add('Issuer', p.IssuerLabel);
   add('Replaces issuer', p.ReplaceID, true);
   add('Replaced certificate SHA-256', p.ReplaceSha256, true);
+  // as they were when the ceremony was created: the issuer may be archived since
+  add('Active issuer when requested', p.ActiveID, true);
+  add('Its certificate SHA-256 when requested', p.ActiveSha256, true);
   add('Signed by', p.SignerLabel);
   add('Profile', p.Profile);
   if (p.NotBefore || p.NotAfter) {

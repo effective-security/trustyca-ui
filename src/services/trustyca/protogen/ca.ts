@@ -308,6 +308,41 @@ export interface ServerMetadata {
      * @generated from protobuf field: pb.IssuerURLs IssuerURLs = 1
      */
     IssuerURLs?: IssuerURLs;
+    /**
+     * OrgKeyProviders says what the deployment takes of the key providers
+     * the orgs bring (RegisterKeyProvider). It is always returned: a server
+     * that takes none answers it with Enabled false.
+     *
+     * @generated from protobuf field: pb.OrgKeyProvidersMetadata OrgKeyProviders = 2
+     */
+    OrgKeyProviders?: OrgKeyProvidersMetadata;
+}
+/**
+ * OrgKeyProvidersMetadata describes what the deployment takes of the key
+ * providers of the orgs: their own accounts of a cloud key management
+ * service (OrgKeyProvider). It is the configuration of the server
+ * (ca.org_key_providers), the same for every org.
+ *
+ * @generated from protobuf message pb.OrgKeyProvidersMetadata
+ */
+export interface OrgKeyProvidersMetadata {
+    /**
+     * Enabled says that an org can register key providers of its own.
+     * RegisterKeyProvider is refused otherwise.
+     *
+     * @generated from protobuf field: bool Enabled = 1
+     */
+    Enabled: boolean;
+    /**
+     * AWSRole says that the deployment admits an AWS role as the
+     * credentials of a provider (KeyProviderCredentials.RoleARN): its
+     * operator configured the principal that the trust policy of the role
+     * names (OrgKeyProvider.TrustPolicy). Without it an AWS provider takes
+     * an access key only. False when Enabled is false.
+     *
+     * @generated from protobuf field: bool AWSRole = 2
+     */
+    AWSRole: boolean;
 }
 /**
  * ImportIssuerRequest specifies a request to import an existing issuer
@@ -1814,6 +1849,24 @@ export interface CeremonyPreview {
      * @generated from protobuf field: string ReplaceSha256 = 22
      */
     ReplaceSha256: string;
+    /**
+     * ActiveID is the ID of the issuer that was Active with the label when
+     * a ceremony for the key of a Pending issuer was created: the new key is
+     * a renewal. The ceremony replaces nothing: the activation of the
+     * Pending issuer names the issuer it replaces
+     * (ActivateIssuerRequest.ReplaceID). Empty when the label had no Active
+     * issuer, and for every other operation.
+     *
+     * @generated from protobuf field: string ActiveID = 23
+     */
+    ActiveID: string;
+    /**
+     * ActiveSha256 is the SHA-256 of the DER of the certificate of the
+     * Active issuer with the label, in hex
+     *
+     * @generated from protobuf field: string ActiveSha256 = 24
+     */
+    ActiveSha256: string;
 }
 /**
  * CeremonyApproval is the decision of one person about a ceremony. It is
@@ -2896,7 +2949,8 @@ export const GetServerMetadataRequest = new GetServerMetadataRequest$Type();
 class ServerMetadata$Type extends MessageType<ServerMetadata> {
     constructor() {
         super("pb.ServerMetadata", [
-            { no: 1, name: "IssuerURLs", kind: "message", localName: "IssuerURLs", jsonName: "IssuerURLs", T: () => IssuerURLs }
+            { no: 1, name: "IssuerURLs", kind: "message", localName: "IssuerURLs", jsonName: "IssuerURLs", T: () => IssuerURLs },
+            { no: 2, name: "OrgKeyProviders", kind: "message", localName: "OrgKeyProviders", jsonName: "OrgKeyProviders", T: () => OrgKeyProvidersMetadata }
         ]);
     }
     create(value?: PartialMessage<ServerMetadata>): ServerMetadata {
@@ -2913,6 +2967,9 @@ class ServerMetadata$Type extends MessageType<ServerMetadata> {
                 case /* pb.IssuerURLs IssuerURLs */ 1:
                     message.IssuerURLs = IssuerURLs.internalBinaryRead(reader, reader.uint32(), options, message.IssuerURLs);
                     break;
+                case /* pb.OrgKeyProvidersMetadata OrgKeyProviders */ 2:
+                    message.OrgKeyProviders = OrgKeyProvidersMetadata.internalBinaryRead(reader, reader.uint32(), options, message.OrgKeyProviders);
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -2928,6 +2985,9 @@ class ServerMetadata$Type extends MessageType<ServerMetadata> {
         /* pb.IssuerURLs IssuerURLs = 1; */
         if (message.IssuerURLs)
             IssuerURLs.internalBinaryWrite(message.IssuerURLs, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* pb.OrgKeyProvidersMetadata OrgKeyProviders = 2; */
+        if (message.OrgKeyProviders)
+            OrgKeyProvidersMetadata.internalBinaryWrite(message.OrgKeyProviders, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -2938,6 +2998,61 @@ class ServerMetadata$Type extends MessageType<ServerMetadata> {
  * @generated MessageType for protobuf message pb.ServerMetadata
  */
 export const ServerMetadata = new ServerMetadata$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class OrgKeyProvidersMetadata$Type extends MessageType<OrgKeyProvidersMetadata> {
+    constructor() {
+        super("pb.OrgKeyProvidersMetadata", [
+            { no: 1, name: "Enabled", kind: "scalar", localName: "Enabled", jsonName: "Enabled", T: 8 /*ScalarType.BOOL*/ },
+            { no: 2, name: "AWSRole", kind: "scalar", localName: "AWSRole", jsonName: "AWSRole", T: 8 /*ScalarType.BOOL*/ }
+        ]);
+    }
+    create(value?: PartialMessage<OrgKeyProvidersMetadata>): OrgKeyProvidersMetadata {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.Enabled = false;
+        message.AWSRole = false;
+        if (value !== undefined)
+            reflectionMergePartial<OrgKeyProvidersMetadata>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: OrgKeyProvidersMetadata): OrgKeyProvidersMetadata {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* bool Enabled */ 1:
+                    message.Enabled = reader.bool();
+                    break;
+                case /* bool AWSRole */ 2:
+                    message.AWSRole = reader.bool();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: OrgKeyProvidersMetadata, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* bool Enabled = 1; */
+        if (message.Enabled !== false)
+            writer.tag(1, WireType.Varint).bool(message.Enabled);
+        /* bool AWSRole = 2; */
+        if (message.AWSRole !== false)
+            writer.tag(2, WireType.Varint).bool(message.AWSRole);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message pb.OrgKeyProvidersMetadata
+ */
+export const OrgKeyProvidersMetadata = new OrgKeyProvidersMetadata$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class ImportIssuerRequest$Type extends MessageType<ImportIssuerRequest> {
     constructor() {
@@ -5933,7 +6048,9 @@ class CeremonyPreview$Type extends MessageType<CeremonyPreview> {
             { no: 19, name: "SignerID", kind: "scalar", localName: "SignerID", jsonName: "SignerID", T: 9 /*ScalarType.STRING*/ },
             { no: 20, name: "SignerLabel", kind: "scalar", localName: "SignerLabel", jsonName: "SignerLabel", T: 9 /*ScalarType.STRING*/ },
             { no: 21, name: "ReplaceID", kind: "scalar", localName: "ReplaceID", jsonName: "ReplaceID", T: 9 /*ScalarType.STRING*/ },
-            { no: 22, name: "ReplaceSha256", kind: "scalar", localName: "ReplaceSha256", jsonName: "ReplaceSha256", T: 9 /*ScalarType.STRING*/ }
+            { no: 22, name: "ReplaceSha256", kind: "scalar", localName: "ReplaceSha256", jsonName: "ReplaceSha256", T: 9 /*ScalarType.STRING*/ },
+            { no: 23, name: "ActiveID", kind: "scalar", localName: "ActiveID", jsonName: "ActiveID", T: 9 /*ScalarType.STRING*/ },
+            { no: 24, name: "ActiveSha256", kind: "scalar", localName: "ActiveSha256", jsonName: "ActiveSha256", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<CeremonyPreview>): CeremonyPreview {
@@ -5960,6 +6077,8 @@ class CeremonyPreview$Type extends MessageType<CeremonyPreview> {
         message.SignerLabel = "";
         message.ReplaceID = "";
         message.ReplaceSha256 = "";
+        message.ActiveID = "";
+        message.ActiveSha256 = "";
         if (value !== undefined)
             reflectionMergePartial<CeremonyPreview>(this, message, value);
         return message;
@@ -6034,6 +6153,12 @@ class CeremonyPreview$Type extends MessageType<CeremonyPreview> {
                     break;
                 case /* string ReplaceSha256 */ 22:
                     message.ReplaceSha256 = reader.string();
+                    break;
+                case /* string ActiveID */ 23:
+                    message.ActiveID = reader.string();
+                    break;
+                case /* string ActiveSha256 */ 24:
+                    message.ActiveSha256 = reader.string();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -6113,6 +6238,12 @@ class CeremonyPreview$Type extends MessageType<CeremonyPreview> {
         /* string ReplaceSha256 = 22; */
         if (message.ReplaceSha256 !== "")
             writer.tag(22, WireType.LengthDelimited).string(message.ReplaceSha256);
+        /* string ActiveID = 23; */
+        if (message.ActiveID !== "")
+            writer.tag(23, WireType.LengthDelimited).string(message.ActiveID);
+        /* string ActiveSha256 = 24; */
+        if (message.ActiveSha256 !== "")
+            writer.tag(24, WireType.LengthDelimited).string(message.ActiveSha256);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

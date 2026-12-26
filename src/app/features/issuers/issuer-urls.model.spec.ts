@@ -1,5 +1,7 @@
 import { FormControl } from '@angular/forms';
 import {
+  IssuerConfig,
+  IssuerURLField_Enum,
   IssuerURLMode_Enum,
   IssuerURLTemplates,
   IssuerURLs,
@@ -10,8 +12,12 @@ import {
   allowedUrl,
   isRestricted,
   normalUrlTemplate,
+  notUninherited,
   offerUrlDefaults,
+  replaceUninherited,
+  restoreUninherited,
   suggestedHost,
+  uninheritedAddresses,
   urlAccepted,
   urlHost,
   urlOptions,
@@ -160,5 +166,58 @@ describe('issuer URL model', () => {
     expect(fresh.controls.AiaURL.value).toBe(AIA);
     expect(fresh.controls.OcspURL.value).toBe('http://pki.acme.test/v1/ocspi/:ISSUER_ID');
     expect(fresh.dirty).toBe(false);
+  });
+
+  it('names the addresses a new issuer does not take, and replaces them with the offer', () => {
+    const FIXED = 'http://ca.acme.test/issuing.crt';
+    const OCSP = 'http://ca.acme.test/ocsp/0a1b';
+    const issuer = {
+      UninheritedURLs: [IssuerURLField_Enum.AiaURL, IssuerURLField_Enum.OcspURL],
+      Config: IssuerConfig.create({ AiaURL: FIXED, OcspURL: OCSP, CrlURL: OLD }),
+    };
+    const addresses = uninheritedAddresses(issuer);
+    expect(addresses.map((a) => [a.field, a.name, a.address])).toEqual([
+      ['AiaURL', 'AIA', FIXED],
+      ['OcspURL', 'OCSP', OCSP],
+    ]);
+    expect(addresses[0].reason).toContain('one fixed address without :ISSUER_ID');
+    expect(addresses[1].reason).toContain('key identifier of the current issuer');
+    expect(uninheritedAddresses({ UninheritedURLs: [], Config: issuer.Config })).toEqual([]);
+
+    // the address of the current issuer is refused in either spelling; another one and none pass
+    const check = notUninherited('http://ca.acme.test/cert/${ISSUER_ID}/x ');
+    expect(check(new FormControl('http://ca.acme.test/cert/:ISSUER_ID/x'))).toEqual({
+      urlUninherited: true,
+    });
+    expect(check(new FormControl(AIA))).toBeNull();
+    expect(check(new FormControl(''))).toBeNull();
+
+    const policies = urlPolicies(IssuerURLs.create({ AiaURL: entry(AIA) }));
+    const form = issuerConfigForm();
+    form.reset({ ...form.getRawValue(), AiaURL: FIXED, OcspURL: OCSP, CrlURL: OLD });
+    replaceUninherited(form, policies, addresses);
+    // the offer of the server takes the place, as an edit; an address without an offer stays
+    expect(form.controls.AiaURL.value).toBe(AIA);
+    expect(form.controls.AiaURL.dirty).toBe(true);
+    expect(form.controls.OcspURL.value).toBe(OCSP);
+    expect(form.controls.OcspURL.dirty).toBe(false);
+    expect(form.controls.CrlURL.value).toBe(OLD);
+
+    // what the person entered is not replaced
+    const edited = issuerConfigForm();
+    edited.controls.AiaURL.setValue(ALT);
+    edited.controls.AiaURL.markAsDirty();
+    replaceUninherited(edited, policies, addresses);
+    expect(edited.controls.AiaURL.value).toBe(ALT);
+
+    // keeping the addresses puts back the one the offer replaced, and leaves the rest
+    restoreUninherited(form, policies, addresses);
+    expect(form.controls.AiaURL.value).toBe(FIXED);
+    expect(form.controls.OcspURL.value).toBe(OCSP);
+    restoreUninherited(edited, policies, addresses);
+    expect(edited.controls.AiaURL.value).toBe(ALT);
+    // and the choice can be taken back
+    replaceUninherited(form, policies, addresses);
+    expect(form.controls.AiaURL.value).toBe(AIA);
   });
 });

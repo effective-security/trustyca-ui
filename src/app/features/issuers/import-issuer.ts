@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   OnInit,
+  computed,
   input,
   effect,
   inject,
@@ -33,7 +34,12 @@ import { PageHeading } from '../../shared/page-heading/page-heading';
 import { ceremonyLink } from '../ceremonies/ceremony.model';
 import { IssuerProfileOptions } from './issuer-profile-options';
 import { IssuerUrlOptions } from './issuer-url-options';
-import { offerUrlDefaults } from './issuer-urls.model';
+import {
+  offerUrlDefaults,
+  replaceUninherited,
+  restoreUninherited,
+  uninheritedAddresses,
+} from './issuer-urls.model';
 import { IssuerConfigFormFields } from './issuer-config-form';
 import { configToValues, issuerConfigForm, valuesToConfig } from './issuer-config.model';
 import { ISSUER_TYPES } from './register-issuer.model';
@@ -115,6 +121,15 @@ export class ImportIssuer implements OnInit {
     keyPem: textControl('', [PRIVATE_KEY]),
   });
   protected readonly configForm = issuerConfigForm();
+  /** True when the person keeps the addresses of the current issuer that the server does not copy */
+  readonly keepAddresses = input(false);
+  /** The addresses of the issuer a renewal replaces that the new one has to name */
+  private readonly uninherited = computed(() => {
+    const old = this.renewal();
+    return old ? uninheritedAddresses(old) : [];
+  });
+  /** The ones the form refuses: none once the person keeps them */
+  private readonly refused = computed(() => (this.keepAddresses() ? [] : this.uninherited()));
   private readonly urls = inject(IssuerUrlOptions);
   protected readonly keyMode = toSignal(this.form.controls.keyMode.valueChanges, {
     initialValue: this.form.controls.keyMode.value,
@@ -137,7 +152,16 @@ export class ImportIssuer implements OnInit {
   });
 
   constructor() {
-    this.urls.attach(this.configForm);
+    this.urls.attach(this.configForm, undefined, this.refused);
+    // an address the new issuer does not take gives way to the one the server offers,
+    // unless the person keeps the addresses of the current issuer
+    effect(() => {
+      const policies = this.urls.policies();
+      const addresses = this.uninherited();
+      if (!policies || !addresses.length) return;
+      if (this.keepAddresses()) restoreUninherited(this.configForm, policies, addresses);
+      else replaceUninherited(this.configForm, policies, addresses);
+    });
     // the addresses nobody entered start from what the server offers
     effect(() => {
       if (this.renewal()) return;
@@ -195,7 +219,7 @@ export class ImportIssuer implements OnInit {
       KeyURI: v.keyMode === 'uri' ? v.keyUri.trim() : '',
       KeyPem: v.keyMode === 'pem' ? v.keyPem.trim() : '',
       ...(old ? { ReplaceID: old.ID } : {}),
-      ...(old && this.configForm.pristine
+      ...(old && this.configForm.pristine && !this.uninherited().length
         ? {}
         : { Config: valuesToConfig(this.configForm.getRawValue()) }),
     };

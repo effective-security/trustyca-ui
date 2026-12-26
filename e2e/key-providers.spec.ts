@@ -23,6 +23,10 @@ test('an Owner creates an issuer with an organization KMS provider', async ({ pa
   await page.goto('/org/key-providers');
   await page.getByRole('button', { name: 'Register provider' }).click();
   const form = page.locator('app-key-provider-dialog');
+  // The form offers the role only where the server says it admits one.
+  await form.locator('.credential-method').click();
+  const roleOffered = (await page.getByRole('option', { name: 'AWS IAM role' }).count()) > 0;
+  await page.getByRole('option', { name: 'AWS access key' }).click();
   await form.locator('input[formControlName=name]').fill('org-kms');
   await form.getByLabel('AWS region').fill('us-west-2');
   async function credentials(secret: string) {
@@ -34,6 +38,10 @@ test('an Owner creates an issuer with an organization KMS provider', async ({ pa
   await credentials('emulator-only');
   const provider = page.locator('section.provider');
   await expect(provider.locator('app-status-chip')).toHaveText('Pending');
+  // A provider has a trust policy exactly where the deployment admits a role.
+  await expect(provider.getByText('This deployment has no AWS principal')).toHaveCount(
+    roleOffered ? 0 : 1,
+  );
   await provider.getByRole('button', { name: 'Verify access' }).click();
   await expect(provider.locator('app-status-chip')).toHaveText('Active');
   await provider.getByRole('button', { name: 'Replace credentials' }).click();

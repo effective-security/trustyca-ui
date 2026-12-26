@@ -95,10 +95,10 @@ test('import renewal requires a new key and archives the old root', async ({ pag
   await expect(page).toHaveURL(/\/issuers\/setup/);
 
   const cwd = mkdtempSync(join(tmpdir(), 'trustyca-import-'));
-  function key(name: string) {
+  function key(name: string, curve = 'P-256') {
     execFileSync(
       'openssl',
-      ['genpkey', '-algorithm', 'EC', '-pkeyopt', 'ec_paramgen_curve:P-256', '-out', name],
+      ['genpkey', '-algorithm', 'EC', '-pkeyopt', 'ec_paramgen_curve:' + curve, '-out', name],
       { cwd },
     );
     return join(cwd, name);
@@ -127,22 +127,54 @@ test('import renewal requires a new key and archives the old root', async ({ pag
     await page.locator('.import-button').click();
   }
   try {
-    await page.goto('/issuers/import');
+    // The address fields take their shape from the metadata of the server.
+    const settled = async (start: () => Promise<unknown>) => {
+      const metadata = page.waitForResponse((r) => r.url().includes('GetServerMetadata'));
+      await start();
+      await metadata;
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done(null))));
+    };
+    await settled(() => page.goto('/issuers/import'));
     await page.locator('input[formControlName="label"]').fill('import-root');
     await choose(page, '.type-select', /^Root/);
     await page.getByRole('radio', { name: 'The key in PEM' }).check();
     await expect(page.locator('.crl-url')).toContainText(/CRL/);
+    // Where the server takes any address, the root gets one fixed AIA address.
+    const aia = page.locator('.aia-url input');
+    const fixed = (await aia.isVisible()) ? 'http://localhost:8888/v1/cert/import-' + id : '';
+    if (fixed) await aia.fill(fixed);
     if (await page.locator('.ocsp-url mat-select').isVisible())
       await choose(page, '.ocsp-url mat-select', /^None/);
     else await page.locator('.ocsp-url input').clear();
-    const first = key('original.pem');
+    // The service imports a P-521 key and generates none: a renewal asks for its key.
+    const first = key('original.pem', 'P-521');
     await submit(first);
     const status = page.locator('.issuer-chips app-status-chip');
     await expect(status).toHaveText('Active');
     const old = page.url();
     await page.locator('.renew-link').click();
-    await page.getByRole('radio', { name: 'Import a certificate and new key' }).check();
+    if (fixed) {
+      // The server reports that the new issuer does not take the fixed address.
+      await expect(page.locator('app-renew-issuer .uninherited')).toContainText(fixed);
+    }
+    await page.locator('input[formControlName="CommonName"]').fill('Import ' + id);
+    await page.locator('.step-next').click();
+    await expect(page.locator('.current-key')).toContainText('ECDSA P-521');
+    await expect(page.locator('.current-key')).toContainText('The service makes no such key');
+    await expect(page.locator('.size-select')).toContainText('ECDSA P-256');
+    await settled(() =>
+      page.getByRole('radio', { name: 'Import a certificate and new key' }).check(),
+    );
     await page.getByRole('radio', { name: 'The key in PEM' }).check();
+    if (fixed && (await aia.inputValue()) === fixed) {
+      // The server offers no address: the form refuses the old one until another is named.
+      await submit(first);
+      await expect(page.locator('.aia-url mat-error')).toContainText('does not take this address');
+      await aia.fill(fixed + '/:ISSUER_ID');
+    } else if (fixed) {
+      // The form put the address the server offers in its place.
+      expect(await aia.inputValue()).toContain(':ISSUER_ID');
+    }
     await submit(first);
     await expect(page.locator('app-import-issuer .request-error')).toContainText(
       /new key|already registered/,
@@ -152,6 +184,13 @@ test('import renewal requires a new key and archives the old root', async ({ pag
     await expect(status).toHaveText('Active');
     await expect(page.locator('app-import-issuer')).toHaveCount(0);
     expect(page.url()).not.toBe(old);
+    if (fixed) {
+      // The request named its settings, and the server took them.
+      await page.locator('.issuer-tabs').getByText('Configuration', { exact: true }).click();
+      const settings = page.locator('app-issuer-configuration');
+      await expect(settings).toContainText('AIA issuer URL');
+      await expect(settings).not.toContainText(fixed);
+    }
     await page.goto(old);
     await expect(status).toHaveText('Archived');
     await signOut(page);

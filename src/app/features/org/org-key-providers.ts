@@ -29,7 +29,7 @@ import { KvItem, KvList } from '../../shared/kv-list/kv-list';
 import { NotifyService } from '../../shared/notify/notify';
 import { formatTime } from '../../shared/pipes/time';
 import { StatusChip } from '../../shared/status-chip/status-chip';
-import { KeyProviderDialog } from './key-provider-dialog';
+import { KeyProviderDialog, KeyProviderDialogData } from './key-provider-dialog';
 
 function roleCheck(p: OrgKeyProvider): string {
   switch (p.RoleCheck) {
@@ -132,15 +132,44 @@ export class OrgKeyProviders {
         blocked: provider.RoleCheck === Check.Open || provider.RoleCheck === Check.Denied,
       })),
   });
+  /**
+   * What the deployment takes of the providers of organizations
+   * (ServerMetadata.OrgKeyProviders). Nothing from a server that does not
+   * say, or did not answer: the page then offers everything and the server
+   * refuses what it does not take.
+   */
+  private readonly deployment = resource({
+    params: () => (this.canRead() && this.session.orgId()) || undefined,
+    loader: async () => {
+      try {
+        return (await this.ca.getServerMetadata()).OrgKeyProviders;
+      } catch {
+        return undefined;
+      }
+    },
+  });
+  private readonly takes = computed(() =>
+    this.deployment.hasValue() ? this.deployment.value() : undefined,
+  );
+  /** True when the server says that an organization registers no provider here */
+  protected readonly notTaken = computed(() => this.takes()?.Enabled === false);
   private readonly action = new RowAction(this.notify, () => this.providers.reload());
-  protected readonly busy = computed(() => this.action.busy() || this.providers.isLoading());
+  protected readonly busy = computed(
+    () => this.action.busy() || this.providers.isLoading() || this.deployment.isLoading(),
+  );
+
+  /** Reads the providers and what the deployment takes again: a lookup that failed is asked once more */
+  protected refresh(): void {
+    this.providers.reload();
+    this.deployment.reload();
+  }
 
   protected async edit(provider: OrgKeyProvider | null): Promise<void> {
     const org = this.session.orgId();
-    const ref = this.dialog.open<KeyProviderDialog, OrgKeyProvider | null, OrgKeyProvider>(
+    const ref = this.dialog.open<KeyProviderDialog, KeyProviderDialogData, OrgKeyProvider>(
       KeyProviderDialog,
       {
-        data: provider,
+        data: { provider, awsRole: this.takes()?.AWSRole },
         viewContainerRef: this.view,
         width: '520px',
         maxWidth: 'calc(100vw - 32px)',
