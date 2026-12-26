@@ -30,6 +30,7 @@ import {
   IssuerCertificateResponse,
   IssuersResponse,
   KeyProvidersResponse,
+  OrgKeyProvidersMetadata,
   OrgKeyProvidersResponse,
   ListCeremoniesRequest,
   ListCertificatesRequest,
@@ -423,6 +424,14 @@ export class FakeCaService implements ICaService {
     }),
   ];
   orgKeyProviders: OrgKeyProvider[] = [];
+  /**
+   * What the deployment takes of the providers of orgs (ca.org_key_providers),
+   * as GetServerMetadata returns it; undefined for a server that does not say
+   */
+  orgKeyProviderTerms: OrgKeyProvidersMetadata | undefined = OrgKeyProvidersMetadata.create({
+    Enabled: true,
+    AWSRole: true,
+  });
   awsTrustPolicy = '';
   /** The key providers of the deployment, as GetKeyProviders names them */
   keyProviders: KeyProvider[] = [
@@ -560,6 +569,8 @@ export class FakeCaService implements ICaService {
       CsrSha256: pending ? REQUEST_SHA256 : '',
       KeyProvider: req.KeyProvider || 'inmem',
       KeyProviderID: this.orgKeyProviders.find((p) => p.Name === req.KeyProvider)?.ID ?? '',
+      KeySpec: { Algo: req.KeySpec?.Algo || 'ECDSA', Size: req.KeySpec?.Size || 256 },
+      CAProfile: pending ? '' : (req.Profile ?? ''),
       Config: IssuerConfig.create(req.Config ?? old?.Config),
       CrlNumber: '0',
       CreatedAt: new Date().toISOString(),
@@ -800,7 +811,10 @@ export class FakeCaService implements ICaService {
   );
 
   getServerMetadata = vi.fn<ICaService['getServerMetadata']>(async () =>
-    ServerMetadata.create({ IssuerURLs: this.issuerUrls }),
+    ServerMetadata.create({
+      IssuerURLs: this.issuerUrls,
+      OrgKeyProviders: this.orgKeyProviderTerms,
+    }),
   );
 
   listRoots = vi.fn<ICaService['listRoots']>(async () =>
@@ -1196,6 +1210,10 @@ export class FakeCaService implements ICaService {
     if (!pending && old) {
       preview.ReplaceID = old.ID;
       preview.ReplaceSha256 = old.Sha256;
+    } else if (old && req.IssuerKey) {
+      // the key of a Pending issuer replaces nothing: it names the Active one of its label
+      preview.ActiveID = old.ID;
+      preview.ActiveSha256 = old.Sha256;
     }
     const created = Ceremony.create({
       ID: id,

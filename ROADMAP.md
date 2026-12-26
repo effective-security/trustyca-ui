@@ -1,19 +1,20 @@
 # Trusty CA UI roadmap
 
 The [execution plan](Documentation/PLAN.md) tracks implementation and
-acceptance checks against `trustyca` at `94c5cb6`.
+acceptance checks against `trustyca` at `0d62708`.
 
 ## [Organization key providers](Documentation/PLAN.md#phase-13--organization-key-providers)
 
 Check AWS trust policies, scheduled role checks and Google Cloud
 access separately on deployments with the required cloud accounts.
-Show provider events in Audit while a project is selected.
+Check the page where the deployment takes no providers and where it admits
+an AWS role. Show provider events in Audit while a project is selected.
 
 ## [Issuer renewal](Documentation/PLAN.md#phase-14--issuer-renewal-under-one-label)
 
 Check renewal with a key URI and inherited profile permissions on a
-provider-backed deployment. Name the address that cannot be inherited
-before the renewal forms open.
+provider-backed deployment. Check an OCSP address that names the key of
+the current issuer, and an address list without the old address.
 
 ## [Unlisted issuer addresses](Documentation/PLAN.md#phase-15--unlisted-issuer-addresses)
 

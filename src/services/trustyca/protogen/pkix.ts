@@ -1891,6 +1891,52 @@ export interface Issuer {
      * @generated from protobuf field: repeated pb.IssuerURLField.Enum UnlistedURLs = 29
      */
     UnlistedURLs: IssuerURLField_Enum[];
+    /**
+     * CAProfile is the label of the CA profile that signed the certificate
+     * of the issuer: the Profile of the RegisterIssuerRequest of a root, or
+     * of an issuer that a parent of its scope signed. A request that renews
+     * the issuer starts from it. Empty for a certificate that was signed
+     * outside the scope (an activation, an import, an upstream CA), where
+     * the tier that signed chose the profile, and for a Pending issuer.
+     *
+     * @generated from protobuf field: string CAProfile = 30
+     */
+    CAProfile: string;
+    /**
+     * KeySpec is the key of the issuer as a RegisterIssuerRequest specifies
+     * one: the algorithm and the size, read from the certificate, or from
+     * the CSR of a Pending issuer. It is the key as it is, also when the
+     * service makes no such key (KeySpecUnsupported). Not set when the
+     * service cannot read the key of the certificate.
+     *
+     * @generated from protobuf field: pb.KeySpec KeySpec = 31
+     */
+    KeySpec?: KeySpec;
+    /**
+     * UninheritedURLs names the public addresses of the Config that a new
+     * issuer with the label does not take: a RegisterIssuerRequest or an
+     * ImportIssuerRequest for the label without a Config is refused while
+     * there is one, and has to name its own settings. An AIA or CRL address without the issuer in it is
+     * one fixed address, where the certificates of the new issuer would find
+     * the certificate or the CRL of another key; an OCSP address with the
+     * key identifier of the issuer answers for that issuer only. It is
+     * reported for an Active issuer, the one whose settings a request
+     * inherits; empty when every address is inherited.
+     *
+     * @generated from protobuf field: repeated pb.IssuerURLField.Enum UninheritedURLs = 32
+     */
+    UninheritedURLs: IssuerURLField_Enum[];
+    /**
+     * KeySpecUnsupported says that the service makes no key of KeySpec: a
+     * certificate that was imported or activated may have a key of a size
+     * the service does not generate, such as ECDSA P-521. A
+     * RegisterIssuerRequest with that KeySpec is refused, so a request that
+     * renews the issuer has to choose its key. False when KeySpec is not
+     * set.
+     *
+     * @generated from protobuf field: bool KeySpecUnsupported = 33
+     */
+    KeySpecUnsupported: boolean;
 }
 // @generated message type with reflection information, may provide speed optimized methods
 class Trust$Type extends MessageType<Trust> {
@@ -4420,7 +4466,11 @@ class Issuer$Type extends MessageType<Issuer> {
             { no: 26, name: "CrlSign", kind: "scalar", localName: "CrlSign", jsonName: "CrlSign", T: 8 /*ScalarType.BOOL*/ },
             { no: 24, name: "CreatedAt", kind: "scalar", localName: "CreatedAt", jsonName: "CreatedAt", T: 9 /*ScalarType.STRING*/ },
             { no: 25, name: "UpdatedAt", kind: "scalar", localName: "UpdatedAt", jsonName: "UpdatedAt", T: 9 /*ScalarType.STRING*/ },
-            { no: 29, name: "UnlistedURLs", kind: "enum", localName: "UnlistedURLs", jsonName: "UnlistedURLs", repeat: 1 /*RepeatType.PACKED*/, T: () => ["pb.IssuerURLField.Enum", IssuerURLField_Enum] }
+            { no: 29, name: "UnlistedURLs", kind: "enum", localName: "UnlistedURLs", jsonName: "UnlistedURLs", repeat: 1 /*RepeatType.PACKED*/, T: () => ["pb.IssuerURLField.Enum", IssuerURLField_Enum] },
+            { no: 30, name: "CAProfile", kind: "scalar", localName: "CAProfile", jsonName: "CAProfile", T: 9 /*ScalarType.STRING*/ },
+            { no: 31, name: "KeySpec", kind: "message", localName: "KeySpec", jsonName: "KeySpec", T: () => KeySpec },
+            { no: 32, name: "UninheritedURLs", kind: "enum", localName: "UninheritedURLs", jsonName: "UninheritedURLs", repeat: 1 /*RepeatType.PACKED*/, T: () => ["pb.IssuerURLField.Enum", IssuerURLField_Enum] },
+            { no: 33, name: "KeySpecUnsupported", kind: "scalar", localName: "KeySpecUnsupported", jsonName: "KeySpecUnsupported", T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<Issuer>): Issuer {
@@ -4453,6 +4503,9 @@ class Issuer$Type extends MessageType<Issuer> {
         message.CreatedAt = "";
         message.UpdatedAt = "";
         message.UnlistedURLs = [];
+        message.CAProfile = "";
+        message.UninheritedURLs = [];
+        message.KeySpecUnsupported = false;
         if (value !== undefined)
             reflectionMergePartial<Issuer>(this, message, value);
         return message;
@@ -4552,6 +4605,22 @@ class Issuer$Type extends MessageType<Issuer> {
                             message.UnlistedURLs.push(reader.int32());
                     else
                         message.UnlistedURLs.push(reader.int32());
+                    break;
+                case /* string CAProfile */ 30:
+                    message.CAProfile = reader.string();
+                    break;
+                case /* pb.KeySpec KeySpec */ 31:
+                    message.KeySpec = KeySpec.internalBinaryRead(reader, reader.uint32(), options, message.KeySpec);
+                    break;
+                case /* repeated pb.IssuerURLField.Enum UninheritedURLs */ 32:
+                    if (wireType === WireType.LengthDelimited)
+                        for (let e = reader.int32() + reader.pos; reader.pos < e;)
+                            message.UninheritedURLs.push(reader.int32());
+                    else
+                        message.UninheritedURLs.push(reader.int32());
+                    break;
+                case /* bool KeySpecUnsupported */ 33:
+                    message.KeySpecUnsupported = reader.bool();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -4656,6 +4725,22 @@ class Issuer$Type extends MessageType<Issuer> {
                 writer.int32(message.UnlistedURLs[i]);
             writer.join();
         }
+        /* string CAProfile = 30; */
+        if (message.CAProfile !== "")
+            writer.tag(30, WireType.LengthDelimited).string(message.CAProfile);
+        /* pb.KeySpec KeySpec = 31; */
+        if (message.KeySpec)
+            KeySpec.internalBinaryWrite(message.KeySpec, writer.tag(31, WireType.LengthDelimited).fork(), options).join();
+        /* repeated pb.IssuerURLField.Enum UninheritedURLs = 32; */
+        if (message.UninheritedURLs.length) {
+            writer.tag(32, WireType.LengthDelimited).fork();
+            for (let i = 0; i < message.UninheritedURLs.length; i++)
+                writer.int32(message.UninheritedURLs[i]);
+            writer.join();
+        }
+        /* bool KeySpecUnsupported = 33; */
+        if (message.KeySpecUnsupported !== false)
+            writer.tag(33, WireType.Varint).bool(message.KeySpecUnsupported);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

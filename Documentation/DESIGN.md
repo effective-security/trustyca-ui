@@ -447,10 +447,37 @@ are asked for as ceremonies (section 8.10) and the page opens the ceremony.
   after the Configuration step, the request returns to that step and shows
   the error. The server checks the new key, public addresses and delegated
   responder before replacement.
+  - The forms start from what the issuer reports. `Issuer.KeySpec` sets the
+    algorithm and size of the Key step. With `KeySpecUnsupported`, or a key
+    this console does not know, the step names the current key and keeps the
+    default. `Issuer.CAProfile` sets the CA profile of the Signing step
+    while the profile is still eligible for the signer. Overview shows both.
+  - `Issuer.UninheritedURLs` names the addresses the server does not copy:
+    an AIA or CRL address without `:ISSUER_ID`, and an OCSP address with the
+    key identifier of the issuer. The Renew page lists them with the reason
+    before either form opens. Each such field takes the template the server
+    offers first (`GetServerMetadata`). Without an offer the field keeps the
+    old address and refuses it until the person enters another or clears it.
+    The server takes such an address when the request names it, so the
+    notice has a choice to keep these addresses: it puts them back and the
+    form accepts them. The list of a deployment has no exception for the
+    address of the issuer a renewal replaces, so the choice covers only the
+    addresses the list still allows. The notice says which ones must change,
+    and offers no choice when none can be kept. The notice and both forms
+    read one answer of `GetServerMetadata`. A change of the choice on
+    Review collects the values again, so the review shows what the request
+    sends. The request then always sends `Config`: the server would refuse
+    to inherit.
   - Registration with a local signer and import send `ReplaceID`. For external
     signing, registration first creates a Pending key without `ReplaceID`.
     Activation resolves the label in the Pending issuer's scope and asks for
     confirmation before sending both the Pending ID and the Active `ReplaceID`.
+  - The key ceremony of a Pending issuer replaces nothing. Its preview
+    names the issuer that was Active under the label when the ceremony was
+    created (`ActiveID`, `ActiveSha256`). The page labels both as of the
+    request, never as current, links to the issuer and says that the
+    activation names the issuer it replaces. The state of that issuer
+    blocks no approval.
   - The ceremony links to the replaced issuer and shows `ReplaceSha256`.
     A stale target blocks approval and execution. The page reads the target
     again before it opens the approval and after the execution is confirmed.
@@ -883,7 +910,15 @@ Tabs under `/org`:
   (`AccessKeyID`, `SecretAccessKey`) or Google JSON key (`ServiceAccountKey`).
   For an AWS role, register without credentials, install the returned
   `TrustPolicy` with its `ExternalID`, then submit `RoleARN` through Update.
-  An empty policy means the deployment cannot accept roles. Update verifies
+  An empty policy means the deployment cannot accept roles.
+  `GetServerMetadata` says what the deployment takes
+  (`OrgKeyProviders`). With `Enabled` false the page offers no
+  registration, verification or new credentials, which the server refuses,
+  and says so; providers registered before stay listed and can be deleted.
+  With `AWSRole` false the form offers no role and starts on the access
+  key. A server that does not report the entry, or does not answer, gets
+  the full form and refuses what it does not take. Refresh asks for the
+  providers and the entry again. Update verifies
   replacement credentials before storing them. Delete asks for confirmation
   and the server refuses while any issuer using the provider is still
   Active, Pending or Archived.
@@ -1635,6 +1670,7 @@ which the copied folders already use.
 | BE-13 | Done in `trustyca` (RM-011): `CA.DeleteIssuer` gives up a `Pending` issuer with its key and frees its label, and removes an upstream CA | done |
 | BE-14 | Done in `trustyca` (`authorities.md`, phases 11 to 18): ceremonies and the approval policy (`CreateCeremony`, `ApproveCeremony`, `RejectCeremony`, `CancelCeremony`, `ExecuteCeremony`, `GetCeremony`, `ListCeremonies`, `GetPolicy`, `SetPolicy`), the signing step of a tier (`SignIssuerCertificate`, `Issuer.CsrSha256`), the profile catalog (`GetProfileTemplates`, `RegisterProfile{Template}`, `CertProfile.Template`), and upstream CAs with their CRLs (the issuer status `External`, `ImportCrl`) | sections 8.1, 8.3, 8.7, 8.9, 8.10 |
 | BE-15 | Done in `trustyca` (RM-015): `CA.GetServerMetadata` returns `IssuerURLs`, the public addresses the operator configured (`ca.issuer_urls`) for `AiaURL`, `OcspURL` and `CrlURL`, each with a default template, the allowed list and a mode; a list is enforced where the settings of an issuer are written | section 8.1 |
+| BE-16 | Done in `trustyca` (RM-017): `ServerMetadata.OrgKeyProviders` (`Enabled`, `AWSRole`); `Issuer.CAProfile`, `KeySpec`, `KeySpecUnsupported` and `UninheritedURLs`; `CeremonyPreview.ActiveID` and `ActiveSha256` for the key of a Pending issuer | sections 8.1, 8.7 and 8.10 |
 
 The console does not need the JSON route of `pb.CA` on the `wfe` that the
 backend plan lists as a follow-up for the Web UI (section 2.1).

@@ -12,7 +12,9 @@
   from the server catalog and configure public issuer URLs.
 - Renew an issuer under the same label by registration, import or external
   signing. Review the prior certificate and follow older certificates to
-  their archived issuer.
+  their archived issuer. A renewal starts from the key, CA profile and key
+  provider of the current issuer, and names the addresses the new issuer
+  cannot take before the form opens.
 - See unlisted AIA, OCSP and CRL addresses and when the server could not
   check a page of issuers.
 - Issue a certificate from a CSR, inspect its contents and status, edit labels,
@@ -23,6 +25,8 @@
 - Owners can manage AWS and Google Cloud key providers in Organization,
   inspect AWS trust policies and role checks, and review provider events in
   Audit. Admins can choose organization providers for issuer keys and URI imports.
+  The page offers registration and the AWS role only where the deployment
+  takes them.
 
 ### For operators and developers
 

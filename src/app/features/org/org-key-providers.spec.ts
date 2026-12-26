@@ -211,6 +211,110 @@ describe('Organization key providers', () => {
     expect(page().textContent).not.toContain('Role check');
   });
 
+  it('offers no registration where the deployment takes no provider of an organization', async () => {
+    api.ca.orgKeyProviderTerms = { Enabled: false, AWSRole: false };
+    api.ca.orgKeyProviders = [
+      OrgKeyProvider.create({
+        ID: '1',
+        Name: 'earlier',
+        Cloud: Cloud.AWS,
+        Status: Status.Active,
+        Identity: 'arn:aws:iam::123456789012:role/signer',
+        TrustPolicy: '{}',
+      }),
+    ];
+    await open();
+    expect(api.ca.getServerMetadata).toHaveBeenCalledTimes(1);
+    expect(page().querySelector('.register-button')).toBeNull();
+    expect(page().querySelector('.not-taken')?.textContent).toContain(
+      'takes no key providers of organizations',
+    );
+    expect(page().querySelector('.not-taken')?.textContent).toContain(
+      'registered, verified or given new credentials',
+    );
+    // a provider registered before stays in the list, and can be deleted
+    expect(page().querySelector('.provider h2')?.textContent).toBe('earlier');
+    expect(page().querySelector('.provider .danger-button')).not.toBeNull();
+    // the server refuses its verification and new credentials: neither is offered
+    expect(page().querySelector('.provider .verify')).toBeNull();
+    expect(page().querySelector('.provider .credentials')).toBeNull();
+  });
+
+  it('starts the credentials of a provider with a trust policy on the access key where no role is admitted', async () => {
+    api.ca.orgKeyProviderTerms = { Enabled: true, AWSRole: false };
+    api.ca.orgKeyProviders = [
+      OrgKeyProvider.create({
+        ID: '1',
+        Name: 'earlier',
+        Cloud: Cloud.AWS,
+        Status: Status.Pending,
+        TrustPolicy: '{}',
+      }),
+    ];
+    await open();
+    await click('.provider .credentials');
+    expect(dialog()?.querySelector('[formControlName=accessKeyId]')).not.toBeNull();
+    expect(dialog()?.querySelector('[formControlName=roleArn]')).toBeNull();
+  });
+
+  it('asks again what the deployment takes on Refresh after a lookup that failed', async () => {
+    api.ca.orgKeyProviderTerms = { Enabled: true, AWSRole: false };
+    api.ca.getServerMetadata.mockRejectedValueOnce(new RpcError('later', 'UNAVAILABLE'));
+    await open();
+    await click('.refresh-button');
+    expect(api.ca.getServerMetadata).toHaveBeenCalledTimes(2);
+    expect(api.ca.getOrgKeyProviders).toHaveBeenCalledTimes(2);
+    await click('.register-button');
+    expect(await methods()).toEqual(['AWS access key', 'Google Cloud service account']);
+  });
+
+  /** The credential forms the registration offers; the first one stays chosen */
+  async function methods() {
+    const loader = TestbedHarnessEnvironment.documentRootLoader(harness.fixture);
+    const select = await loader.getHarness(
+      MatSelectHarness.with({ selector: '.credential-method' }),
+    );
+    await select.open();
+    const options = await select.getOptions();
+    const texts = await Promise.all(options.map((o) => o.getText()));
+    await options[0].click();
+    await flush();
+    return texts;
+  }
+
+  it('offers no AWS role where the deployment admits none', async () => {
+    api.ca.orgKeyProviderTerms = { Enabled: true, AWSRole: false };
+    await open();
+    await click('.register-button');
+    expect(await methods()).toEqual(['AWS access key', 'Google Cloud service account']);
+  });
+
+  it('names the access key as the way out only when the server does not say whether it admits a role', async () => {
+    await open();
+    await click('.register-button');
+    expect(await methods()).toContain('AWS IAM role');
+    await method('AWS IAM role');
+    expect(dialog()?.textContent).toContain('Register first to obtain the external ID');
+    expect(dialog()?.textContent).not.toContain('If this deployment has no AWS principal');
+  });
+
+  it('offers everything when the server does not report what it takes, or does not answer', async () => {
+    api.ca.orgKeyProviderTerms = undefined;
+    await open();
+    await click('.register-button');
+    expect(await methods()).toContain('AWS IAM role');
+    await method('AWS IAM role');
+    expect(dialog()?.textContent).toContain('If this deployment has no AWS principal');
+  });
+
+  it('offers the registration when the metadata request fails', async () => {
+    api.ca.getServerMetadata.mockRejectedValueOnce(new RpcError('later', 'UNAVAILABLE'));
+    await open();
+    expect(page().querySelector('.not-taken')).toBeNull();
+    await click('.register-button');
+    expect(await methods()).toContain('AWS IAM role');
+  });
+
   it('closes the credentials form when the session changes organization', async () => {
     await open();
     await click('.register-button');

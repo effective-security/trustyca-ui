@@ -275,6 +275,40 @@ describe('Ceremonies', () => {
       expect(el.querySelector('.execute-button')).not.toBeNull();
     });
 
+    it('names the Active issuer that the key of a Pending issuer renews', async () => {
+      api.ca.policy.Approvals = 2;
+      const c = await requestKey('issuing');
+      expect(c.Preview).toMatchObject({ ReplaceID: '', ActiveID: 'i1' });
+      asSecondPerson();
+      const h = await open(`/ceremonies/${c.ID}`);
+      const el = page(h);
+      const wording = () => {
+        // the issuer and its digest are the ones of the request, never called current
+        expect(texts(el, '.preview-list dt')).toEqual(
+          expect.arrayContaining([
+            'Active issuer when requested',
+            'Its certificate SHA-256 when requested',
+          ]),
+        );
+        expect(texts(el, '.preview-list dd')).toContain('i1');
+        expect(el.querySelector('.renews a')?.getAttribute('href')).toBe('/issuers/i1');
+        expect(text(el, '.renews p')).toContain('when the ceremony was requested');
+        expect(text(el, '.renews p')).toContain('It may have changed since');
+        expect(text(el, '.renews p')).toContain('The ceremony replaces nothing');
+        expect(el.textContent).not.toContain('Current certificate');
+        expect(el.textContent).not.toContain('has an Active issuer');
+      };
+      wording();
+      // nothing is replaced, so the state of that issuer blocks no approval
+      await api.ca.updateIssuer({ ID: 'i1', Status: IssuerStatus_Enum.Archived });
+      await h.navigateByUrl(`/ceremonies/${c.ID}`);
+      await flush(h);
+      wording();
+      click(el, '.approve-button');
+      await flush(h);
+      expect(document.querySelector('app-decision-dialog')).not.toBeNull();
+    });
+
     it('reads the issuer to replace again before an approval', async () => {
       api.ca.policy.Approvals = 2;
       const c = await requestKey();

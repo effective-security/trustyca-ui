@@ -63,15 +63,21 @@ export async function requestIssuer(
     await page.locator('input[formControlName="CommonName"]').fill(label);
     await page.locator('input[formControlName="Organisation"]').fill(project);
     await next('Key');
-    // A renewal starts in the provider that holds the current key.
-    if (renew) await expect(page.locator('.provider-select')).toContainText(provider);
+    // A renewal starts in the provider that holds the current key, and from that key.
+    if (renew) {
+      await expect(page.locator('.provider-select')).toContainText(provider);
+      await expect(page.locator('.current-key')).toContainText('The new key starts from it');
+    }
     await choose(page, '.provider-select', provider);
     await next('Signing');
     if ('external' in signing) {
       await page.getByRole('radio', { name: /In another tier/ }).check();
     } else {
       if ('parent' in signing) await choose(page, '.parent-select', signing.parent);
-      await choose(page, '.profile-select', type === 'Root' ? /^root_ca/ : /^issuing_ca/);
+      const profile = type === 'Root' ? 'root_ca' : 'issuing_ca';
+      // The server reports the CA profile that signed the current certificate.
+      if (renew) await expect(page.locator('.profile-select')).toContainText(profile);
+      await choose(page, '.profile-select', new RegExp('^' + profile));
     }
     await next('Configuration');
     // The dev server may restrict public addresses to a list of templates.
@@ -102,6 +108,11 @@ export async function requestIssuer(
     await page.locator('.register-button').click();
 
     await expect(page.locator('.ceremony-digest')).toBeVisible();
+    if (renew && 'external' in signing) {
+      // The key of a Pending issuer replaces nothing: its ceremony names the Active issuer.
+      await expect(page.locator('.preview-list')).toContainText('Active issuer when requested');
+      await expect(page.locator('.renews')).toContainText('The ceremony replaces nothing');
+    }
     return templates;
   });
 }

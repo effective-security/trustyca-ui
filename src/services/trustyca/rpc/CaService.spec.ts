@@ -31,6 +31,23 @@ describe('CaService', () => {
     ]);
   });
 
+  it('decodes what an issuer reports for its renewal from the server wire format', () => {
+    // pkix.proto: CAProfile 30 (string), KeySpec 31 (message: Algo 1, Size 2),
+    // UninheritedURLs 32 (packed enum), KeySpecUnsupported 33 (bool)
+    const row = Issuer.fromBinary(
+      Uint8Array.of(
+        ...[0xf2, 0x01, 2, 0x63, 0x61],
+        ...[0xfa, 0x01, 8, 0x0a, 3, 0x52, 0x53, 0x41, 0x10, 0x80, 0x20],
+        ...[0x82, 0x02, 2, 1, 3],
+        ...[0x88, 0x02, 1],
+      ),
+    );
+    expect(row.CAProfile).toBe('ca');
+    expect(row.KeySpec).toEqual({ Algo: 'RSA', Size: 4096 });
+    expect(row.UninheritedURLs).toEqual([IssuerURLField_Enum.AiaURL, IssuerURLField_Enum.CrlURL]);
+    expect(row.KeySpecUnsupported).toBe(true);
+  });
+
   it('keeps replacement IDs and omitted configuration through ceremony requests', async () => {
     for (const operation of [
       { IssuerKey: { ReplaceID: 'old' } },

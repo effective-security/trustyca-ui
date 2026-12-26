@@ -166,6 +166,16 @@
             stays there. ECDSA P-256 is the default; ML-DSA is the post-quantum signature of FIPS
             204, for a hierarchy whose relying parties verify it.
           </p>
+          @if (currentKey(); as key) {
+            <p class="step-note current-key">
+              The current key is {{ key.label }}.
+              @if (key.offered) {
+                The new key starts from it.
+              } @else {
+                The service makes no such key: choose the key of the new issuer.
+              }
+            </p>
+          }
           @if (renewal()?.KeyProvider; as current) {
             <p class="step-note current-provider">
               The current issuer keeps its key in <code>{{ current }}</code

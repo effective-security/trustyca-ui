@@ -48,8 +48,13 @@ import { ceremonyLink } from '../ceremonies/ceremony.model';
 import { ANY_ISSUER, caProfiles } from '../profiles/profile.model';
 import { IssuerProfileActions } from './issuer-profile-actions';
 import { IssuerProfileOptions } from './issuer-profile-options';
-import { IssuerUrlOptions } from './issuer-url-options';
-import { offerUrlDefaults } from './issuer-urls.model';
+import { IssuerUrlOptions, provideIssuerUrlOptions } from './issuer-url-options';
+import {
+  offerUrlDefaults,
+  replaceUninherited,
+  restoreUninherited,
+  uninheritedAddresses,
+} from './issuer-urls.model';
 import { IssuerConfigFormFields } from './issuer-config-form';
 import { loadIssuers } from './issuer-list';
 import {
@@ -70,7 +75,9 @@ import {
   buildIssuerKeyCeremony,
   hasSubject,
   keyLabel,
+  keySpecLabel,
   parseLines,
+  renewalKey,
   requestedSigning,
   signingModes,
   subjectText,
@@ -92,7 +99,7 @@ const subjectRequired: ValidatorFn = (group: AbstractControl): ValidationErrors 
  * ('?type=Root', '?signing=external').
  */
 @Component({
-  providers: [IssuerProfileOptions, IssuerUrlOptions],
+  providers: [IssuerProfileOptions, provideIssuerUrlOptions()],
   selector: 'app-register-issuer',
   imports: [
     FocusInvalid,
@@ -134,6 +141,9 @@ export class RegisterIssuer implements OnInit {
     // The new key starts where the current one lives. A provider no longer offered, or
     // another one that has its name, is dropped.
     this.keyForm.patchValue({ keyProvider: old.KeyProvider });
+    // It starts from the key of the current issuer, when the server makes such a key.
+    const key = renewalKey(old);
+    if (key) this.keyForm.patchValue({ keyAlgo: key.algo, keySize: key.size });
     this.stepper.selectedIndex.set(2);
   }
 
@@ -272,6 +282,23 @@ export class RegisterIssuer implements OnInit {
     this.providers.hasValue() ? this.providers.value() : [],
   );
 
+  /** True when the person keeps the addresses of the current issuer that the server does not copy */
+  readonly keepAddresses = input(false);
+  /** The addresses of the issuer a renewal replaces that the new one has to name */
+  protected readonly uninherited = computed(() => {
+    const old = this.renewal();
+    return old ? uninheritedAddresses(old) : [];
+  });
+  /** The ones the form refuses: none once the person keeps them */
+  private readonly refused = computed(() => (this.keepAddresses() ? [] : this.uninherited()));
+  /** The key of the current issuer in words, and whether the new key can start from it */
+  protected readonly currentKey = computed(() => {
+    const old = this.renewal();
+    return old?.KeySpec
+      ? { label: keySpecLabel(old.KeySpec), offered: renewalKey(old) !== undefined }
+      : undefined;
+  });
+
   /** The values under review, collected when the last step opens */
   protected readonly review = signal<RegisterIssuerValues | undefined>(undefined);
   protected readonly problems = computed(() => {
@@ -315,7 +342,29 @@ export class RegisterIssuer implements OnInit {
         this.keyForm.controls.keySize.setValue(sizes[0]);
       }
     });
-    this.urls.attach(this.configForm);
+    this.urls.attach(this.configForm, undefined, this.refused);
+    // an address the new issuer does not take gives way to the one the server offers,
+    // unless the person keeps the addresses of the current issuer
+    effect(() => {
+      const policies = this.urls.policies();
+      const addresses = this.uninherited();
+      if (!policies || !addresses.length) return;
+      if (this.keepAddresses()) restoreUninherited(this.configForm, policies, addresses);
+      else replaceUninherited(this.configForm, policies, addresses);
+      // the choice can change on Review: what is shown there is what the request sends
+      untracked(() => {
+        if (this.review()) this.review.set(this.collect());
+      });
+    });
+    // a renewal starts from the profile that signed the current certificate, while it is eligible
+    effect(() => {
+      const wanted = this.renewal()?.CAProfile;
+      const control = this.signingForm.controls.profile;
+      const eligible = this.profileOptions().some((p) => p.Label === wanted);
+      if (wanted && eligible && control.pristine && !control.value) {
+        control.setValue(wanted);
+      }
+    });
     // until the user touches it, the configuration is the parent's, with what
     // the server offers for an address the parent has not
     effect(() => {
@@ -432,7 +481,9 @@ export class RegisterIssuer implements OnInit {
     const key = this.keyForm.getRawValue();
     const signing = this.signingForm.getRawValue();
     return {
-      renewal: old ? { id: old.ID, inherit: this.configForm.pristine } : undefined,
+      renewal: old
+        ? { id: old.ID, inherit: this.configForm.pristine && !this.uninherited().length }
+        : undefined,
       projectId: scope.projectId,
       label: scope.label,
       type: this.typeForm.controls.type.value,

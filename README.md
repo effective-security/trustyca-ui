@@ -166,8 +166,11 @@ Use a disposable dev database. Each test signs in with a unique `local+` email
 and leaves its user, organization, project and CA records there. The smoke
 test issues and revokes TLS certificates before and after issuer renewal.
 It checks the downloaded CRLs, the link to the archived issuer and access
-after sign-out. A second test imports a root, checks rejection of key reuse
-and renews it with a new key. It removes the temporary OpenSSL files on exit.
+after sign-out. The renewal starts from the key and CA profile the server
+reports for the current issuer. A second test imports a P-521 root with one
+fixed AIA address, checks that its renewal asks for a key and names that
+address, checks rejection of key reuse and renews it with a new key. It
+removes the temporary OpenSSL files on exit.
 The test browser accepts the dev server's local TLS certificate.
 For cookie mode, start `npm run start:cookie` separately and run
 `TRUSTYCA_SMOKE_URL=https://app.local.trustyca.io:4200 npm run smoke`.
@@ -226,8 +229,10 @@ open registration and `ca.org_key_providers.enabled`. Run
 `npx playwright test e2e/key-providers.spec.ts`. The test uses synthetic AWS
 access keys, verifies and replaces credentials, creates a root issuer in
 the provider, and checks that deletion is refused while the key is in use.
-It follows the provider's audit event back to the Key providers tab. It leaves a fresh organization, provider, project, profile and issuer in the
-disposable environment. The emulator has no STS. AWS roles and Google Cloud
+It follows the provider's audit event back to the Key providers tab, and
+checks that the form offers the AWS role exactly where the provider gets a
+trust policy. It leaves a fresh organization, provider, project, profile and
+issuer in the disposable environment. The emulator has no STS. AWS roles and Google Cloud
 are covered by component tests with fakes.
 
 ## Scripts

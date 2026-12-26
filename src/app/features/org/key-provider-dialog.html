@@ -41,7 +41,9 @@
           [disabled]="op.busy()"
         >
           <mat-option value="access">AWS access key</mat-option>
-          <mat-option value="role">AWS IAM role</mat-option>
+          @if (awsRole !== false) {
+            <mat-option value="role">AWS IAM role</mat-option>
+          }
           @if (!provider) {
             <mat-option value="google">Google Cloud service account</mat-option>
           }
@@ -79,8 +81,10 @@
           </mat-form-field>
         } @else {
           <p>
-            Register first to obtain the external ID and trust policy. If this deployment has no AWS
-            principal, you can add an access key instead.
+            Register first to obtain the external ID and trust policy.
+            @if (awsRole === undefined) {
+              If this deployment has no AWS principal, you can add an access key instead.
+            }
           </p>
         }
       }

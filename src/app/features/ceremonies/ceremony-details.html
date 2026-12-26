@@ -190,6 +190,16 @@
         }
       </div>
     }
+    @if (c.Preview?.ActiveID; as id) {
+      <div class="panel-body renews">
+        <a [routerLink]="['/issuers', id]">View issuer {{ id }}</a>
+        <p>
+          This issuer was Active under the label when the ceremony was requested, with the
+          certificate SHA-256 below: the key renews the label. It may have changed since. The
+          ceremony replaces nothing. The activation of the new issuer names the one it replaces.
+        </p>
+      </div>
+    }
     @if (preview().length > 0) {
       <app-kv-list class="preview-list" [items]="preview()" [wide]="true" />
     } @else {
