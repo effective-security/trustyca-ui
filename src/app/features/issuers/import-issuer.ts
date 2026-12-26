@@ -33,7 +33,7 @@ import { NotifyService } from '../../shared/notify/notify';
 import { PageHeading } from '../../shared/page-heading/page-heading';
 import { ceremonyLink } from '../ceremonies/ceremony.model';
 import { IssuerProfileOptions } from './issuer-profile-options';
-import { IssuerUrlOptions } from './issuer-url-options';
+import { IssuerUrlOptions, provideIssuerUrlOptions } from './issuer-url-options';
 import {
   offerUrlDefaults,
   replaceUninherited,
@@ -59,7 +59,7 @@ const PRIVATE_KEY = pem({ typeSuffix: 'PRIVATE KEY' });
  * console.
  */
 @Component({
-  providers: [IssuerProfileOptions, IssuerUrlOptions],
+  providers: [IssuerProfileOptions, provideIssuerUrlOptions()],
   selector: 'app-import-issuer',
   imports: [
     ReactiveFormsModule,

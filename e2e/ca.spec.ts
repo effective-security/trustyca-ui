@@ -128,11 +128,13 @@ test('import renewal requires a new key and archives the old root', async ({ pag
   }
   try {
     // The address fields take their shape from the metadata of the server.
+    const frame = () =>
+      page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done(null))));
     const settled = async (start: () => Promise<unknown>) => {
       const metadata = page.waitForResponse((r) => r.url().includes('GetServerMetadata'));
       await start();
       await metadata;
-      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done(null))));
+      await frame();
     };
     await settled(() => page.goto('/issuers/import'));
     await page.locator('input[formControlName="label"]').fill('import-root');
@@ -152,7 +154,8 @@ test('import renewal requires a new key and archives the old root', async ({ pag
     const status = page.locator('.issuer-chips app-status-chip');
     await expect(status).toHaveText('Active');
     const old = page.url();
-    await page.locator('.renew-link').click();
+    // The Renew page asks once, for its notice and for either form.
+    await settled(() => page.locator('.renew-link').click());
     if (fixed) {
       // The server reports that the new issuer does not take the fixed address.
       await expect(page.locator('app-renew-issuer .uninherited')).toContainText(fixed);
@@ -162,19 +165,21 @@ test('import renewal requires a new key and archives the old root', async ({ pag
     await expect(page.locator('.current-key')).toContainText('ECDSA P-521');
     await expect(page.locator('.current-key')).toContainText('The service makes no such key');
     await expect(page.locator('.size-select')).toContainText('ECDSA P-256');
-    await settled(() =>
-      page.getByRole('radio', { name: 'Import a certificate and new key' }).check(),
-    );
+    await page.getByRole('radio', { name: 'Import a certificate and new key' }).check();
     await page.getByRole('radio', { name: 'The key in PEM' }).check();
+    await frame();
     if (fixed && (await aia.inputValue()) === fixed) {
       // The server offers no address: the form refuses the old one until another is named.
       await submit(first);
       await expect(page.locator('.aia-url mat-error')).toContainText('does not take this address');
-      await aia.fill(fixed + '/:ISSUER_ID');
+      await aia.fill('http://localhost:8888/v1/cert/renewed-' + id + '/:ISSUER_ID');
     } else if (fixed) {
       // The form put the address the server offers in its place.
       expect(await aia.inputValue()).toContain(':ISSUER_ID');
     }
+    // The address of the new issuer: the one offered, or the one entered. Neither has the old one in it.
+    const named = fixed ? await aia.inputValue() : '';
+    expect(named).not.toContain(fixed || 'no fixed address');
     await submit(first);
     await expect(page.locator('app-import-issuer .request-error')).toContainText(
       /new key|already registered/,
@@ -189,6 +194,7 @@ test('import renewal requires a new key and archives the old root', async ({ pag
       await page.locator('.issuer-tabs').getByText('Configuration', { exact: true }).click();
       const settings = page.locator('app-issuer-configuration');
       await expect(settings).toContainText('AIA issuer URL');
+      await expect(settings).toContainText(named);
       await expect(settings).not.toContainText(fixed);
     }
     await page.goto(old);

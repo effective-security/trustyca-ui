@@ -14,6 +14,7 @@ import {
   normalUrlTemplate,
   notUninherited,
   offerUrlDefaults,
+  keepableAddresses,
   replaceUninherited,
   restoreUninherited,
   suggestedHost,
@@ -218,6 +219,19 @@ describe('issuer URL model', () => {
     expect(edited.controls.AiaURL.value).toBe(ALT);
     // and the choice can be taken back
     replaceUninherited(form, policies, addresses);
+    expect(form.controls.AiaURL.value).toBe(AIA);
+
+    // a request can name what the deployment allows; its list has no exception for a renewal
+    const listed = urlPolicies(IssuerURLs.create({ AiaURL: entry(AIA, [AIA, ALT]) }));
+    expect(keepableAddresses(policies, addresses).map((a) => a.field)).toEqual([
+      'AiaURL',
+      'OcspURL',
+    ]);
+    expect(keepableAddresses(listed, addresses).map((a) => a.field)).toEqual(['OcspURL']);
+    // without an answer of the server all of them count, and the server checks
+    expect(keepableAddresses(undefined, addresses)).toHaveLength(2);
+    // an address the list does not have is not put back
+    restoreUninherited(form, listed, addresses);
     expect(form.controls.AiaURL.value).toBe(AIA);
   });
 });

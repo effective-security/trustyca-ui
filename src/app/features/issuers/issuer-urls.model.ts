@@ -261,16 +261,30 @@ export function replaceUninherited(
 }
 
 /**
+ * The addresses among them that a request can name: the server checks the
+ * settings of a new issuer against the list of the deployment, with no
+ * exception for the address of the issuer it replaces. Without an answer of
+ * the server (undefined) all of them count, and the server checks.
+ */
+export function keepableAddresses(
+  policies: IssuerUrlPolicies | undefined,
+  addresses: readonly UninheritedAddress[],
+): UninheritedAddress[] {
+  return addresses.filter((a) => !policies || urlAccepted(policies[a.field], a.address));
+}
+
+/**
  * Puts the addresses of the current issuer back where the offer of the
  * server took their place: the person chose to keep them. What the person
- * entered stays.
+ * entered stays, and so does the offer for an address the deployment no
+ * longer allows.
  */
 export function restoreUninherited(
   form: IssuerConfigForm,
   policies: IssuerUrlPolicies,
   addresses: readonly UninheritedAddress[],
 ): void {
-  for (const { field, address } of addresses) {
+  for (const { field, address } of keepableAddresses(policies, addresses)) {
     const control = form.controls[field];
     const offer = policies[field].Default;
     if (

@@ -1,4 +1,4 @@
-import { Injectable, computed, effect, inject, resource } from '@angular/core';
+import { Injectable, Provider, computed, effect, inject, resource } from '@angular/core';
 import { RpcError } from '@protobuf-ts/runtime-rpc';
 import { IssuerConfig } from 'src/services/trustyca/protogen/pkix';
 import { CA_SERVICE } from '../../core/api/tokens';
@@ -15,7 +15,8 @@ import {
 
 /**
  * The public addresses the server offers and accepts for an issuer
- * (GetServerMetadata), one answer per form. They are the configuration of
+ * (GetServerMetadata), one answer per form, or per page that has several
+ * forms (provideIssuerUrlOptions). They are the configuration of
  * the server and nothing else: the console never derives an address from
  * its own origin or from the one of the API, which an offline tier or an
  * administrative host would get wrong.
@@ -78,4 +79,17 @@ export class IssuerUrlOptions {
       }
     });
   }
+}
+
+/**
+ * The addresses for a form: the answer of the page around it when that page
+ * asked (the Renew page, which says which addresses can be kept), or one of
+ * its own.
+ */
+export function provideIssuerUrlOptions(): Provider {
+  return {
+    provide: IssuerUrlOptions,
+    useFactory: () =>
+      inject(IssuerUrlOptions, { skipSelf: true, optional: true }) ?? new IssuerUrlOptions(),
+  };
 }

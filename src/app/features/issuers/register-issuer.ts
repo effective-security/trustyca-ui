@@ -48,7 +48,7 @@ import { ceremonyLink } from '../ceremonies/ceremony.model';
 import { ANY_ISSUER, caProfiles } from '../profiles/profile.model';
 import { IssuerProfileActions } from './issuer-profile-actions';
 import { IssuerProfileOptions } from './issuer-profile-options';
-import { IssuerUrlOptions } from './issuer-url-options';
+import { IssuerUrlOptions, provideIssuerUrlOptions } from './issuer-url-options';
 import {
   offerUrlDefaults,
   replaceUninherited,
@@ -99,7 +99,7 @@ const subjectRequired: ValidatorFn = (group: AbstractControl): ValidationErrors 
  * ('?type=Root', '?signing=external').
  */
 @Component({
-  providers: [IssuerProfileOptions, IssuerUrlOptions],
+  providers: [IssuerProfileOptions, provideIssuerUrlOptions()],
   selector: 'app-register-issuer',
   imports: [
     FocusInvalid,
@@ -351,6 +351,10 @@ export class RegisterIssuer implements OnInit {
       if (!policies || !addresses.length) return;
       if (this.keepAddresses()) restoreUninherited(this.configForm, policies, addresses);
       else replaceUninherited(this.configForm, policies, addresses);
+      // the choice can change on Review: what is shown there is what the request sends
+      untracked(() => {
+        if (this.review()) this.review.set(this.collect());
+      });
     });
     // a renewal starts from the profile that signed the current certificate, while it is eligible
     effect(() => {

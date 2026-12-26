@@ -3,10 +3,13 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatRadioModule } from '@angular/material/radio';
 import { ImportIssuer } from './import-issuer';
 import { IssuerPage } from './issuer-page';
-import { uninheritedAddresses } from './issuer-urls.model';
+import { IssuerUrlOptions } from './issuer-url-options';
+import { keepableAddresses, uninheritedAddresses } from './issuer-urls.model';
 import { RegisterIssuer } from './register-issuer';
 
 @Component({
+  // one answer of the server for the notice and for either form
+  providers: [IssuerUrlOptions],
   selector: 'app-renew-issuer',
   imports: [ImportIssuer, RegisterIssuer, MatCheckboxModule, MatRadioModule],
   template: `
@@ -31,20 +34,31 @@ import { RegisterIssuer } from './register-issuer';
                   settings and allowed profiles as they are shown.
                 </p>
                 <ul>
-                  @for (a of uninherited(); track a.field) {
+                  @for (a of addresses(); track a.field) {
                     <li>
                       {{ a.name }} <code>{{ a.address }}</code
                       >: {{ a.reason }}.
+                      @if (!a.allowed) {
+                        <span class="not-allowed"
+                          >This deployment no longer allows it: choose another address, or
+                          none.</span
+                        >
+                      }
                     </li>
                   }
                 </ul>
-                <mat-checkbox
-                  class="keep-addresses"
-                  [checked]="keep()"
-                  (change)="keep.set($event.checked)"
-                  >Keep these addresses for the new issuer: its certificates point where those of
-                  the current issuer do</mat-checkbox
-                >
+                @if (keepable()) {
+                  <mat-checkbox
+                    class="keep-addresses"
+                    [checked]="keep()"
+                    (change)="keep.set($event.checked)"
+                    >{{
+                      keepable() === addresses().length
+                        ? 'Keep these addresses for the new issuer'
+                        : 'Keep the addresses this deployment allows for the new issuer'
+                    }}: its certificates point where those of the current issuer do</mat-checkbox
+                  >
+                }
               </div>
             } @else {
               <p>
@@ -118,9 +132,21 @@ export class RenewIssuer {
   protected readonly method = signal<'generate' | 'import'>('generate');
   /** The person keeps the addresses the server does not copy: the request names them */
   protected readonly keep = signal(false);
+  private readonly urls = inject(IssuerUrlOptions);
   /** The addresses the new issuer has to name: the server does not copy them */
   protected readonly uninherited = computed(() => {
     const old = this.page.current();
     return old ? uninheritedAddresses(old) : [];
   });
+  /** Each with whether a request can name it: the list of the deployment has no exception for a renewal */
+  protected readonly addresses = computed(() => {
+    const allowed = keepableAddresses(this.urls.policies(), this.uninherited());
+    return this.uninherited().map((a) => ({ ...a, allowed: allowed.includes(a) }));
+  });
+  /** How many can be kept; none until the server answered or failed to, and then it checks */
+  protected readonly keepable = computed(() =>
+    this.urls.policies() || this.urls.error()
+      ? this.addresses().filter((a) => a.allowed).length
+      : 0,
+  );
 }

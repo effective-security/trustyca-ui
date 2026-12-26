@@ -460,8 +460,14 @@ are asked for as ceremonies (section 8.10) and the page opens the ceremony.
     old address and refuses it until the person enters another or clears it.
     The server takes such an address when the request names it, so the
     notice has a choice to keep these addresses: it puts them back and the
-    form accepts them. The request then always sends `Config`: the server
-    would refuse to inherit.
+    form accepts them. The list of a deployment has no exception for the
+    address of the issuer a renewal replaces, so the choice covers only the
+    addresses the list still allows. The notice says which ones must change,
+    and offers no choice when none can be kept. The notice and both forms
+    read one answer of `GetServerMetadata`. A change of the choice on
+    Review collects the values again, so the review shows what the request
+    sends. The request then always sends `Config`: the server would refuse
+    to inherit.
   - Registration with a local signer and import send `ReplaceID`. For external
     signing, registration first creates a Pending key without `ReplaceID`.
     Activation resolves the label in the Pending issuer's scope and asks for

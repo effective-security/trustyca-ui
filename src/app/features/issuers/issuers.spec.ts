@@ -1631,7 +1631,7 @@ describe('Issuers', () => {
       for (let n = 0; n < 4; n++) await next(h);
       expect(step(h)).toBe('Configuration');
       expect(texts(el, '.ocsp-url mat-error')).toEqual([
-        'The new issuer does not take this address of the current one: enter another or none, or choose to keep these addresses above.',
+        'The new issuer does not take this address of the current one: enter another or none, or choose to keep it above.',
       ]);
       setValue(el.querySelector('.ocsp-url input'), 'http://ca.acme.test/ocsp/:ISSUER_ID');
       await next(h);
@@ -1671,6 +1671,92 @@ describe('Issuers', () => {
         AiaURL: FIXED,
         AllowedProfiles: ISSUER_CONFIG.AllowedProfiles,
       });
+    });
+
+    it('shows on Review the address the request sends when the choice to keep it changes there', async () => {
+      const FIXED = 'http://ca.acme.test/issuing.crt';
+      api.ca.issuers[0].Config = IssuerConfig.create({ ...ISSUER_CONFIG, AiaURL: FIXED });
+      api.ca.issuers[0].UninheritedURLs = [IssuerURLField_Enum.AiaURL];
+      api.ca.issuerUrls = IssuerURLs.create({
+        AiaURL: urlTemplates(PKI_AIA),
+        OcspURL: urlTemplates(),
+        CrlURL: urlTemplates(),
+      });
+      const h = await open('/issuers/i1/renew');
+      const el = page(h);
+      setValue(el.querySelector('input[formControlName="CommonName"]'), 'New CA');
+      for (let n = 0; n < 4; n++) await next(h);
+      expect(step(h)).toBe('Review');
+      expect(texts(el, '.review .kv-list dd')).toContain(PKI_AIA);
+      click(el, '.keep-addresses input');
+      await flush(h);
+      // the review follows the form: it never shows another address than the request names
+      expect(texts(el, '.review .kv-list dd')).toContain(FIXED);
+      expect(texts(el, '.review .kv-list dd')).not.toContain(PKI_AIA);
+      click(el, '.keep-addresses input');
+      await flush(h);
+      expect(texts(el, '.review .kv-list dd')).toContain(PKI_AIA);
+      click(el, '.register-button');
+      await flush(h);
+      expect(api.ca.createCeremony.mock.calls[0][0].IssuerKey?.Config?.AiaURL).toBe(PKI_AIA);
+    });
+
+    it('keeps only the addresses the deployment still allows, and says which must change', async () => {
+      const FIXED = 'http://ca.acme.test/issuing.crt';
+      const FIXED_CRL = 'http://ca.acme.test/issuing.crl';
+      api.ca.issuers[0].Config = IssuerConfig.create({
+        ...ISSUER_CONFIG,
+        AiaURL: FIXED,
+        CrlURL: FIXED_CRL,
+      });
+      api.ca.issuers[0].UninheritedURLs = [IssuerURLField_Enum.AiaURL, IssuerURLField_Enum.CrlURL];
+      // the list of the deployment has no exception for the address of the issuer a renewal replaces
+      api.ca.issuerUrls = IssuerURLs.create({
+        AiaURL: urlTemplates(PKI_AIA, [PKI_AIA]),
+        OcspURL: urlTemplates(),
+        CrlURL: urlTemplates(PKI_CRL),
+      });
+      const h = await open('/issuers/i1/renew');
+      const el = page(h);
+      // one answer of the server serves the notice and the form
+      expect(api.ca.getServerMetadata).toHaveBeenCalledTimes(1);
+      const notes = texts(el, '.uninherited li');
+      expect(notes[0]).toContain(FIXED);
+      expect(notes[0]).toContain('This deployment no longer allows it');
+      expect(notes[1]).toContain(FIXED_CRL);
+      expect(notes[1]).not.toContain('no longer allows');
+      expect(el.querySelector('.keep-addresses')?.textContent).toContain(
+        'Keep the addresses this deployment allows for the new issuer',
+      );
+      click(el, '.keep-addresses input');
+      await flush(h);
+      setValue(el.querySelector('input[formControlName="CommonName"]'), 'New CA');
+      for (let n = 0; n < 4; n++) await next(h);
+      // the form stays valid: the refused address is not put back
+      expect(step(h)).toBe('Review');
+      click(el, '.register-button');
+      await flush(h);
+      expect(api.ca.createCeremony.mock.calls[0][0].IssuerKey?.Config).toMatchObject({
+        AiaURL: PKI_AIA,
+        CrlURL: FIXED_CRL,
+      });
+    });
+
+    it('offers no choice to keep when the deployment allows none of the addresses', async () => {
+      const FIXED = 'http://ca.acme.test/issuing.crt';
+      api.ca.issuers[0].Config = IssuerConfig.create({ ...ISSUER_CONFIG, AiaURL: FIXED });
+      api.ca.issuers[0].UninheritedURLs = [IssuerURLField_Enum.AiaURL];
+      api.ca.issuerUrls = IssuerURLs.create({
+        AiaURL: urlTemplates(PKI_AIA, [PKI_AIA]),
+        OcspURL: urlTemplates(),
+        CrlURL: urlTemplates(),
+      });
+      const h = await open('/issuers/i1/renew');
+      const el = page(h);
+      expect(el.querySelector('.uninherited li')?.textContent).toContain(
+        'This deployment no longer allows it',
+      );
+      expect(el.querySelector('.keep-addresses')).toBeNull();
     });
 
     it('does not start a renewal in another provider that has the name of the current one', async () => {
@@ -1938,7 +2024,7 @@ describe('Issuers', () => {
       await flush(h);
       expect(api.ca.createCeremony).not.toHaveBeenCalled();
       expect(texts(el, '.crl-url mat-error')).toEqual([
-        'The new issuer does not take this address of the current one: enter another or none, or choose to keep these addresses above.',
+        'The new issuer does not take this address of the current one: enter another or none, or choose to keep it above.',
       ]);
       // no address is a choice too: the certificates of the new issuer carry none
       setValue(el.querySelector('.crl-url input'), '');
