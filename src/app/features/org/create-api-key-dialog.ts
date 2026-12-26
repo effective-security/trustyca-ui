@@ -90,8 +90,12 @@ const futureDay: ValidatorFn = (control) =>
             @if (tenant.hasOrgWideRole()) {
               <mat-option value="">Org-wide</mat-option>
             }
-            @for (project of tenant.selectableProjects(); track project.ID) {
-              <mat-option [value]="project.ID">{{ project.Name || project.Alias }}</mat-option>
+            @if (tenant.selectableProjects().length) {
+              <mat-optgroup label="Projects">
+                @for (project of tenant.selectableProjects(); track project.ID) {
+                  <mat-option [value]="project.ID">{{ project.Name || project.Alias }}</mat-option>
+                }
+              </mat-optgroup>
             }
           </mat-select>
           <mat-hint>A key of a project signs in to that project only.</mat-hint>

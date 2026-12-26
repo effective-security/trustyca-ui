@@ -34,6 +34,7 @@ import { Issuer, AuthorityType_Enum, IssuerStatus_Enum } from 'src/services/trus
 import { CA_SERVICE } from '../../core/api/tokens';
 import { AuthStore } from '../../core/auth/auth.store';
 import { TenantStore } from '../../core/tenant/tenant.store';
+import { setupReturn } from '../../core/setup-navigation';
 import { FocusInvalid } from '../../shared/forms/focus-invalid';
 import { Operation } from '../../shared/ca-state/operation';
 import { RequestError } from '../../shared/ca-state/request-error';
@@ -470,7 +471,9 @@ export class RegisterIssuer implements OnInit {
     );
     if (ceremony) {
       const link = ceremonyLink(ceremony);
-      await this.router.navigate([...link.commands], { queryParams: link.queryParams });
+      await this.router.navigate([...link.commands], {
+        queryParams: { ...link.queryParams, ...setupReturn(this.router) },
+      });
     }
   }
 

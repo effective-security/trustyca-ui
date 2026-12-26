@@ -2,17 +2,19 @@ import { BreakpointObserver } from '@angular/cdk/layout';
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   computed,
   effect,
   inject,
   resource,
   signal,
+  viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatMenuModule } from '@angular/material/menu';
-import { MatSidenavModule } from '@angular/material/sidenav';
+import { MatSidenavContent, MatSidenavModule } from '@angular/material/sidenav';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -23,6 +25,7 @@ import { AuthStore } from '../core/auth/auth.store';
 import { safeReturnUrl } from '../core/auth/return-url';
 import { TenantStore } from '../core/tenant/tenant.store';
 import { PreferencesStore } from '../core/preferences/preferences.store';
+import { SETUP_ROUTE, setupReturn } from '../core/setup-navigation';
 import { Brand } from '../shared/brand/brand';
 import { Icon, IconName } from '../shared/icon/icon';
 import { NotifyService } from '../shared/notify/notify';
@@ -115,6 +118,12 @@ export class ConsoleLayout {
     { initialValue: this.router.url },
   );
 
+  protected readonly setupRoute = SETUP_ROUTE;
+  private readonly content = viewChild(MatSidenavContent, { read: ElementRef<HTMLElement> });
+  protected readonly fromSetup = computed(
+    () => this.currentPath().split(/[?#]/)[0] !== SETUP_ROUTE && setupReturn(this.router),
+  );
+
   /** The navigation without the entries the caller scope denies */
   protected readonly navigation = computed<NavGroup[]>(() =>
     NAVIGATION.map((group) => ({
@@ -167,6 +176,13 @@ export class ConsoleLayout {
   }));
 
   constructor() {
+    // The sidenav keeps its scroll position when the outlet changes pages.
+    effect(() => {
+      const content = this.content()?.nativeElement;
+      if (content && (this.currentPath() === SETUP_ROUTE || this.fromSetup())) {
+        content.scrollTop = 0;
+      }
+    });
     // the caller scope and the org follow the org of the session
     effect(() => {
       if (this.session.orgId()) {

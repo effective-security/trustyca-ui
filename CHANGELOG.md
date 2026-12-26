@@ -8,6 +8,9 @@
   project, switch organizations and set a preferred starting project.
 - Use the setup guide to prepare each CA tier. Request, review, approve and
   execute ceremonies for issuer keys, CA signing, activation and policy changes.
+  Follow **Back to Setup guide** to resume setup after a step.
+- Enter a project name first and leave the alias blank for the server to
+  generate it. Scope menus group project names under **Projects**.
 - Register or import issuers, manage trust anchors, copy certificate profiles
   from the server catalog and configure public issuer URLs.
 - Renew an issuer under the same label by registration, import or external
@@ -22,6 +25,9 @@
 - Review the trust map, expiry charts and pending work on the dashboard.
   Manage members, invitations, API keys and approval policies, and inspect
   organization audit events.
+- Members and Audit now include organization-wide invitations and events
+  when a project is selected. People with organization access can narrow
+  either list to the selected project.
 - Owners can manage AWS and Google Cloud key providers in Organization,
   inspect AWS trust policies and role checks, and review provider events in
   Audit. Admins can choose organization providers for issuer keys and URI imports.

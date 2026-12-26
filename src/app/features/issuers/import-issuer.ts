@@ -23,6 +23,7 @@ import { Issuer, AuthorityType_Enum } from 'src/services/trustyca/protogen/pkix'
 import { CA_SERVICE } from '../../core/api/tokens';
 import { AuthStore } from '../../core/auth/auth.store';
 import { TenantStore } from '../../core/tenant/tenant.store';
+import { setupReturn } from '../../core/setup-navigation';
 import { Operation } from '../../shared/ca-state/operation';
 import { RequestError } from '../../shared/ca-state/request-error';
 import { PemInput } from '../../shared/forms/pem-input';
@@ -229,7 +230,9 @@ export class ImportIssuer implements OnInit {
       );
       if (ceremony) {
         const link = ceremonyLink(ceremony);
-        await this.router.navigate([...link.commands], { queryParams: link.queryParams });
+        await this.router.navigate([...link.commands], {
+          queryParams: { ...link.queryParams, ...setupReturn(this.router) },
+        });
       }
       return;
     }
@@ -241,7 +244,9 @@ export class ImportIssuer implements OnInit {
         this.tenant.rememberIssuerLabels([[issuer.SKID, issuer.Label]]);
       }
       this.notify.info(`Issuer ${issuer.Label} imported`);
-      await this.router.navigate(['/issuers', issuer.ID]);
+      await this.router.navigate(['/issuers', issuer.ID], {
+        queryParams: setupReturn(this.router),
+      });
     }
   }
 }

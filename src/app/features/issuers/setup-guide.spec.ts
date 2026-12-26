@@ -95,14 +95,17 @@ describe('Setup guide', () => {
     ]);
     expect(texts(el, '.step-optional').length).toBe(2);
     expect(links(el, 'authority')).toEqual([
-      ['Request an issuing CA', '/issuers/register?type=Issuing&signing=external'],
-      ['Request an intermediate CA', '/issuers/register?type=Intermediate&signing=external'],
-      ['Create a root', '/issuers/register?type=Root'],
-      ['Import a CA', '/issuers/import'],
+      ['Request an issuing CA', '/issuers/register?type=Issuing&signing=external&return=setup'],
+      [
+        'Request an intermediate CA',
+        '/issuers/register?type=Intermediate&signing=external&return=setup',
+      ],
+      ['Create a root', '/issuers/register?type=Root&return=setup'],
+      ['Import a CA', '/issuers/import?return=setup'],
     ]);
     expect(links(el, 'policy')).toEqual([
-      ['Approvals', '/org/approvals'],
-      ['Members', '/org/members'],
+      ['Approvals', '/org/approvals?return=setup'],
+      ['Members', '/org/members?return=setup'],
     ]);
     expect(el.querySelector('.setup-done')).toBeNull();
     // the ceremonies that wait, by status: found however many have ended since
@@ -113,9 +116,31 @@ describe('Setup guide', () => {
     ]);
 
     // the usual production case: the key here, the certificate from the parent tier
+    const content = el.querySelector<HTMLElement>('mat-sidenav-content')!;
+    content.scrollTop = 450;
     click(el, '.step-authority .step-actions a');
     await flush(h);
-    expect(url()).toBe('/issuers/register?type=Issuing&signing=external');
+    expect(url()).toBe('/issuers/register?type=Issuing&signing=external&return=setup');
+    expect(content.scrollTop).toBe(0);
+    expect(texts(el, '.setup-return')).toEqual(['Back to Setup guide']);
+  });
+
+  it('keeps a way back through the organization tabs and ignores unknown return targets', async () => {
+    const h = await open('/issuers/setup');
+    const el = page(h);
+    click(el, '.step-org .step-actions a');
+    await flush(h);
+    expect(url()).toBe('/org/general?return=setup');
+    click(el, 'a[mat-tab-link][href^="/org/projects"]');
+    await flush(h);
+    expect(url()).toBe('/org/projects?return=setup');
+    click(el, '.setup-return');
+    await flush(h);
+    expect(url()).toBe('/issuers/setup');
+    expect(el.querySelector('.setup-return')).toBeNull();
+    await h.navigateByUrl('/org/projects?return=https://example.com');
+    await flush(h);
+    expect(el.querySelector('.setup-return')).toBeNull();
   });
 
   it('follows the ceremony and the request of the first issuer', async () => {
@@ -138,8 +163,8 @@ describe('Setup guide', () => {
       '2 approvals: a key operation waits for 2 people, the requester among them.',
     ]);
     expect(links(el, 'authority')).toEqual([
-      ['Open the ceremony', '/ceremonies/cm10'],
-      ['Ceremonies', '/ceremonies'],
+      ['Open the ceremony', '/ceremonies/cm10?return=setup'],
+      ['Ceremonies', '/ceremonies?return=setup'],
     ]);
 
     // approved by a second person and executed elsewhere: the issuer waits for its certificate
@@ -152,10 +177,12 @@ describe('Setup guide', () => {
     expect(texts(el, '.step-authority .step-summary')).toEqual([
       'issuing has its key and waits for its certificate.',
     ]);
-    expect(links(el, 'authority')).toEqual([['Open the request', `/issuers/${made.ID}/chain`]]);
+    expect(links(el, 'authority')).toEqual([
+      ['Open the request', `/issuers/${made.ID}/chain?return=setup`],
+    ]);
     click(el, '.step-authority .step-actions a');
     await flush(h);
-    expect(url()).toBe(`/issuers/${made.ID}/chain`);
+    expect(url()).toBe(`/issuers/${made.ID}/chain?return=setup`);
     expect(el.querySelector('.csr-digest')).not.toBeNull();
   });
 
@@ -189,7 +216,7 @@ describe('Setup guide', () => {
     expect(summary()).toContain('approved and waits to be executed');
     click(el, '.step-authority .step-actions a');
     await flush(h);
-    expect(url()).toBe(`/ceremonies/${c.ID}?project=p1`);
+    expect(url()).toBe(`/ceremonies/${c.ID}?project=p1&return=setup`);
     expect(texts(el, '.approvals-tag')).toEqual(['2 of 2 approvals']);
     expect(api.ca.executeCeremony).not.toHaveBeenCalled();
     click(el, '.execute-button');
@@ -240,8 +267,8 @@ describe('Setup guide', () => {
       'An end-entity certificate was issued: web.',
     ]);
     expect(links(el, 'certificate')).toEqual([
-      ['Open the certificate', '/certificates/c9'],
-      ['Certificates', '/certificates'],
+      ['Open the certificate', '/certificates/c9?return=setup'],
+      ['Certificates', '/certificates?return=setup'],
     ]);
   });
 
@@ -268,7 +295,7 @@ describe('Setup guide', () => {
     );
     expect(links(el, 'certificate')[0]).toEqual([
       'Issue certificate',
-      '/certificates/issue?project=&profile=server',
+      '/certificates/issue?project=&profile=server&return=setup',
     ]);
   });
 
@@ -315,8 +342,8 @@ describe('Setup guide', () => {
     const el = page(h);
     expect(texts(el, '.step-certificate app-status-chip')).toEqual(['Next']);
     expect(links(el, 'certificate')).toEqual([
-      ['Issue certificate', '/certificates/issue?project=&profile=server'],
-      ['Certificates', '/certificates'],
+      ['Issue certificate', '/certificates/issue?project=&profile=server&return=setup'],
+      ['Certificates', '/certificates?return=setup'],
     ]);
   });
 
@@ -340,10 +367,13 @@ describe('Setup guide', () => {
     );
     expect(chips(el)[3]).toBe('Waiting');
     expect(el.textContent).toContain('waits for approvals (1 of 2)');
-    expect(links(el, 'authority')[0]).toEqual(['Open the ceremony', '/ceremonies/cm10?project=p2']);
+    expect(links(el, 'authority')[0]).toEqual([
+      'Open the ceremony',
+      '/ceremonies/cm10?project=p2&return=setup',
+    ]);
     click(el, '.step-authority .step-actions a');
     await flush(h);
-    expect(url()).toBe('/ceremonies/cm10?project=p2');
+    expect(url()).toBe('/ceremonies/cm10?project=p2&return=setup');
     expect(api.ca.executeCeremony).not.toHaveBeenCalled();
   });
 

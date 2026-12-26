@@ -95,8 +95,12 @@ const DATE_FORMAT_NAMES: Record<DateFormat, string> = {
             @if (tenant.hasOrgWideRole()) {
               <mat-option [value]="allProjects">All projects</mat-option>
             }
-            @for (project of tenant.selectableProjects(); track project.ID) {
-              <mat-option [value]="project.ID">{{ project.Name || project.Alias }}</mat-option>
+            @if (tenant.selectableProjects().length) {
+              <mat-optgroup label="Projects">
+                @for (project of tenant.selectableProjects(); track project.ID) {
+                  <mat-option [value]="project.ID">{{ project.Name || project.Alias }}</mat-option>
+                }
+              </mat-optgroup>
             }
             @if (missingProject(); as id) {
               <mat-option [value]="id">A project that is not available any more</mat-option>

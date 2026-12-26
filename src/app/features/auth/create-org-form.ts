@@ -7,6 +7,7 @@ import { Router } from '@angular/router';
 import { Org } from 'src/services/trustyca/protogen/orgs';
 import { ORGS_SERVICE } from '../../core/api/tokens';
 import { AuthStore } from '../../core/auth/auth.store';
+import { SETUP_ROUTE } from '../../core/setup-navigation';
 import { Operation } from '../../shared/ca-state/operation';
 import { RequestError } from '../../shared/ca-state/request-error';
 import { maxBytes } from '../../shared/forms/validators';
@@ -16,8 +17,6 @@ import { textControl } from '../../shared/forms/controls';
 const MAX_NAME = 64;
 /** The notice of a session whose org gives no role */
 const NO_ROLE_ROUTE = '/auth/norole';
-/** Where a new org starts: the guide that leads to its first issuer */
-export const SETUP_ROUTE = '/issuers/setup';
 
 /**
  * The first step of the onboarding (DESIGN.md section 8.9): RegisterOrg

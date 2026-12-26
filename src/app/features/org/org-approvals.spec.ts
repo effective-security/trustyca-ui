@@ -219,7 +219,7 @@ describe('Organization approvals', () => {
   });
 
   it('shows a project that inherits, and gives it a policy of its own', async () => {
-    const h = await open('/org/approvals');
+    const h = await open('/org/approvals?return=setup');
     const el = page(h);
     await select(h, 'Payments');
     expect(api.ca.getPolicy).toHaveBeenLastCalledWith({ ProjectID: 'p1' });
@@ -236,7 +236,8 @@ describe('Organization approvals', () => {
       Description: '',
       PolicyChange: { ProjectID: 'p1', Approvals: 1, CeremonyTTL: '168h' },
     });
-    expect(url()).toBe('/ceremonies/cm10?project=p1');
+    expect(url()).toBe('/ceremonies/cm10?project=p1&return=setup');
+    expect(texts(el, '.setup-return')).toEqual(['Back to Setup guide']);
     click(el, '.execute-button');
     await flush(h);
     click(document.querySelector('app-confirm-dialog'), '.confirm-button');

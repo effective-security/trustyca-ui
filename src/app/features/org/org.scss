@@ -9,6 +9,11 @@
   gap: 12px;
   flex-shrink: 0;
 }
+.project-only {
+  margin: 6px 0 0 -6px;
+  --mat-checkbox-label-text-size: 12px;
+  --mat-checkbox-state-layer-size: 32px;
+}
 .panel-tools button app-icon,
 .register-button app-icon {
   width: 15px;

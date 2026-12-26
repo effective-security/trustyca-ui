@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { MatTabsModule } from '@angular/material/tabs';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthStore } from '../../core/auth/auth.store';
+import { setupReturn } from '../../core/setup-navigation';
 import { PageHeading } from '../../shared/page-heading/page-heading';
 import { enumName } from '../../shared/pipes/enum-name.pipe';
 
@@ -36,6 +37,7 @@ const TABS: readonly OrgTab[] = [
         <a
           mat-tab-link
           [routerLink]="tab.path"
+          [queryParams]="returnParams()"
           routerLinkActive
           #active="routerLinkActive"
           [active]="active.isActive"
@@ -53,6 +55,8 @@ const TABS: readonly OrgTab[] = [
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Organization {
+  private readonly router = inject(Router);
+  protected readonly returnParams = computed(() => setupReturn(this.router));
   protected readonly session = inject(AuthStore);
   protected readonly orgName = computed(() => {
     const org = this.session.org();

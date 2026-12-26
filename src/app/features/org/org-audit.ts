@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -23,6 +24,7 @@ import {
   eventTarget,
   rangeError,
 } from './events.model';
+import { OrgListScope } from './org-list-scope';
 
 const TYPE_GROUPS = EVENT_GROUPS.map((group) => ({
   label: group.label,
@@ -44,6 +46,7 @@ interface EventListParams extends EventFilters {
   selector: 'app-org-audit',
   imports: [
     MatButtonModule,
+    MatCheckboxModule,
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
@@ -63,6 +66,7 @@ export class OrgAudit {
   private readonly orgs = inject(ORGS_SERVICE);
   protected readonly session = inject(AuthStore);
   protected readonly tenant = inject(TenantStore);
+  protected readonly scope = new OrgListScope();
   protected readonly typeGroups = TYPE_GROUPS;
   protected readonly anyType = EventType_Enum.Unknown;
 
@@ -82,7 +86,7 @@ export class OrgAudit {
       return orgId && this.canRead() && !this.rangeError()
         ? {
             orgId,
-            projectId: this.tenant.projectId(),
+            projectId: this.scope.projectId(),
             type: this.type(),
             from: this.from(),
             to: this.to(),
@@ -97,13 +101,18 @@ export class OrgAudit {
   });
 
   protected readonly filtered = computed(
-    () => this.type() !== EventType_Enum.Unknown || this.from() !== '' || this.to() !== '',
+    () =>
+      this.scope.filtered() ||
+      this.type() !== EventType_Enum.Unknown ||
+      this.from() !== '' ||
+      this.to() !== '',
   );
   protected readonly rowId = (e: Event): string => e.ID;
   protected readonly actor = eventActor;
   protected readonly target = eventTarget;
 
   protected clearFilters(): void {
+    this.scope.projectOnly.set(false);
     this.type.set(EventType_Enum.Unknown);
     this.from.set('');
     this.to.set('');

@@ -570,7 +570,7 @@ export function setupSteps(input: SetupInput): SetupStep[] {
       optional: false,
       summary: `${input.orgName || 'The organization'} exists, and you are a member.`,
       notes: [],
-      actions: [{ label: 'Organization', commands: ['/org'] }],
+      actions: [{ label: 'Organization', commands: ['/org', 'general'] }],
     },
     policyStep(scoped),
     projectsStep(input),
