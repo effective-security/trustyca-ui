@@ -17,6 +17,7 @@ import { isCaUnavailable } from 'src/services/trustyca/rpc/errors';
 import { CA_SERVICE } from '../../core/api/tokens';
 import { AuthStore } from '../../core/auth/auth.store';
 import { TenantStore } from '../../core/tenant/tenant.store';
+import { setupReturn } from '../../core/setup-navigation';
 import { CaUnavailable } from '../../shared/ca-state/ca-unavailable';
 import { Operation } from '../../shared/ca-state/operation';
 import { RequestError } from '../../shared/ca-state/request-error';
@@ -201,7 +202,9 @@ export class OrgApprovals {
     );
     if (ceremony) {
       const link = ceremonyLink(ceremony);
-      await this.router.navigate([...link.commands], { queryParams: link.queryParams });
+      await this.router.navigate([...link.commands], {
+        queryParams: { ...link.queryParams, ...setupReturn(this.router) },
+      });
     }
   }
 }

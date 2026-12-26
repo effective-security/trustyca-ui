@@ -5,11 +5,11 @@ import { Router } from '@angular/router';
 import { ORGS_SERVICE } from '../../core/api/tokens';
 import { AuthStore } from '../../core/auth/auth.store';
 import { TenantStore } from '../../core/tenant/tenant.store';
+import { SETUP_ROUTE } from '../../core/setup-navigation';
 import { Operation } from '../../shared/ca-state/operation';
 import { RequestError } from '../../shared/ca-state/request-error';
 import { ProjectFields, projectForm } from '../org/project-fields';
 import { AuthLayout } from './auth-layout';
-import { SETUP_ROUTE } from './create-org-form';
 
 @Component({
   selector: 'app-first-project',

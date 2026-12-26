@@ -18,6 +18,7 @@ import { Router, RouterLink } from '@angular/router';
 import { merge } from 'rxjs';
 import { IssuerStatus_Enum } from 'src/services/trustyca/protogen/pkix';
 import { CA_SERVICE } from '../../core/api/tokens';
+import { setupReturn } from '../../core/setup-navigation';
 import { Operation } from '../../shared/ca-state/operation';
 import { RequestError } from '../../shared/ca-state/request-error';
 import { textControl } from '../../shared/forms/controls';
@@ -152,7 +153,9 @@ export class SignRequest {
     });
     if (ceremony) {
       const link = ceremonyLink(ceremony);
-      await this.router.navigate([...link.commands], { queryParams: link.queryParams });
+      await this.router.navigate([...link.commands], {
+        queryParams: { ...link.queryParams, ...setupReturn(this.router) },
+      });
     }
   }
 }

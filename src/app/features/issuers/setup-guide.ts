@@ -8,6 +8,7 @@ import { INITIAL_CURSOR, loadAllPages } from '../../core/api/paged-resource';
 import { CA_SERVICE } from '../../core/api/tokens';
 import { AuthStore } from '../../core/auth/auth.store';
 import { TenantStore } from '../../core/tenant/tenant.store';
+import { SETUP_RETURN } from '../../core/setup-navigation';
 import { CaUnavailable } from '../../shared/ca-state/ca-unavailable';
 import { RequestError } from '../../shared/ca-state/request-error';
 import { Icon } from '../../shared/icon/icon';
@@ -233,6 +234,8 @@ export class SetupGuide {
 
   /** The links of a step the caller may follow */
   protected actions(step: SetupStep): SetupAction[] {
-    return step.actions.filter((a) => (a.requires ?? []).every((m) => this.session.can(m)));
+    return step.actions
+      .filter((a) => (a.requires ?? []).every((m) => this.session.can(m)))
+      .map((a) => ({ ...a, queryParams: { ...a.queryParams, ...SETUP_RETURN } }));
   }
 }

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
 import { firstValueFrom } from 'rxjs';
 import { AddMemberResponse, Invite, Membership } from 'src/services/trustyca/protogen/orgs';
@@ -18,6 +19,7 @@ import { StatusChip } from '../../shared/status-chip/status-chip';
 import { AddMemberDialog } from './add-member-dialog';
 import { ChangeRoleDialog } from './change-role-dialog';
 import { MemberRow, canManage, grantableRoles, isInvite, isLastOwner } from './members.model';
+import { OrgListScope } from './org-list-scope';
 
 /**
  * The Members tab (DESIGN.md section 8.7): the grants and the invitations
@@ -27,7 +29,16 @@ import { MemberRow, canManage, grantableRoles, isInvite, isLastOwner } from './m
  */
 @Component({
   selector: 'app-org-members',
-  imports: [MatButtonModule, ColumnDef, DataTable, EnumNamePipe, Icon, Rfc3339DatePipe, StatusChip],
+  imports: [
+    MatButtonModule,
+    MatCheckboxModule,
+    ColumnDef,
+    DataTable,
+    EnumNamePipe,
+    Icon,
+    Rfc3339DatePipe,
+    StatusChip,
+  ],
   templateUrl: './org-members.html',
   styleUrl: './org.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -39,6 +50,7 @@ export class OrgMembers {
   private readonly notify = inject(NotifyService);
   private readonly confirm = inject(ConfirmService);
   protected readonly tenant = inject(TenantStore);
+  protected readonly scope = new OrgListScope();
   protected readonly canRead = computed(() => this.session.can('/pb.Orgs/GetMembers'));
   protected readonly canAdd = computed(() => this.session.can('/pb.Orgs/AddMember'));
   private readonly canChange = computed(() => this.session.can('/pb.Orgs/ChangeMemberRole'));
@@ -54,7 +66,7 @@ export class OrgMembers {
       this.canRead() && this.session.orgId()
         ? {
             orgId: this.session.orgId(),
-            projectId: this.tenant.projectId(),
+            projectId: this.scope.projectId(),
           }
         : undefined,
     loader: ({ params }) => this.orgs.getMembers({ ProjectID: params.projectId }),
@@ -119,6 +131,11 @@ export class OrgMembers {
         this.notify.info(
           `${action} for ${grant.Email} · ${this.tenant.scopeLabel(grant.ProjectID)}`,
         );
+        // A grant outside the filtered project would disappear on refresh.
+        if (this.scope.filtered() && grant.ProjectID !== this.scope.projectId()) {
+          this.scope.projectOnly.set(false);
+          return;
+        }
       }
       this.members.reload();
     }

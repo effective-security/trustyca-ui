@@ -80,8 +80,12 @@ const MAX_LABEL = 64;
             @if (tenant.hasOrgWideRole()) {
               <mat-option value="">Org-wide</mat-option>
             }
-            @for (p of tenant.selectableProjects(); track p.ID) {
-              <mat-option [value]="p.ID">{{ p.Name || p.Alias }}</mat-option>
+            @if (tenant.selectableProjects().length) {
+              <mat-optgroup label="Projects">
+                @for (p of tenant.selectableProjects(); track p.ID) {
+                  <mat-option [value]="p.ID">{{ p.Name || p.Alias }}</mat-option>
+                }
+              </mat-optgroup>
             }
           </mat-select>
           <mat-hint>An org-wide profile is inherited by every project.</mat-hint>

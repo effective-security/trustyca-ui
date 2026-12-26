@@ -23,9 +23,11 @@
           @if (tenant.hasOrgWideRole()) {
             <mat-option value="">The organization</mat-option>
           }
-          @for (p of tenant.selectableProjects(); track p.ID) {
-            <mat-option [value]="p.ID">{{ p.Name || p.Alias }}</mat-option>
-          }
+          <mat-optgroup label="Projects">
+            @for (p of tenant.selectableProjects(); track p.ID) {
+              <mat-option [value]="p.ID">{{ p.Name || p.Alias }}</mat-option>
+            }
+          </mat-optgroup>
         </mat-select>
       </mat-form-field>
     </div>

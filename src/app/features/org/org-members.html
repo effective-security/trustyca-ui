@@ -3,14 +3,23 @@
     <div>
       <h2 id="members-title">Members</h2>
       <p>
-        @if (tenant.projectId()) {
-          Showing direct grants for {{ tenant.scopeLabel(tenant.projectId()) }}. Org-wide access is
-          inherited.
+        @if (scope.projectId(); as projectId) {
+          Showing direct roles and invitations for {{ tenant.projectName(projectId) }}. Org-wide
+          access is inherited.
         } @else {
-          Showing org-wide and project roles.
+          Showing roles and invitations across the organization and its projects.
         }
         An invited approver must sign in before they count toward the approval threshold.
       </p>
+      @if (canRead() && scope.canFilter()) {
+        <mat-checkbox
+          class="project-only"
+          [checked]="scope.projectOnly()"
+          (change)="scope.projectOnly.set($event.checked)"
+        >
+          Limit to project “{{ tenant.selectionLabel() }}”
+        </mat-checkbox>
+      }
     </div>
     @if (canRead() && canAdd()) {
       <button

@@ -226,7 +226,14 @@
     }
 
     <div class="content-frame">
-      <main id="main-content" tabindex="-1"><router-outlet /></main>
+      <main id="main-content" tabindex="-1">
+        @if (fromSetup()) {
+          <a mat-stroked-button class="setup-return" [routerLink]="setupRoute">
+            <app-icon name="arrowLeft" />Back to Setup guide
+          </a>
+        }
+        <router-outlet />
+      </main>
       <footer class="console-footer">
         <span>Trusty CA <span class="footer-separator">/</span> Certification authority</span>
         <span class="server-version"

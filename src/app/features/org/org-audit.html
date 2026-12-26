@@ -3,13 +3,22 @@
     <div>
       <h2 id="audit-title">Audit</h2>
       <p>
-        @if (tenant.projectId()) {
-          What was done in {{ tenant.scopeLabel(tenant.projectId()) }},
+        @if (scope.projectId(); as projectId) {
+          What was done in {{ tenant.projectName(projectId) }},
         } @else {
           What was done in the organization and in the projects you read,
         }
         newest first: who did it and when.
       </p>
+      @if (canRead() && scope.canFilter()) {
+        <mat-checkbox
+          class="project-only"
+          [checked]="scope.projectOnly()"
+          (change)="scope.projectOnly.set($event.checked)"
+        >
+          Limit to project “{{ tenant.selectionLabel() }}”
+        </mat-checkbox>
+      }
     </div>
   </header>
   @if (canRead()) {

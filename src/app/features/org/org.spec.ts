@@ -5,7 +5,12 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { RpcError } from '@protobuf-ts/runtime-rpc';
-import { Invite, Membership, Role_Enum } from 'src/services/trustyca/protogen/orgs';
+import {
+  Invite,
+  Membership,
+  Role_Enum,
+  RoleSource_Enum,
+} from 'src/services/trustyca/protogen/orgs';
 import { routes } from '../../app.routes';
 import {
   callerScope,
@@ -233,12 +238,40 @@ describe('Organization page', () => {
       expect(document.querySelector('app-add-member-dialog')).toBeNull();
     });
 
-    it('offers only the list to a reader and follows the selected project', async () => {
+    it('shows org-wide invitations even with a project selected and clears a conflicting filter after adding', async () => {
+      api.user.setProjectId('p1');
+      api.orgs.members.Memberships = [member(USER_ONE, Role_Enum.Owner)];
+      const h = await open('/org/members');
+      const el = page(h);
+      expect(rowOf(el, USER_ONE.email)).toBeDefined();
+      const toggle = el.querySelector<HTMLInputElement>('.project-only input')!;
+      toggle.click();
+      await flush(h);
+      expect(api.orgs.getMembers).toHaveBeenLastCalledWith({ ProjectID: 'p1' });
+      expect(rowOf(el, USER_ONE.email)).toBeUndefined();
+
+      const { scope, role } = await form(h, THIRD.email);
+      await scope.open();
+      expect(await (await scope.getOptionGroups())[0].getLabelText()).toBe('Projects');
+      await scope.clickOptions({ text: 'Org-wide' });
+      await role.open();
+      await role.clickOptions({ text: 'Owner' });
+      await save(h);
+      expect(toggle.checked).toBe(false);
+      expect(api.orgs.getMembers).toHaveBeenLastCalledWith({ ProjectID: '' });
+      expect(rowOf(el, THIRD.email)?.textContent).toContain('Invited');
+      expect(api.user.projectId).toBe('p1');
+    });
+
+    it('offers only the list to a project-only reader and follows the selected project', async () => {
       api.user.setProjectId('p1');
       api.orgs.members.Memberships = [member(THIRD, Role_Enum.Viewer, 'p1')];
       api.auth.scope = callerScope(Role_Enum.Security, ['/pb.Orgs/GetMembers', '/pb.Orgs/GetOrg']);
+      api.auth.scope.RoleSource = RoleSource_Enum.Project;
+      api.auth.scope.ProjectRoles = { p1: 'Security' };
       const h = await open('/org/members');
       expect(api.orgs.getMembers).toHaveBeenCalledWith({ ProjectID: 'p1' });
+      expect(page(h).querySelector('.project-only')).toBeNull();
       expect(page(h).querySelector('.register-button')).toBeNull();
       expect(texts(page(h), 'th')).toEqual(['Member', 'Role', 'Scope', 'Status']);
       expect(page(h).querySelector('.row-actions')).toBeNull();
@@ -527,6 +560,8 @@ describe('Organization page', () => {
     await flush(h);
     const dialog = document.querySelector('app-project-dialog');
     expect(dialog).not.toBeNull();
+    expect(texts(dialog!, 'mat-label')).toEqual(['Name', 'Description', 'Alias']);
+    expect(dialog?.querySelector('mat-hint')?.textContent).toContain('Leave blank for the server');
     setValue(dialog?.querySelector('input[formControlName="Alias"]'), 'billing');
     setValue(dialog?.querySelector('input[formControlName="Name"]'), 'Billing');
     submit(dialog?.querySelector('form'));

@@ -289,6 +289,14 @@ main {
   flex: 1;
   outline: none;
 }
+.setup-return {
+  margin-bottom: 20px;
+}
+.setup-return app-icon {
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
+}
 .console-footer {
   display: flex;
   align-items: center;

@@ -148,12 +148,29 @@ describe('Organization audit', () => {
     expect(cells(el, 3)[1]).toBe('User signed in');
   });
 
-  it('lists the events of the selected project', async () => {
+  it('includes org-wide invitations until the reader filters to the selected project', async () => {
     TestBed.inject(TenantStore).selectProject('p1');
-    const el = page(await open());
+    api.orgs.events.unshift(
+      event({
+        ID: 'invite',
+        Type: T.OrgMemberInvited,
+        Title: 'Member invited',
+        CreatedAt: noonAgo(0),
+      }),
+    );
+    const h = await open();
+    const el = page(h);
+    expect(lastRequest()).toMatchObject({ ProjectID: '' });
+    expect(texts(el, 'tbody .event-link')).toContain('Member invited');
+    el.querySelector<HTMLInputElement>('.project-only input')!.click();
+    await flush(h);
     expect(lastRequest()).toMatchObject({ ProjectID: 'p1' });
     expect(el.querySelectorAll('tbody tr').length).toBe(1);
-    expect(texts(el, '.panel-header p')[0]).toContain('What was done in');
+    expect(texts(el, '.panel-header p')[0]).toContain('What was done in Payments');
+    el.querySelector<HTMLButtonElement>('.clear-filters')!.click();
+    await flush(h);
+    expect(texts(el, 'tbody .event-link')).toContain('Member invited');
+    expect(api.user.projectId).toBe('p1');
   });
 
   it('filters by the type of the event', async () => {

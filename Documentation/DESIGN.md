@@ -306,7 +306,11 @@ shows the server's error when a hidden action is reached by URL.
   selector offers "All projects" plus `Orgs.ListProjects`; a member with
   project grants only gets the granted projects and no "All". The selected
   `ProjectID` goes into every CA list and create request and into
-  `ListAPIKeys`, `GetMembers` and the project-scoped member actions.
+  `ListAPIKeys`. Members and Audit include org-wide records by default
+  for people with an organization role. They can limit either list to
+  the toolbar project without changing the selection for other pages.
+  Project-only readers stay within the selected project. Scope dropdowns
+  group project names under a non-selectable Projects heading.
 - Resources show their scope: an issuer or profile with an empty `ProjectID`
   is "Org-wide" and inherited by every project; a project one shows the
   project name resolved from the project list.
@@ -826,7 +830,7 @@ Tabs under `/org`:
   token still names the deleted org, and the next org selection issues a
   new one.
 - **Projects**: the list of the `TenantStore` (every page of
-  `ListProjects`), register (optional alias, name, description) and edit (name,
+  `ListProjects`), register (name, description, optional alias) and edit (name,
   description) in a dialog that keeps the server's refusal, delete
   (deactivate) with the alias typed to confirm; the store reloads and the
   project selector follows, and a deleted selection goes back to all
@@ -834,8 +838,10 @@ Tabs under `/org`:
   limited to 64 UTF-8 bytes. Inactive projects stay in the list and leave
   the selector.
 - **Members** lists memberships and invitations with role, scope and
-  invitation expiry. `GetMembers{ProjectID}` lists direct project grants
-  when a project is selected. All projects includes org-wide grants.
+  invitation expiry. `GetMembers{ProjectID}` lists direct grants and
+  invitations when limited to a project. The unfiltered request includes
+  org-wide and project records. Adding a grant outside the project filter
+  clears that filter so the new row is visible.
   `AddMember{Email, Role, ProjectID}` returns a membership or an invitation.
   Only an Owner can grant Owner. Projects exclude Owner
   and Billing. The last org Owner cannot be removed or demoted. An invite
@@ -930,9 +936,9 @@ Tabs under `/org`:
   under Key providers and links them to this tab. They belong to the
   organization, so Audit lists them under All projects. A change of
   organization closes the credential form.
-- **Audit**: the events of `Orgs.ListEvents` (BE-3), newest first, for the
-  organization or the project of the toolbar as `ProjectID`; a member with
-  project grants only gets the org-wide events and those of its projects.
+- **Audit** lists events from `Orgs.ListEvents` (BE-3), newest first.
+  The organization view includes events from all accessible projects.
+  The project filter sends the toolbar selection as `ProjectID`.
   A row has the time, the title of the event with its description, its
   type, who did it (the email, or "The service" for what a task or the
   server did by itself) and the project. Cursor paging, with the page size
@@ -1048,7 +1054,8 @@ and routes the member into the console.
    by user ID stores the new org ID through refresh. It grants no access.
 3. List projects through `TenantStore`. A failed read offers retry. Offer
    existing active projects when present, otherwise submit
-   `RegisterProject{Name, Alias, Description}`. Reload the list even on
+   `RegisterProject{Name, Description, Alias}`. The optional alias comes
+   last and defaults to server generation. Reload the list even on
    failure to recover a committed project after a lost response. Select
    the project, clear the marker and open `/issuers/setup`.
 4. Returning users can create another organization from the picker and
@@ -1059,7 +1066,9 @@ and routes the member into the console.
 **Setup guide.** The toolbar selects the project. All projects shows the
 organization overview. Refresh and re-entry rebuild the steps from server
 state, including changes made with the CLI or by another member. No guide
-action approves or executes a ceremony automatically.
+action approves or executes a ceremony automatically. Step links add
+`return=setup` to show **Back to Setup guide** above the destination.
+Organization tabs and redirects after submission keep the marker.
 
 | Step | What the guide reads and offers |
 | ---- | ------------------------------- |

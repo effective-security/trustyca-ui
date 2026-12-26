@@ -13,6 +13,7 @@ import { CertProfile } from 'src/services/trustyca/protogen/pkix';
 import { isCaUnavailable } from 'src/services/trustyca/rpc/errors';
 import { CA_SERVICE } from '../../core/api/tokens';
 import { AuthStore } from '../../core/auth/auth.store';
+import { setupReturn } from '../../core/setup-navigation';
 import { NotifyService } from '../../shared/notify/notify';
 import { CaUnavailable } from '../../shared/ca-state/ca-unavailable';
 import { RequestError } from '../../shared/ca-state/request-error';
@@ -144,7 +145,9 @@ export class ProfileCatalog {
     const saved = await AdoptProfileDialog.open(this.dialog, this.injector, template);
     if (saved) {
       this.notify.info(`Profile ${saved.Label} copied from the template ${template.Label}`);
-      await this.router.navigate(['/profiles', saved.ID]);
+      await this.router.navigate(['/profiles', saved.ID], {
+        queryParams: setupReturn(this.router),
+      });
     }
   }
 }
