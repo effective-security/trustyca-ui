@@ -9,6 +9,7 @@ import {
 } from 'src/services/trustyca/protogen/pkix';
 import { ItemStatus_Enum } from 'src/services/trustyca/protogen/types';
 import { endOfDay } from '../issuers/sign-request.model';
+import { issuersByLabel } from '../issuers/issuer-list';
 import { ANY_ISSUER, byLabelInScope } from '../profiles/profile.model';
 
 /**
@@ -44,7 +45,7 @@ export function issueOptions(
   issuers: readonly Issuer[],
   projectId: string,
 ): IssueOption[] {
-  const scoped = byLabelInScope(issuers, projectId);
+  const scoped = issuersByLabel(issuers, projectId);
   const active = [...scoped.values()].filter((i) => i.Status === IssuerStatus_Enum.Active);
   return [...byLabelInScope(profiles, projectId).values()]
     .filter((p) => p.Status === ItemStatus_Enum.Active && !p.CAConstraint?.IsCA)

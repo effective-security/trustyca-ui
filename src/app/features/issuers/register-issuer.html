@@ -1,9 +1,11 @@
-<a class="back-link" routerLink="/issuers"><app-icon name="arrowLeft" />All issuers</a>
-<app-page-heading
-  eyebrow="Issuers"
-  title="Register issuer"
-  description="A new certification authority of the organization: its key is made in a key provider and never leaves it. The registration is a ceremony: it is reviewed, approved and then executed."
-/>
+@if (!renewal()) {
+  <a class="back-link" routerLink="/issuers"><app-icon name="arrowLeft" />All issuers</a>
+  <app-page-heading
+    eyebrow="Issuers"
+    title="Register issuer"
+    description="A new certification authority of the organization: its key is made in a key provider and never leaves it. The registration is a ceremony: it is reviewed, approved and then executed."
+  />
+}
 
 <section class="panel stepper-layout" aria-label="Register issuer steps">
   <app-stepper
@@ -42,7 +44,7 @@
               spellcheck="false"
               placeholder="issuing"
             />
-            <mat-hint>Unique in its scope; no spaces.</mat-hint>
+            <mat-hint>No spaces. Renewal keeps the same label.</mat-hint>
             @if (scopeForm.controls.label.hasError('required')) {
               <mat-error>A label is required.</mat-error>
             } @else if (scopeForm.controls.label.hasError('pattern')) {
@@ -164,6 +166,12 @@
             stays there. ECDSA P-256 is the default; ML-DSA is the post-quantum signature of FIPS
             204, for a hierarchy whose relying parties verify it.
           </p>
+          @if (renewal()?.KeyProvider; as current) {
+            <p class="step-note current-provider">
+              The current issuer keeps its key in <code>{{ current }}</code
+              >. Choose that provider again unless the key should move.
+            </p>
+          }
           <div class="field-row">
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-label>Algorithm</mat-label>
@@ -200,7 +208,7 @@
                   <mat-option [value]="p.Name"
                     >{{ p.Name
                     }}<small class="option-sub"
-                      >{{ p.Kind | enumName: 'KeyProviderKind'
+                      >{{ p.ID ? 'Organization · ' : '' }}{{ p.Kind | enumName: 'KeyProviderKind'
                       }}{{ p.Description ? ' · ' + p.Description : '' }}</small
                     ></mat-option
                   >
@@ -338,7 +346,7 @@
         <form appFocusInvalid [formGroup]="configForm" class="step-form" (ngSubmit)="next()">
           <div class="step-title-row">
             <h2 #stepTitle class="step-title" tabindex="-1">Configuration</h2>
-            @if (selectedParent()) {
+            @if (selectedParent() && !renewal()) {
               <button
                 mat-stroked-button
                 type="button"

@@ -23,3 +23,25 @@ export function loadIssuers(
     return { items: res.Issuers, next: res.NextPage?.Cursor ?? '' };
   });
 }
+
+function rank(row: Issuer): number {
+  if (row.Status === IssuerStatus_Enum.Active) return 2;
+  return row.Status === IssuerStatus_Enum.Pending ? 1 : 0;
+}
+
+function preferred(row: Issuer, previous: Issuer): boolean {
+  if (row.ProjectID !== previous.ProjectID) return !!row.ProjectID;
+  if (rank(row) !== rank(previous)) return rank(row) > rank(previous);
+  return Date.parse(row.CreatedAt) > Date.parse(previous.CreatedAt);
+}
+
+/** Resolve a label in its nearest scope, as GetIssuer does during a renewal. */
+export function issuersByLabel(rows: readonly Issuer[], projectId: string): Map<string, Issuer> {
+  const result = new Map<string, Issuer>();
+  for (const row of rows) {
+    if (row.ProjectID && row.ProjectID !== projectId) continue;
+    const previous = result.get(row.Label);
+    if (!previous || preferred(row, previous)) result.set(row.Label, row);
+  }
+  return result;
+}

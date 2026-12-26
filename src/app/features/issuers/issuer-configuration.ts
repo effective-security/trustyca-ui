@@ -25,6 +25,7 @@ import {
   issuerConfigForm,
   valuesToConfig,
 } from './issuer-config.model';
+import { unlistedAddresses } from './issuer-urls.model';
 import { IssuerPage } from './issuer-page';
 
 /**
@@ -60,6 +61,22 @@ import { IssuerPage } from './issuer-page';
           </button>
         }
       </header>
+      @if (warnings().length) {
+        <aside class="unlisted-urls" role="status">
+          <strong>Addresses outside the allowed list</strong>
+          <ul>
+            @for (item of warnings(); track item.name) {
+              <li>
+                {{ item.name }} <code>{{ item.address }}</code>
+              </li>
+            }
+          </ul>
+          This issuer can keep these addresses.
+          @if (editable()) {
+            To replace one, choose an allowed template in Edit.
+          }
+        </aside>
+      }
       @if (editing()) {
         <form class="config-panel" [formGroup]="form" (ngSubmit)="save()">
           <app-issuer-config-form [projectId]="i.ProjectID" [form]="form" [kept]="i.Config" />
@@ -84,6 +101,15 @@ import { IssuerPage } from './issuer-page';
   styles: `
     :host {
       display: block;
+    }
+    .unlisted-urls {
+      margin: 16px 24px;
+      padding: 12px 16px;
+      border-left: 3px solid #c58b26;
+      background: #fff8e8;
+      color: #694817;
+      line-height: 1.6;
+      overflow-wrap: anywhere;
     }
     .config-panel {
       display: grid;
@@ -110,6 +136,10 @@ export class IssuerConfiguration {
   protected readonly op = new Operation();
   protected readonly editing = signal(false);
   protected readonly form = issuerConfigForm();
+  protected readonly warnings = computed(() => {
+    const issuer = this.page.current();
+    return issuer ? unlistedAddresses(issuer) : [];
+  });
   protected readonly items = computed(() => describeConfig(this.page.current()?.Config));
   /** An Admin configures an issuer that still has a key */
   protected readonly editable = computed(

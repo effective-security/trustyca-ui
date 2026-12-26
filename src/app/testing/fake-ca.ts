@@ -30,6 +30,7 @@ import {
   IssuerCertificateResponse,
   IssuersResponse,
   KeyProvidersResponse,
+  OrgKeyProvidersResponse,
   ListCeremoniesRequest,
   ListCertificatesRequest,
   ListIssuersRequest,
@@ -78,6 +79,11 @@ import {
   IssuerURLs,
   KeyProvider,
   KeyProviderKind_Enum,
+  KeyProviderCheck_Enum,
+  KeyProviderCloud_Enum,
+  KeyProviderStatus_Enum,
+  OrgKeyProvider,
+  KeyProviderCredentials,
   ReasonCode_Enum,
   RootCertificate,
   Trust_Enum,
@@ -416,6 +422,8 @@ export class FakeCaService implements ICaService {
       Usages: ['cert sign', 'crl sign'],
     }),
   ];
+  orgKeyProviders: OrgKeyProvider[] = [];
+  awsTrustPolicy = '';
   /** The key providers of the deployment, as GetKeyProviders names them */
   keyProviders: KeyProvider[] = [
     keyProvider('kms-issuing', KeyProviderKind_Enum.KMS, 'Cloud KMS of the issuing tier'),
@@ -488,23 +496,48 @@ export class FakeCaService implements ICaService {
   });
 
   getIssuer = vi.fn(async (req: PartialMessage<GetIssuerRequest>) => {
-    const i = this.issuers.find(
-      (x) =>
-        (req.ID && x.ID === req.ID) ||
-        (req.Label && x.Label === req.Label) ||
-        (req.IKID && x.IKID === req.IKID),
+    const matching = this.issuers.filter(
+      (x) => x.Label === req.Label && x.ProjectID === (req.ProjectID ?? ''),
     );
+    const i = req.Label
+      ? (matching.find((x) => x.Status === IssuerStatus_Enum.Active) ??
+        matching.find((x) => x.Status === IssuerStatus_Enum.Pending) ??
+        matching.at(-1))
+      : this.issuers.find((x) => (req.ID ? x.ID === req.ID : x.SKID === req.IKID));
     if (!i) {
       throw new RpcError('issuer not found', 'NOT_FOUND');
     }
     return i;
   });
 
-  registerIssuer = vi.fn(async (req: PartialMessage<RegisterIssuerRequest>) => {
-    if (this.issuers.some((i) => i.Label === req.Label && i.ProjectID === (req.ProjectID ?? ''))) {
-      throw new RpcError(`issuer label "${req.Label}" is already in use`, 'FAILED_PRECONDITION');
+  private replacement(
+    req: { Label?: string; ProjectID?: string; Type?: AuthorityType_Enum; ReplaceID?: string },
+    pending = false,
+  ) {
+    const matches = this.issuers.filter(
+      (i) => i.ProjectID === (req.ProjectID ?? '') && i.Label === req.Label,
+    );
+    const old = matches.find((i) => i.Status === IssuerStatus_Enum.Active);
+    if (pending) {
+      if (req.ReplaceID || matches.some((i) => i.Status === IssuerStatus_Enum.Pending)) {
+        throw new RpcError('issuer label is already registered', 'FAILED_PRECONDITION');
+      }
+    } else if ((old?.ID ?? '') !== (req.ReplaceID ?? '') || (old && old.Type !== req.Type)) {
+      throw new RpcError(
+        'the issuer to replace is not active or has another type',
+        'FAILED_PRECONDITION',
+      );
     }
+    return old;
+  }
+
+  private archive(old?: Issuer) {
+    if (old) this.replace(Issuer.create({ ...old, Status: IssuerStatus_Enum.Archived }));
+  }
+
+  registerIssuer = vi.fn(async (req: PartialMessage<RegisterIssuerRequest>) => {
     const pending = req.Type !== AuthorityType_Enum.Root && !req.ParentID;
+    const old = this.replacement(req, pending);
     const id = 'i' + this.nextId++;
     const created = issuer({
       ID: id,
@@ -526,16 +559,19 @@ export class FakeCaService implements ICaService {
       Csr: pending ? CSR_PEM : '',
       CsrSha256: pending ? REQUEST_SHA256 : '',
       KeyProvider: req.KeyProvider || 'inmem',
-      Config: IssuerConfig.create(req.Config),
+      KeyProviderID: this.orgKeyProviders.find((p) => p.Name === req.KeyProvider)?.ID ?? '',
+      Config: IssuerConfig.create(req.Config ?? old?.Config),
       CrlNumber: '0',
       CreatedAt: new Date().toISOString(),
       UpdatedAt: new Date().toISOString(),
     });
+    if (!pending) this.archive(old);
     this.issuers = [...this.issuers, created];
     return created;
   });
 
   importIssuer = vi.fn(async (req: PartialMessage<ImportIssuerRequest>) => {
+    const old = this.replacement(req);
     const id = 'i' + this.nextId++;
     const created = issuer({
       ID: id,
@@ -548,10 +584,12 @@ export class FakeCaService implements ICaService {
       Certificate: req.Certificate ?? '',
       Intermediates: req.Intermediates ?? '',
       Root: req.Root ?? '',
-      KeyProvider: req.KeyURI ? 'pkcs11' : 'inmem',
-      Config: IssuerConfig.create(req.Config),
+      KeyProvider: req.KeyProvider || (req.KeyURI ? 'pkcs11' : 'inmem'),
+      KeyProviderID: this.orgKeyProviders.find((p) => p.Name === req.KeyProvider)?.ID ?? '',
+      Config: IssuerConfig.create(req.Config ?? old?.Config),
       CrlNumber: '0',
     });
+    this.archive(old);
     this.issuers = [...this.issuers, created];
     return created;
   });
@@ -576,6 +614,7 @@ export class FakeCaService implements ICaService {
       NotAfter: '2036-10-31T00:00:00Z',
       UpdatedAt: new Date().toISOString(),
     });
+    this.archive(this.replacement({ ...current, ReplaceID: req.ReplaceID }));
     this.replace(activated);
     return activated;
   });
@@ -667,11 +706,96 @@ export class FakeCaService implements ICaService {
     this.crls = this.crls.filter((c) => c.IKID !== current.SKID);
   });
 
+  getOrgKeyProviders = vi.fn<ICaService['getOrgKeyProviders']>(async () =>
+    OrgKeyProvidersResponse.create({ Providers: this.orgKeyProviders }),
+  );
+
+  private providerIdentity(credentials?: PartialMessage<KeyProviderCredentials>): string {
+    return (
+      credentials?.RoleARN ||
+      credentials?.AccessKeyID ||
+      (credentials?.ServiceAccountKey ? 'signer@example.test' : '')
+    );
+  }
+
+  registerKeyProvider = vi.fn<ICaService['registerKeyProvider']>(async (req) => {
+    const aws = req.Cloud === KeyProviderCloud_Enum.AWS;
+    const row = OrgKeyProvider.create({
+      ID: 'kp' + this.nextId++,
+      Name: req.Name,
+      Description: req.Description,
+      Cloud: req.Cloud,
+      Region: req.Region,
+      KeyRing: req.KeyRing,
+      Types: req.Types,
+      Identity: this.providerIdentity(req.Credentials),
+      Status: KeyProviderStatus_Enum.Pending,
+      ExternalID: aws ? 'external-id' : '',
+      TrustPolicy: aws ? this.awsTrustPolicy : '',
+    });
+    this.orgKeyProviders.push(row);
+    return row;
+  });
+
+  private verifiedProvider(
+    id?: string,
+    credentials?: PartialMessage<KeyProviderCredentials>,
+  ): OrgKeyProvider {
+    const p = this.orgKeyProviders.find((row) => row.ID === id);
+    if (!p) throw new RpcError('Provider not found', 'NOT_FOUND');
+    const identity = credentials ? this.providerIdentity(credentials) : p.Identity;
+    if (!identity) throw new RpcError('Credentials are required', 'INVALID_ARGUMENT');
+    const updated = OrgKeyProvider.create({
+      ...p,
+      Identity: identity,
+      Status: KeyProviderStatus_Enum.Active,
+      VerifiedAt: new Date().toISOString(),
+      RoleCheck: KeyProviderCheck_Enum.Unknown,
+      CheckedAt: '',
+    });
+    this.orgKeyProviders = this.orgKeyProviders.map((row) => (row === p ? updated : row));
+    return updated;
+  }
+
+  verifyKeyProvider = vi.fn<ICaService['verifyKeyProvider']>(async (req) =>
+    this.verifiedProvider(req.ID),
+  );
+  updateKeyProvider = vi.fn<ICaService['updateKeyProvider']>(async (req) =>
+    this.verifiedProvider(req.ID, req.Credentials),
+  );
+
+  deleteKeyProvider = vi.fn<ICaService['deleteKeyProvider']>(async (req) => {
+    if (
+      this.issuers.some(
+        (i) => i.KeyProviderID === req.ID && i.Status !== IssuerStatus_Enum.Destroyed,
+      )
+    ) {
+      throw new RpcError('An issuer still uses this provider', 'FAILED_PRECONDITION');
+    }
+    this.orgKeyProviders = this.orgKeyProviders.filter((p) => p.ID !== req.ID);
+  });
+
   getKeyProviders = vi.fn(async (req: PartialMessage<GetKeyProvidersRequest>) =>
     KeyProvidersResponse.create({
-      Providers: this.keyProviders.filter(
-        (p) => !req.Type || p.Types.length === 0 || p.Types.includes(req.Type),
-      ),
+      Providers: [
+        ...this.orgKeyProviders
+          .filter(
+            (p) =>
+              p.Status === KeyProviderStatus_Enum.Active &&
+              p.RoleCheck !== KeyProviderCheck_Enum.Open &&
+              p.RoleCheck !== KeyProviderCheck_Enum.Denied,
+          )
+          .map((p) =>
+            KeyProvider.create({
+              ID: p.ID,
+              Name: p.Name,
+              Description: p.Description,
+              Types: p.Types,
+              Kind: KeyProviderKind_Enum.KMS,
+            }),
+          ),
+        ...this.keyProviders,
+      ].filter((p) => !req.Type || p.Types.length === 0 || p.Types.includes(req.Type)),
     }),
   );
 
@@ -1052,6 +1176,27 @@ export class FakeCaService implements ICaService {
     const id = 'cm' + this.nextId++;
     const digest = id.padEnd(64, '0');
     const now = new Date().toISOString();
+    const registration = req.IssuerKey ?? req.IssuerImport;
+    const pending =
+      !!req.IssuerKey && req.IssuerKey.Type !== AuthorityType_Enum.Root && !req.IssuerKey.ParentID;
+    const old = registration
+      ? this.replacement(registration, pending)
+      : req.IssuerActivation
+        ? this.replacement({
+            ...this.find(req.IssuerActivation.ID),
+            ReplaceID: req.IssuerActivation.ReplaceID,
+          })
+        : undefined;
+    if (old && registration && !registration.Config) {
+      req = req.IssuerKey
+        ? { ...req, IssuerKey: { ...req.IssuerKey, Config: old.Config } }
+        : { ...req, IssuerImport: { ...req.IssuerImport, Config: old.Config } };
+    }
+    const preview = this.preview(req, requestSha256);
+    if (!pending && old) {
+      preview.ReplaceID = old.ID;
+      preview.ReplaceSha256 = old.Sha256;
+    }
     const created = Ceremony.create({
       ID: id,
       OrgID: 'org1',
@@ -1065,7 +1210,7 @@ export class FakeCaService implements ICaService {
       Approvals: [this.decision(ApprovalDecision_Enum.Approved, digest, '')],
       RequestedBy: this.caller.id,
       Requester: this.caller.email,
-      Preview: this.preview(req, requestSha256),
+      Preview: preview,
       Request: JSON.stringify(operationOf(req)),
       ExpiresAt: new Date(Date.now() + CEREMONY_TTL_MS).toISOString(),
       CreatedAt: now,
@@ -1334,6 +1479,7 @@ export class FakeCaService implements ICaService {
         IsCA: true,
         Sha256: SIGNED_SHA256,
         IssuerLabel: req.IssuerImport.Label ?? '',
+        KeyProvider: req.IssuerImport.KeyProvider ?? '',
       });
     }
     return CeremonyPreview.create();

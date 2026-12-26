@@ -1,8 +1,13 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { exerciseTls } from './tls';
 import { expect, test } from 'playwright/test';
 import {
   adopt,
+  choose,
   executeApproved,
   openActiveIssuer,
   requestIssuer,
@@ -47,10 +52,110 @@ test('local owner issues and revokes a TLS certificate and publishes its CRL', a
 
   await exerciseTls(page, project, issuing, host);
 
+  await test.step('Renew the issuing CA and verify both generations', async () => {
+    const previous = page.url();
+    const oldId = new URL(previous).pathname.split('/')[2];
+    await requestIssuer(page, project, issuing, { parent: root }, /^inmem/, true);
+    const competingCeremony = page.url();
+    await page.goto(previous);
+    await requestIssuer(page, project, issuing, { parent: root }, /^inmem/, true);
+    await expect(page.locator('.preview-list')).toContainText(oldId);
+    await expect(page.locator('.preview-list')).toContainText('Replaced certificate SHA-256');
+    await executeApproved(page);
+    await openActiveIssuer(page, issuing);
+    expect(new URL(page.url()).pathname.split('/')[2]).not.toBe(oldId);
+    await page.goto(competingCeremony);
+    await expect(page.getByText(/This issuer is no longer Active/)).toBeVisible();
+    await expect(page.locator('.execute-button')).toHaveCount(0);
+    await exerciseTls(page, project, issuing, 'renewed.smoke.example');
+    await page.goto('/certificates');
+    await page.getByRole('row').filter({ hasText: host }).click();
+    await page.locator('.issuer-link').click();
+    await expect(page.locator('.issuer-chips app-status-chip')).toHaveText('Archived');
+    await expect(page.locator('.issuer-chips')).toContainText(oldId);
+    await page.goto(previous);
+    await expect(page.locator('.revoked-panel tbody')).toContainText(host);
+  });
+
   await test.step('Sign out and verify the certificate list requires login', async () => {
     await signOut(page);
     await page.goto('/certificates');
     await expect(page).toHaveURL(/\/login(\?|$)/);
     await expect(page.locator('button[data-provider="local"]')).toBeVisible();
   });
+});
+
+test('import renewal requires a new key and archives the old root', async ({ page }) => {
+  const id = randomUUID().slice(0, 12);
+  await signInLocally(page, 'import-' + id + '@example.com');
+  await page.locator('.org-name').fill('Import ' + id);
+  await page.locator('.create-org-button').click();
+  await page.locator('.create-project input[formControlName="Name"]').fill(project);
+  await page.locator('.create-project button[type="submit"]').click();
+  await expect(page).toHaveURL(/\/issuers\/setup/);
+
+  const cwd = mkdtempSync(join(tmpdir(), 'trustyca-import-'));
+  function key(name: string) {
+    execFileSync(
+      'openssl',
+      ['genpkey', '-algorithm', 'EC', '-pkeyopt', 'ec_paramgen_curve:P-256', '-out', name],
+      { cwd },
+    );
+    return join(cwd, name);
+  }
+  async function submit(privateKey: string) {
+    const certificate = execFileSync(
+      'openssl',
+      [
+        'req',
+        '-x509',
+        '-key',
+        privateKey,
+        '-subj',
+        '/CN=Import ' + id,
+        '-days',
+        '7',
+        '-addext',
+        'basicConstraints=critical,CA:TRUE',
+        '-addext',
+        'keyUsage=critical,keyCertSign,cRLSign',
+      ],
+      { encoding: 'utf8' },
+    );
+    await page.locator('.certificate-input textarea').fill(certificate);
+    await page.locator('.key-input .file-input').setInputFiles(privateKey);
+    await page.locator('.import-button').click();
+  }
+  try {
+    await page.goto('/issuers/import');
+    await page.locator('input[formControlName="label"]').fill('import-root');
+    await choose(page, '.type-select', /^Root/);
+    await page.getByRole('radio', { name: 'The key in PEM' }).check();
+    await expect(page.locator('.crl-url')).toContainText(/CRL/);
+    if (await page.locator('.ocsp-url mat-select').isVisible())
+      await choose(page, '.ocsp-url mat-select', /^None/);
+    else await page.locator('.ocsp-url input').clear();
+    const first = key('original.pem');
+    await submit(first);
+    const status = page.locator('.issuer-chips app-status-chip');
+    await expect(status).toHaveText('Active');
+    const old = page.url();
+    await page.locator('.renew-link').click();
+    await page.getByRole('radio', { name: 'Import a certificate and new key' }).check();
+    await page.getByRole('radio', { name: 'The key in PEM' }).check();
+    await submit(first);
+    await expect(page.locator('app-import-issuer .request-error')).toContainText(
+      /new key|already registered/,
+    );
+    await expect(page.locator('.key-input textarea')).toHaveValue('');
+    await submit(key('replacement.pem'));
+    await expect(status).toHaveText('Active');
+    await expect(page.locator('app-import-issuer')).toHaveCount(0);
+    expect(page.url()).not.toBe(old);
+    await page.goto(old);
+    await expect(status).toHaveText('Archived');
+    await signOut(page);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });

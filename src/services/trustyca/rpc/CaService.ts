@@ -18,6 +18,7 @@ import {
   CrlResponse,
   CrlsResponse,
   DeleteIssuerRequest,
+  DeleteKeyProviderRequest,
   DeleteProfileRequest,
   ExecuteCeremonyRequest,
   ExecuteCeremonyResponse,
@@ -26,6 +27,7 @@ import {
   GetCrlRequest,
   GetIssuerRequest,
   GetKeyProvidersRequest,
+  GetOrgKeyProvidersRequest,
   GetPolicyRequest,
   GetProfileRequest,
   GetProfileTemplatesRequest,
@@ -42,10 +44,12 @@ import {
   ListProfilesRequest,
   ListRevokedCertificatesRequest,
   ListRootsRequest,
+  OrgKeyProvidersResponse,
   ProfileTemplatesResponse,
   ProfilesResponse,
   PublishCrlsRequest,
   RegisterIssuerRequest,
+  RegisterKeyProviderRequest,
   RegisterProfileRequest,
   RegisterRootRequest,
   RejectCeremonyRequest,
@@ -60,9 +64,16 @@ import {
   SummaryResponse,
   UpdateCertificateLabelRequest,
   UpdateIssuerRequest,
+  UpdateKeyProviderRequest,
+  VerifyKeyProviderRequest,
 } from 'src/services/trustyca/protogen/ca';
 import { CAClient } from 'src/services/trustyca/protogen/ca.client';
-import { CertProfile, Issuer, RootCertificate } from 'src/services/trustyca/protogen/pkix';
+import {
+  CertProfile,
+  Issuer,
+  OrgKeyProvider,
+  RootCertificate,
+} from 'src/services/trustyca/protogen/pkix';
 import { IAppUser } from 'src/types';
 import { unary } from './call';
 import { CaUnavailableError } from './errors';
@@ -98,6 +109,12 @@ export interface ICaService {
   deleteIssuer(req: PartialMessage<DeleteIssuerRequest>): Promise<void>;
   /** The key providers a new issuer of the type may use, by name */
   getKeyProviders(req: PartialMessage<GetKeyProvidersRequest>): Promise<KeyProvidersResponse>;
+  /** Owner operations always use the session organization, regardless of project selection. */
+  getOrgKeyProviders(): Promise<OrgKeyProvidersResponse>;
+  registerKeyProvider(req: PartialMessage<RegisterKeyProviderRequest>): Promise<OrgKeyProvider>;
+  verifyKeyProvider(req: PartialMessage<VerifyKeyProviderRequest>): Promise<OrgKeyProvider>;
+  updateKeyProvider(req: PartialMessage<UpdateKeyProviderRequest>): Promise<OrgKeyProvider>;
+  deleteKeyProvider(req: PartialMessage<DeleteKeyProviderRequest>): Promise<void>;
   /**
    * What the deployment tells the people who set up an issuer: the public
    * addresses its operator configured. A server older than the call
@@ -215,6 +232,45 @@ export class CaService implements ICaService {
   getKeyProviders(req: PartialMessage<GetKeyProvidersRequest>): Promise<KeyProvidersResponse> {
     return this.call('getKeyProviders', GetKeyProvidersRequest.create(req), (i, o) =>
       this.$rpc.getKeyProviders(i, o),
+    );
+  }
+
+  getOrgKeyProviders(): Promise<OrgKeyProvidersResponse> {
+    return this.call('getOrgKeyProviders', GetOrgKeyProvidersRequest.create(), (i, o) =>
+      this.$rpc.getOrgKeyProviders(i, o),
+    );
+  }
+
+  registerKeyProvider(req: PartialMessage<RegisterKeyProviderRequest>): Promise<OrgKeyProvider> {
+    return this.call(
+      'registerKeyProvider',
+      RegisterKeyProviderRequest.create(req),
+      (i, o) => this.$rpc.registerKeyProvider(i, o),
+      keyOperation,
+    );
+  }
+
+  verifyKeyProvider(req: PartialMessage<VerifyKeyProviderRequest>): Promise<OrgKeyProvider> {
+    return this.call(
+      'verifyKeyProvider',
+      VerifyKeyProviderRequest.create(req),
+      (i, o) => this.$rpc.verifyKeyProvider(i, o),
+      keyOperation,
+    );
+  }
+
+  updateKeyProvider(req: PartialMessage<UpdateKeyProviderRequest>): Promise<OrgKeyProvider> {
+    return this.call(
+      'updateKeyProvider',
+      UpdateKeyProviderRequest.create(req),
+      (i, o) => this.$rpc.updateKeyProvider(i, o),
+      keyOperation,
+    );
+  }
+
+  async deleteKeyProvider(req: PartialMessage<DeleteKeyProviderRequest>): Promise<void> {
+    await this.call('deleteKeyProvider', DeleteKeyProviderRequest.create(req), (i, o) =>
+      this.$rpc.deleteKeyProvider(i, o),
     );
   }
 

@@ -468,8 +468,13 @@ describe('Revocation', () => {
       // the issuers that may have signed: not the Pending one
       expect(
         (await Promise.all(options.map((o) => o.getText()))).map((t) => t.replace(/\s+/g, ' ')),
-      ).toEqual(['All issuers', 'issuing', 'legacy Archived', 'payments-root']);
-      await filter.clickOptions({ text: 'issuing' });
+      ).toEqual([
+        'All issuers',
+        'issuing Org-wide · Active · a1b2c3d4e5f6',
+        'legacy Org-wide · Archived · skid-old',
+        'payments-root Payments · Active · root-p1',
+      ]);
+      await filter.clickOptions({ text: /^issuing / });
       await flush(h);
       expect(api.ca.listRevokedCertificates).toHaveBeenLastCalledWith({
         ProjectID: '',

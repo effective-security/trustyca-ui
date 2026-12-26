@@ -2,8 +2,8 @@ import { Routes } from '@angular/router';
 import { provideCaApi } from '../../core/api/ca-providers';
 
 /**
- * The tabs of the organization page (DESIGN.md section 8.7). The approval
- * policy is read from the CA, so its tab loads the CA services.
+ * The tabs of the organization page (DESIGN.md section 8.7). Approvals and
+ * key providers load the CA services on their own routes.
  */
 export const ORG_ROUTES: Routes = [
   {
@@ -36,6 +36,12 @@ export const ORG_ROUTES: Routes = [
         title: 'Approvals · Trusty CA',
         providers: [provideCaApi()],
         loadComponent: () => import('./org-approvals').then((m) => m.OrgApprovals),
+      },
+      {
+        path: 'key-providers',
+        title: 'Key providers · Trusty CA',
+        providers: [provideCaApi()],
+        loadComponent: () => import('./org-key-providers').then((m) => m.OrgKeyProviders),
       },
       {
         path: 'audit',

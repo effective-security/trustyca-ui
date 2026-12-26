@@ -55,6 +55,17 @@ export const EVENT_GROUPS: readonly { label: string; types: readonly EventType_E
     ],
   },
   {
+    label: 'Key providers',
+    types: [
+      T.KeyProviderRegistered,
+      T.KeyProviderVerified,
+      T.KeyProviderUpdated,
+      T.KeyProviderDeleted,
+      T.KeyProviderCheckFailed,
+      T.KeyProviderCheckPassed,
+    ],
+  },
+  {
     label: 'Issuers and roots',
     types: [
       T.IssuerRegistered,
@@ -179,6 +190,13 @@ export function eventTarget(event: Pick<Event, 'Type' | 'ReferenceID'>): string[
     case T.APIKeyCreated:
     case T.APIKeyDeleted:
       return ['/org/api-keys'];
+    case T.KeyProviderRegistered:
+    case T.KeyProviderVerified:
+    case T.KeyProviderUpdated:
+    case T.KeyProviderDeleted:
+    case T.KeyProviderCheckFailed:
+    case T.KeyProviderCheckPassed:
+      return ['/org/key-providers'];
     default:
       return MEMBER_EVENTS.has(event.Type) ? ['/org/members'] : undefined;
   }

@@ -1,0 +1,120 @@
+<section class="panel" aria-labelledby="providers-title">
+  <header class="panel-header">
+    <div>
+      <h2 id="providers-title">Key providers</h2>
+      <p>Manage cloud accounts that hold issuer keys across the organization and its projects.</p>
+    </div>
+    @if (canRead()) {
+      <div class="panel-tools">
+        <button mat-button type="button" [disabled]="busy()" (click)="providers.reload()">
+          Refresh
+        </button>
+        @if (canRegister()) {
+          <button
+            mat-flat-button
+            type="button"
+            class="register-button"
+            [disabled]="busy()"
+            (click)="edit(null)"
+          >
+            <app-icon name="plus" />Register provider
+          </button>
+        }
+      </div>
+    }
+  </header>
+  @if (!canRead()) {
+    <p class="panel-note">Only an organization Owner can manage key providers.</p>
+  } @else if (providers.error()) {
+    <app-request-error
+      [error]="providers.error()"
+      context="Could not load key providers"
+      [allowRetry]="true"
+      (retry)="providers.reload()"
+    />
+  } @else if (!providers.hasValue()) {
+    <p class="panel-note" role="status">Loading key providers…</p>
+  } @else if (!providers.value().length) {
+    <p class="panel-note">
+      No organization key providers yet. Register an AWS KMS or Google Cloud KMS account to get
+      started.
+    </p>
+  }
+</section>
+
+@if (canRead() && providers.hasValue()) {
+  @for (row of providers.value(); track row.provider.ID) {
+    @let p = row.provider;
+    <section class="panel provider" [attr.aria-label]="p.Name">
+      <header class="panel-header">
+        <div>
+          <h2>{{ p.Name }}</h2>
+          <p>{{ p.Cloud === aws ? 'AWS KMS · ' + p.Region : 'Google Cloud KMS · ' + p.KeyRing }}</p>
+          @if (p.Description) {
+            <p>{{ p.Description }}</p>
+          }
+        </div>
+        <app-status-chip
+          [label]="status(p.Status)"
+          [tone]="p.Status === active ? 'active' : 'pending'"
+        />
+      </header>
+      @if (row.blocked) {
+        <p class="panel-note blocked" role="alert">
+          New issuers, imports and renewals are blocked. Check the role’s trust policy, then verify
+          access again.
+        </p>
+      }
+      <app-kv-list [items]="row.details" />
+      @if (p.TrustPolicy) {
+        <details class="policy" [open]="!p.Identity">
+          <summary>AWS trust policy</summary>
+          <p>Install this policy on the AWS role. Keep the external ID condition.</p>
+          <pre>{{ p.TrustPolicy }}</pre>
+          <button mat-stroked-button type="button" (click)="copy(p.TrustPolicy)">
+            Copy trust policy
+          </button>
+        </details>
+      } @else if (p.Cloud === aws) {
+        <p class="panel-note">
+          This deployment has no AWS principal for roles. Use an AWS access key.
+        </p>
+      }
+      <div class="actions">
+        @if (canVerify() && p.Identity) {
+          <button
+            mat-stroked-button
+            type="button"
+            class="verify"
+            [disabled]="busy()"
+            (click)="verify(p)"
+          >
+            {{ p.Status === active ? 'Re-verify access' : 'Verify access' }}
+          </button>
+        }
+        @if (canUpdate()) {
+          <button
+            mat-stroked-button
+            type="button"
+            class="credentials"
+            [disabled]="busy()"
+            (click)="edit(p)"
+          >
+            {{ p.Identity ? 'Replace credentials' : 'Add credentials' }}
+          </button>
+        }
+        @if (canDelete()) {
+          <button
+            mat-stroked-button
+            type="button"
+            class="danger-button"
+            [disabled]="busy()"
+            (click)="remove(p)"
+          >
+            Delete
+          </button>
+        }
+      </div>
+    </section>
+  }
+}

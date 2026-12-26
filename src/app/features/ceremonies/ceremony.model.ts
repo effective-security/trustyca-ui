@@ -199,6 +199,8 @@ export function previewItems(c: Ceremony): KvItem[] {
   add('Subject', p.Subject, true);
   add('Issued by', p.Issuer, true);
   add('Issuer', p.IssuerLabel);
+  add('Replaces issuer', p.ReplaceID, true);
+  add('Replaced certificate SHA-256', p.ReplaceSha256, true);
   add('Signed by', p.SignerLabel);
   add('Profile', p.Profile);
   if (p.NotBefore || p.NotAfter) {

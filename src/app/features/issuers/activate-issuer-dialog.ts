@@ -2,6 +2,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   Injector,
+  computed,
+  resource,
   effect,
   inject,
   signal,
@@ -20,7 +22,8 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { firstValueFrom, merge } from 'rxjs';
 import { Ceremony } from 'src/services/trustyca/protogen/ca';
-import { Issuer } from 'src/services/trustyca/protogen/pkix';
+import { MatCheckboxModule } from '@angular/material/checkbox';
+import { Issuer, IssuerStatus_Enum } from 'src/services/trustyca/protogen/pkix';
 import { CA_SERVICE } from '../../core/api/tokens';
 import { FocusInvalid } from '../../shared/forms/focus-invalid';
 import { Operation } from '../../shared/ca-state/operation';
@@ -53,6 +56,7 @@ export interface ActivateIssuerData {
     ReactiveFormsModule,
     MatButtonModule,
     MatDialogModule,
+    MatCheckboxModule,
     MatFormFieldModule,
     MatInputModule,
     MatProgressBarModule,
@@ -68,6 +72,33 @@ export interface ActivateIssuerData {
           The activation is a ceremony: the server checks the certificate and the chain, then it is
           approved and executed.
         </p>
+        @if (active.isLoading()) {
+          <mat-progress-bar mode="indeterminate" aria-label="Checking the current issuer" />
+        }
+        <app-request-error
+          [error]="active.error()"
+          context="Could not check the current issuer"
+          [allowRetry]="true"
+          (retry)="active.reload()"
+        />
+        @if (current(); as old) {
+          <p class="replacement-digest">
+            Active issuer {{ old.ID }} · certificate SHA-256
+            <code>{{ old.Sha256 }}</code>
+          </p>
+          @if (old.Type !== data.issuer.Type) {
+            <p role="alert">
+              The Active issuer has a different authority type. Review it before activation.
+            </p>
+          } @else {
+            <mat-checkbox
+              class="confirm-replacement"
+              (change)="confirmed.set($event.checked ? old.ID : '')"
+            >
+              Archive {{ old.ID }} when {{ data.issuer.ID }} becomes Active. Its key is retained.
+            </mat-checkbox>
+          }
+        }
         <app-pem-input
           class="certificate-input"
           label="Issuer certificate"
@@ -125,7 +156,12 @@ export interface ActivateIssuerData {
       </mat-dialog-content>
       <mat-dialog-actions align="end">
         <button mat-button type="button" mat-dialog-close [disabled]="op.busy()">Cancel</button>
-        <button mat-flat-button type="submit" class="activate-submit" [disabled]="op.busy()">
+        <button
+          mat-flat-button
+          type="submit"
+          class="activate-submit"
+          [disabled]="op.busy() || !ready()"
+        >
           {{ op.busy() ? 'Checking…' : 'Request ceremony' }}
         </button>
       </mat-dialog-actions>
@@ -142,6 +178,7 @@ export interface ActivateIssuerData {
       line-height: 1.7;
       color: var(--muted);
     }
+    .replacement-digest,
     .certificate-digest {
       display: grid;
       gap: 4px;
@@ -149,6 +186,7 @@ export interface ActivateIssuerData {
       font-size: 11px;
       color: var(--muted);
     }
+    .replacement-digest code,
     .certificate-digest code {
       font-family: var(--mono);
       font-size: 11px;
@@ -175,6 +213,28 @@ export class ActivateIssuerDialog {
   protected readonly data = inject<ActivateIssuerData>(MAT_DIALOG_DATA);
   private readonly ref = inject<MatDialogRef<ActivateIssuerDialog, Ceremony>>(MatDialogRef);
   private readonly ca = inject(CA_SERVICE);
+  protected readonly active = resource({
+    loader: async () => {
+      const pending = this.data.issuer;
+      const row = await this.ca.getIssuer({ ProjectID: pending.ProjectID, Label: pending.Label });
+      return row.Status === IssuerStatus_Enum.Active &&
+        row.ProjectID === pending.ProjectID &&
+        row.ID !== pending.ID
+        ? row
+        : null;
+    },
+  });
+  protected readonly current = computed(() =>
+    this.active.hasValue() ? this.active.value() : null,
+  );
+  protected readonly confirmed = signal('');
+  protected readonly ready = computed(() => {
+    const old = this.current();
+    return (
+      this.active.hasValue() &&
+      (!old || (old.Type === this.data.issuer.Type && this.confirmed() === old.ID))
+    );
+  });
   protected readonly op = new Operation();
   protected readonly group = groupDigest;
   /**
@@ -232,6 +292,8 @@ export class ActivateIssuerDialog {
   }
 
   protected async activate(): Promise<void> {
+    if (!this.ready()) return;
+    const old = this.current();
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
@@ -252,6 +314,7 @@ export class ActivateIssuerDialog {
         ProjectID: issuer.ProjectID,
         IssuerActivation: {
           ID: issuer.ID,
+          ...(old ? { ReplaceID: old.ID } : {}),
           Certificate: certificate,
           Intermediates: v.intermediates.trim(),
           Root: v.root.trim(),

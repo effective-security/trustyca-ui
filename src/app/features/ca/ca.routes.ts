@@ -66,6 +66,11 @@ export const CA_ROUTES: Routes = [
               import('../issuers/issuer-configuration').then((m) => m.IssuerConfiguration),
           },
           {
+            path: 'renew',
+            title: 'Renew issuer · Trusty CA',
+            loadComponent: () => import('../issuers/renew-issuer').then((m) => m.RenewIssuer),
+          },
+          {
             path: 'sign',
             title: 'Sign CA request · Trusty CA',
             loadComponent: () => import('../issuers/sign-request').then((m) => m.SignRequest),

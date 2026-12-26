@@ -40,6 +40,8 @@ export async function requestIssuer(
   project: string,
   label: string,
   signing: Signing = { self: true },
+  provider = /^inmem/,
+  renew = false,
 ) {
   const type = 'external' in signing ? signing.external : 'parent' in signing ? 'Issuing' : 'Root';
   return test.step(`Request the key ceremony for ${label}`, async () => {
@@ -48,15 +50,22 @@ export async function requestIssuer(
       await expect(page.locator('.step-title')).toHaveText(title);
     }
 
-    await page.goto('/issuers/register?type=' + type);
-    await expect(page.locator('.scope-select')).toContainText(project);
-    await page.locator('input[formControlName="label"]').fill(label);
-    await next('Type');
-    await next('Subject');
+    if (renew) {
+      await page.locator('.renew-link').click();
+      await expect(page.locator('.step-title')).toHaveText('Subject');
+    } else {
+      await page.goto('/issuers/register?type=' + type);
+      await expect(page.locator('.scope-select')).toContainText(project);
+      await page.locator('input[formControlName="label"]').fill(label);
+      await next('Type');
+      await next('Subject');
+    }
     await page.locator('input[formControlName="CommonName"]').fill(label);
     await page.locator('input[formControlName="Organisation"]').fill(project);
     await next('Key');
-    await choose(page, '.provider-select', /^inmem/);
+    // A renewal starts in the provider that holds the current key.
+    if (renew) await expect(page.locator('.provider-select')).toContainText(provider);
+    await choose(page, '.provider-select', provider);
     await next('Signing');
     if ('external' in signing) {
       await page.getByRole('radio', { name: /In another tier/ }).check();
@@ -73,7 +82,9 @@ export async function requestIssuer(
         .evaluate((el) => (el instanceof HTMLInputElement ? el.value : el.textContent.trim()));
     await expect.poll(() => address('.crl-url')).toMatch(/^https?:\/\//);
     const templates: string[] = [];
-    if ('external' in signing && signing.external === 'Issuing') {
+    if (renew) {
+      await expect(page.locator('app-renew-issuer')).toContainText('inherit settings');
+    } else if ('external' in signing && signing.external === 'Issuing') {
       await page.locator('input[formControlName="DelegatedOcspProfile"]').fill('ocsp');
       await choose(page, '.allowed-select', /^ocsp$/);
       await page.keyboard.press('Escape');

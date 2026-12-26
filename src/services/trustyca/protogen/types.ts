@@ -447,7 +447,50 @@ export enum EventType_Enum {
      *
      * @generated from protobuf enum value: CrlImported = 116;
      */
-    CrlImported = 116
+    CrlImported = 116,
+    /**
+     * KeyProviderRegistered indicates that an org registered a key
+     * provider of its own
+     *
+     * @generated from protobuf enum value: KeyProviderRegistered = 117;
+     */
+    KeyProviderRegistered = 117,
+    /**
+     * KeyProviderVerified indicates that the credentials of a key
+     * provider of an org were verified
+     *
+     * @generated from protobuf enum value: KeyProviderVerified = 118;
+     */
+    KeyProviderVerified = 118,
+    /**
+     * KeyProviderUpdated indicates that the credentials of a key
+     * provider of an org were replaced
+     *
+     * @generated from protobuf enum value: KeyProviderUpdated = 119;
+     */
+    KeyProviderUpdated = 119,
+    /**
+     * KeyProviderDeleted indicates that a key provider of an org was
+     * deleted
+     *
+     * @generated from protobuf enum value: KeyProviderDeleted = 120;
+     */
+    KeyProviderDeleted = 120,
+    /**
+     * KeyProviderCheckFailed indicates that the role of a key provider of
+     * an org does not require its exact external ID, or that the service
+     * cannot assume it
+     *
+     * @generated from protobuf enum value: KeyProviderCheckFailed = 121;
+     */
+    KeyProviderCheckFailed = 121,
+    /**
+     * KeyProviderCheckPassed indicates that the role of a key provider of
+     * an org passes the check that it failed before
+     *
+     * @generated from protobuf enum value: KeyProviderCheckPassed = 122;
+     */
+    KeyProviderCheckPassed = 122
 }
 /**
  * Event describes event

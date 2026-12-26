@@ -3,12 +3,15 @@ import { log } from 'src/libts/logging';
 
 /**
  * Fields that never reach a log: imported keys and the URIs of provider
- * keys, API key secrets, CSRs, tokens and the one-time code and its verifier
+ * keys, cloud credentials, API key secrets, CSRs, tokens and the one-time code and its verifier
  */
 const REDACTED_FIELDS = new Set([
   'KeyPem',
   'KeyURI',
   'Secret',
+  'Credentials',
+  'SecretAccessKey',
+  'ServiceAccountKey',
   'Request',
   'AccessToken',
   'Code',

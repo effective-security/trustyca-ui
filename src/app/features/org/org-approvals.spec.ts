@@ -132,6 +132,7 @@ describe('Organization approvals', () => {
       'Members',
       'API keys',
       'Approvals',
+      'Key providers',
       'Audit',
     ]);
     click(el, '.org-tabs a:nth-child(5)');

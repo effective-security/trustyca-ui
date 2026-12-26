@@ -1,9 +1,11 @@
-<a class="back-link" routerLink="/issuers"><app-icon name="arrowLeft" />All issuers</a>
-<app-page-heading
-  eyebrow="Issuers"
-  title="Import issuer"
-  description="Bring an existing certification authority: its certificate, its chain and its key."
-/>
+@if (!renewal()) {
+  <a class="back-link" routerLink="/issuers"><app-icon name="arrowLeft" />All issuers</a>
+  <app-page-heading
+    eyebrow="Issuers"
+    title="Import issuer"
+    description="Bring an existing certification authority: its certificate, its chain and its key."
+  />
+}
 
 <form class="panel" [formGroup]="form" (ngSubmit)="save()" aria-labelledby="import-title">
   <header class="panel-header">
@@ -35,7 +37,7 @@
           autocomplete="off"
           spellcheck="false"
         />
-        <mat-hint>Unique in its scope; no spaces.</mat-hint>
+        <mat-hint>No spaces. Renewal keeps the same label.</mat-hint>
         @if (form.controls.label.hasError('required')) {
           <mat-error>A label is required.</mat-error>
         } @else if (form.controls.label.hasError('pattern')) {
@@ -100,6 +102,29 @@
       <mat-radio-button value="pem">The key in PEM</mat-radio-button>
     </mat-radio-group>
     @if (keyMode() === 'uri') {
+      @if (providers.error()) {
+        <app-request-error
+          [error]="providers.error()"
+          context="Could not load organization key providers"
+          [allowRetry]="true"
+          (retry)="providers.reload()"
+        />
+      }
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Key provider</mat-label>
+        <mat-select formControlName="providerId" class="provider-select">
+          <mat-option value="">Deployment provider from URI</mat-option>
+          @if (providers.hasValue()) {
+            @for (p of providers.value(); track p.ID) {
+              <mat-option [value]="p.ID">{{ p.Name }} · Organization</mat-option>
+            }
+          }
+        </mat-select>
+        <mat-hint>Choose the organization provider that holds the key, if applicable.</mat-hint>
+        <mat-error
+          >That provider is unavailable. Choose a provider for this scope and type.</mat-error
+        >
+      </mat-form-field>
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Key URI</mat-label>
         <input
@@ -110,9 +135,8 @@
           placeholder="pkcs11:token=...;object=..."
         />
         <mat-hint
-          >A key a provider of the deployment holds, made with xpkitui or hsm-tool: pkcs11:,
-          awskms://, gcpkms://. Imported in a ceremony, where its approvers read it: no PIN in
-          it.</mat-hint
+          >Use a pkcs11:, awskms:// or gcpkms:// URI. Approvers can read this URI in the ceremony.
+          Leave out PINs and credentials.</mat-hint
         >
         @if (form.controls.keyUri.hasError('required')) {
           <mat-error>The key URI is required.</mat-error>

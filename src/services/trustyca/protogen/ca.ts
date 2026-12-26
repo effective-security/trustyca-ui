@@ -29,6 +29,9 @@ import { Issuer } from "./pkix";
 import { IssuerStatus_Enum } from "./pkix";
 import { Certificate } from "./pkix";
 import { IssuerURLs } from "./pkix";
+import { OrgKeyProvider } from "./pkix";
+import { KeyProviderCredentials } from "./pkix";
+import { KeyProviderCloud_Enum } from "./pkix";
 import { KeyProvider } from "./pkix";
 import { X509Extension } from "./pkix";
 import { IssuerConfig } from "./pkix";
@@ -52,7 +55,8 @@ export interface RegisterIssuerRequest {
      */
     ProjectID: string;
     /**
-     * Label of the issuer, unique per (Org, Project)
+     * Label of the issuer: in its scope (Org, Project) a label has at most
+     * one Active and one Pending issuer
      *
      * @generated from protobuf field: string Label = 3
      */
@@ -100,7 +104,8 @@ export interface RegisterIssuerRequest {
      */
     Profile: string;
     /**
-     * Config provides runtime settings
+     * Config provides runtime settings. Without it, the issuer takes the
+     * settings of the Active issuer with the label, if there is one
      *
      * @generated from protobuf field: pb.IssuerConfig Config = 10
      */
@@ -117,6 +122,15 @@ export interface RegisterIssuerRequest {
      * @generated from protobuf field: repeated pb.X509Extension Extensions = 12
      */
     Extensions: X509Extension[];
+    /**
+     * ReplaceID is the ID of the Active issuer with the same label, scope and
+     * type that this one replaces: it is Archived in the same transaction.
+     * Required when the label has an Active issuer, unless the new issuer
+     * is Pending: the replaced issuer is then named by the activation
+     *
+     * @generated from protobuf field: string ReplaceID = 13
+     */
+    ReplaceID: string;
 }
 /**
  * GetKeyProvidersRequest specifies which key providers to return
@@ -150,6 +164,126 @@ export interface KeyProvidersResponse {
      * @generated from protobuf field: repeated pb.KeyProvider Providers = 1
      */
     Providers: KeyProvider[];
+}
+/**
+ * RegisterKeyProviderRequest specifies a key provider of the org
+ *
+ * @generated from protobuf message pb.RegisterKeyProviderRequest
+ */
+export interface RegisterKeyProviderRequest {
+    /**
+     * Name of the provider, unique in the org: letters, digits, '.', '_' and
+     * '-'. The name of a provider of the deployment that the org can use is
+     * refused.
+     *
+     * @generated from protobuf field: string Name = 2
+     */
+    Name: string;
+    /**
+     * Description of the provider
+     *
+     * @generated from protobuf field: string Description = 3
+     */
+    Description: string;
+    /**
+     * Cloud of the account
+     *
+     * @generated from protobuf field: pb.KeyProviderCloud.Enum Cloud = 4
+     */
+    Cloud: KeyProviderCloud_Enum;
+    /**
+     * Region of an AWS provider, e.g. us-west-2
+     *
+     * @generated from protobuf field: string Region = 5
+     */
+    Region: string;
+    /**
+     * KeyRing of a Google Cloud provider:
+     * projects/{project}/locations/{location}/keyRings/{ring}
+     *
+     * @generated from protobuf field: string KeyRing = 6
+     */
+    KeyRing: string;
+    /**
+     * Types lists the authority types whose keys the provider takes; empty
+     * takes every type
+     *
+     * @generated from protobuf field: repeated pb.AuthorityType.Enum Types = 7
+     */
+    Types: AuthorityType_Enum[];
+    /**
+     * Credentials of the account. They may be left out, to learn the
+     * external ID and the trust policy before the role is made;
+     * UpdateKeyProvider sets them.
+     *
+     * @generated from protobuf field: pb.KeyProviderCredentials Credentials = 8
+     */
+    Credentials?: KeyProviderCredentials;
+}
+/**
+ * VerifyKeyProviderRequest specifies the key provider to verify
+ *
+ * @generated from protobuf message pb.VerifyKeyProviderRequest
+ */
+export interface VerifyKeyProviderRequest {
+    /**
+     * ID of the key provider
+     *
+     * @generated from protobuf field: string ID = 2
+     */
+    ID: string;
+}
+/**
+ * UpdateKeyProviderRequest specifies the new credentials of a key provider
+ *
+ * @generated from protobuf message pb.UpdateKeyProviderRequest
+ */
+export interface UpdateKeyProviderRequest {
+    /**
+     * ID of the key provider
+     *
+     * @generated from protobuf field: string ID = 2
+     */
+    ID: string;
+    /**
+     * Credentials replace those of the provider; they may be of another form
+     *
+     * @generated from protobuf field: pb.KeyProviderCredentials Credentials = 3
+     */
+    Credentials?: KeyProviderCredentials;
+}
+/**
+ * DeleteKeyProviderRequest specifies the key provider to delete
+ *
+ * @generated from protobuf message pb.DeleteKeyProviderRequest
+ */
+export interface DeleteKeyProviderRequest {
+    /**
+     * ID of the key provider
+     *
+     * @generated from protobuf field: string ID = 2
+     */
+    ID: string;
+}
+/**
+ * GetOrgKeyProvidersRequest specifies the key providers of the org
+ *
+ * @generated from protobuf message pb.GetOrgKeyProvidersRequest
+ */
+export interface GetOrgKeyProvidersRequest {
+}
+/**
+ * OrgKeyProvidersResponse returns the key providers of an org, oldest first
+ *
+ * @generated from protobuf message pb.OrgKeyProvidersResponse
+ */
+export interface OrgKeyProvidersResponse {
+    /**
+     * Providers of the org
+     *
+     * @generated from protobuf field: repeated pb.OrgKeyProvider Providers = 1
+     */
+    Providers: OrgKeyProvider[];
 }
 /**
  * GetServerMetadataRequest specifies a request for the metadata of the
@@ -188,7 +322,8 @@ export interface ImportIssuerRequest {
      */
     ProjectID: string;
     /**
-     * Label of the issuer, unique per (Org, Project)
+     * Label of the issuer: in its scope (Org, Project) a label has at most
+     * one Active and one Pending issuer
      *
      * @generated from protobuf field: string Label = 3
      */
@@ -234,11 +369,28 @@ export interface ImportIssuerRequest {
      */
     KeyPem: string;
     /**
-     * Config provides runtime settings
+     * Config provides runtime settings. Without it, the issuer takes the
+     * settings of the Active issuer with the label, if there is one
      *
      * @generated from protobuf field: pb.IssuerConfig Config = 10
      */
     Config?: IssuerConfig;
+    /**
+     * KeyProvider names the key provider that has the key of the KeyURI, as
+     * GetKeyProviders lists it; empty for a provider of the deployment,
+     * which the KeyURI finds
+     *
+     * @generated from protobuf field: string KeyProvider = 11
+     */
+    KeyProvider: string;
+    /**
+     * ReplaceID is the ID of the Active issuer with the same label, scope and
+     * type that this one replaces: it is Archived in the same transaction.
+     * Required when the label has an Active issuer
+     *
+     * @generated from protobuf field: string ReplaceID = 12
+     */
+    ReplaceID: string;
 }
 /**
  * ActivateIssuerRequest specifies the externally signed certificate for a
@@ -279,6 +431,14 @@ export interface ActivateIssuerRequest {
      * @generated from protobuf field: string ProjectID = 6
      */
     ProjectID: string;
+    /**
+     * ReplaceID is the ID of the Active issuer with the same label, scope and
+     * type that this one replaces: it is Archived in the same transaction.
+     * Required when the label has an Active issuer
+     *
+     * @generated from protobuf field: string ReplaceID = 7
+     */
+    ReplaceID: string;
 }
 /**
  * SignIssuerCertificateRequest specifies the request of a subordinate CA
@@ -501,6 +661,14 @@ export interface IssuersResponse {
      * @generated from protobuf field: pb.NextPage NextPage = 2
      */
     NextPage?: NextPage;
+    /**
+     * URLsUnchecked says that the server could not read the public addresses
+     * the deployment lists, so an empty UnlistedURLs of an issuer says
+     * nothing about its addresses
+     *
+     * @generated from protobuf field: bool URLsUnchecked = 3
+     */
+    URLsUnchecked: boolean;
 }
 /**
  * UpdateIssuerRequest updates issuer config or status
@@ -1212,6 +1380,17 @@ export interface OCSPRequest {
      * @generated from protobuf field: bytes Der = 1
      */
     Der: Uint8Array;
+    /**
+     * IKID specifies Issuer Key ID, as in the OCSP address of a certificate.
+     * It finds the issuer whatever hash the request names it by; an issuer
+     * that the hashes of the request do not name is not found. Without it an
+     * issuer is found while the CA has it in memory, and otherwise only by a
+     * SHA-1 key hash that is its key identifier: an imported issuer, or one
+     * that another CA certified, can have a key identifier of another form.
+     *
+     * @generated from protobuf field: string IKID = 2
+     */
+    IKID: string;
 }
 /**
  * OCSPResponse returns DER encoded OCSP response
@@ -1621,6 +1800,20 @@ export interface CeremonyPreview {
      * @generated from protobuf field: string SignerLabel = 20
      */
     SignerLabel: string;
+    /**
+     * ReplaceID is the ID of the Active issuer with the label, which is
+     * Archived when the ceremony is executed; empty when it replaces none
+     *
+     * @generated from protobuf field: string ReplaceID = 21
+     */
+    ReplaceID: string;
+    /**
+     * ReplaceSha256 is the SHA-256 of the DER of the certificate of the
+     * issuer it replaces, in hex
+     *
+     * @generated from protobuf field: string ReplaceSha256 = 22
+     */
+    ReplaceSha256: string;
 }
 /**
  * CeremonyApproval is the decision of one person about a ceremony. It is
@@ -2106,7 +2299,8 @@ class RegisterIssuerRequest$Type extends MessageType<RegisterIssuerRequest> {
             { no: 9, name: "Profile", kind: "scalar", localName: "Profile", jsonName: "Profile", T: 9 /*ScalarType.STRING*/ },
             { no: 10, name: "Config", kind: "message", localName: "Config", jsonName: "Config", T: () => IssuerConfig },
             { no: 11, name: "SAN", kind: "scalar", localName: "SAN", jsonName: "SAN", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 12, name: "Extensions", kind: "message", localName: "Extensions", jsonName: "Extensions", repeat: 2 /*RepeatType.UNPACKED*/, T: () => X509Extension }
+            { no: 12, name: "Extensions", kind: "message", localName: "Extensions", jsonName: "Extensions", repeat: 2 /*RepeatType.UNPACKED*/, T: () => X509Extension },
+            { no: 13, name: "ReplaceID", kind: "scalar", localName: "ReplaceID", jsonName: "ReplaceID", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<RegisterIssuerRequest>): RegisterIssuerRequest {
@@ -2119,6 +2313,7 @@ class RegisterIssuerRequest$Type extends MessageType<RegisterIssuerRequest> {
         message.Profile = "";
         message.SAN = [];
         message.Extensions = [];
+        message.ReplaceID = "";
         if (value !== undefined)
             reflectionMergePartial<RegisterIssuerRequest>(this, message, value);
         return message;
@@ -2160,6 +2355,9 @@ class RegisterIssuerRequest$Type extends MessageType<RegisterIssuerRequest> {
                     break;
                 case /* repeated pb.X509Extension Extensions */ 12:
                     message.Extensions.push(X509Extension.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                case /* string ReplaceID */ 13:
+                    message.ReplaceID = reader.string();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -2206,6 +2404,9 @@ class RegisterIssuerRequest$Type extends MessageType<RegisterIssuerRequest> {
         /* repeated pb.X509Extension Extensions = 12; */
         for (let i = 0; i < message.Extensions.length; i++)
             X509Extension.internalBinaryWrite(message.Extensions[i], writer.tag(12, WireType.LengthDelimited).fork(), options).join();
+        /* string ReplaceID = 13; */
+        if (message.ReplaceID !== "")
+            writer.tag(13, WireType.LengthDelimited).string(message.ReplaceID);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -2319,6 +2520,341 @@ class KeyProvidersResponse$Type extends MessageType<KeyProvidersResponse> {
  */
 export const KeyProvidersResponse = new KeyProvidersResponse$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class RegisterKeyProviderRequest$Type extends MessageType<RegisterKeyProviderRequest> {
+    constructor() {
+        super("pb.RegisterKeyProviderRequest", [
+            { no: 2, name: "Name", kind: "scalar", localName: "Name", jsonName: "Name", T: 9 /*ScalarType.STRING*/, options: { "es.api.required": true, "es.api.max": 64 } },
+            { no: 3, name: "Description", kind: "scalar", localName: "Description", jsonName: "Description", T: 9 /*ScalarType.STRING*/, options: { "es.api.max": 1024 } },
+            { no: 4, name: "Cloud", kind: "enum", localName: "Cloud", jsonName: "Cloud", T: () => ["pb.KeyProviderCloud.Enum", KeyProviderCloud_Enum], options: { "es.api.required": true } },
+            { no: 5, name: "Region", kind: "scalar", localName: "Region", jsonName: "Region", T: 9 /*ScalarType.STRING*/ },
+            { no: 6, name: "KeyRing", kind: "scalar", localName: "KeyRing", jsonName: "KeyRing", T: 9 /*ScalarType.STRING*/ },
+            { no: 7, name: "Types", kind: "enum", localName: "Types", jsonName: "Types", repeat: 1 /*RepeatType.PACKED*/, T: () => ["pb.AuthorityType.Enum", AuthorityType_Enum] },
+            { no: 8, name: "Credentials", kind: "message", localName: "Credentials", jsonName: "Credentials", T: () => KeyProviderCredentials }
+        ]);
+    }
+    create(value?: PartialMessage<RegisterKeyProviderRequest>): RegisterKeyProviderRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.Name = "";
+        message.Description = "";
+        message.Cloud = 0;
+        message.Region = "";
+        message.KeyRing = "";
+        message.Types = [];
+        if (value !== undefined)
+            reflectionMergePartial<RegisterKeyProviderRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: RegisterKeyProviderRequest): RegisterKeyProviderRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string Name */ 2:
+                    message.Name = reader.string();
+                    break;
+                case /* string Description */ 3:
+                    message.Description = reader.string();
+                    break;
+                case /* pb.KeyProviderCloud.Enum Cloud */ 4:
+                    message.Cloud = reader.int32();
+                    break;
+                case /* string Region */ 5:
+                    message.Region = reader.string();
+                    break;
+                case /* string KeyRing */ 6:
+                    message.KeyRing = reader.string();
+                    break;
+                case /* repeated pb.AuthorityType.Enum Types */ 7:
+                    if (wireType === WireType.LengthDelimited)
+                        for (let e = reader.int32() + reader.pos; reader.pos < e;)
+                            message.Types.push(reader.int32());
+                    else
+                        message.Types.push(reader.int32());
+                    break;
+                case /* pb.KeyProviderCredentials Credentials */ 8:
+                    message.Credentials = KeyProviderCredentials.internalBinaryRead(reader, reader.uint32(), options, message.Credentials);
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: RegisterKeyProviderRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string Name = 2; */
+        if (message.Name !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.Name);
+        /* string Description = 3; */
+        if (message.Description !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.Description);
+        /* pb.KeyProviderCloud.Enum Cloud = 4; */
+        if (message.Cloud !== 0)
+            writer.tag(4, WireType.Varint).int32(message.Cloud);
+        /* string Region = 5; */
+        if (message.Region !== "")
+            writer.tag(5, WireType.LengthDelimited).string(message.Region);
+        /* string KeyRing = 6; */
+        if (message.KeyRing !== "")
+            writer.tag(6, WireType.LengthDelimited).string(message.KeyRing);
+        /* repeated pb.AuthorityType.Enum Types = 7; */
+        if (message.Types.length) {
+            writer.tag(7, WireType.LengthDelimited).fork();
+            for (let i = 0; i < message.Types.length; i++)
+                writer.int32(message.Types[i]);
+            writer.join();
+        }
+        /* pb.KeyProviderCredentials Credentials = 8; */
+        if (message.Credentials)
+            KeyProviderCredentials.internalBinaryWrite(message.Credentials, writer.tag(8, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message pb.RegisterKeyProviderRequest
+ */
+export const RegisterKeyProviderRequest = new RegisterKeyProviderRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class VerifyKeyProviderRequest$Type extends MessageType<VerifyKeyProviderRequest> {
+    constructor() {
+        super("pb.VerifyKeyProviderRequest", [
+            { no: 2, name: "ID", kind: "scalar", localName: "ID", jsonName: "ID", T: 9 /*ScalarType.STRING*/, options: { "es.api.required": true } }
+        ]);
+    }
+    create(value?: PartialMessage<VerifyKeyProviderRequest>): VerifyKeyProviderRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.ID = "";
+        if (value !== undefined)
+            reflectionMergePartial<VerifyKeyProviderRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: VerifyKeyProviderRequest): VerifyKeyProviderRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string ID */ 2:
+                    message.ID = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: VerifyKeyProviderRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string ID = 2; */
+        if (message.ID !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.ID);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message pb.VerifyKeyProviderRequest
+ */
+export const VerifyKeyProviderRequest = new VerifyKeyProviderRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class UpdateKeyProviderRequest$Type extends MessageType<UpdateKeyProviderRequest> {
+    constructor() {
+        super("pb.UpdateKeyProviderRequest", [
+            { no: 2, name: "ID", kind: "scalar", localName: "ID", jsonName: "ID", T: 9 /*ScalarType.STRING*/, options: { "es.api.required": true } },
+            { no: 3, name: "Credentials", kind: "message", localName: "Credentials", jsonName: "Credentials", T: () => KeyProviderCredentials, options: { "es.api.required": true } }
+        ]);
+    }
+    create(value?: PartialMessage<UpdateKeyProviderRequest>): UpdateKeyProviderRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.ID = "";
+        if (value !== undefined)
+            reflectionMergePartial<UpdateKeyProviderRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: UpdateKeyProviderRequest): UpdateKeyProviderRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string ID */ 2:
+                    message.ID = reader.string();
+                    break;
+                case /* pb.KeyProviderCredentials Credentials */ 3:
+                    message.Credentials = KeyProviderCredentials.internalBinaryRead(reader, reader.uint32(), options, message.Credentials);
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: UpdateKeyProviderRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string ID = 2; */
+        if (message.ID !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.ID);
+        /* pb.KeyProviderCredentials Credentials = 3; */
+        if (message.Credentials)
+            KeyProviderCredentials.internalBinaryWrite(message.Credentials, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message pb.UpdateKeyProviderRequest
+ */
+export const UpdateKeyProviderRequest = new UpdateKeyProviderRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class DeleteKeyProviderRequest$Type extends MessageType<DeleteKeyProviderRequest> {
+    constructor() {
+        super("pb.DeleteKeyProviderRequest", [
+            { no: 2, name: "ID", kind: "scalar", localName: "ID", jsonName: "ID", T: 9 /*ScalarType.STRING*/, options: { "es.api.required": true } }
+        ]);
+    }
+    create(value?: PartialMessage<DeleteKeyProviderRequest>): DeleteKeyProviderRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.ID = "";
+        if (value !== undefined)
+            reflectionMergePartial<DeleteKeyProviderRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: DeleteKeyProviderRequest): DeleteKeyProviderRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string ID */ 2:
+                    message.ID = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: DeleteKeyProviderRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string ID = 2; */
+        if (message.ID !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.ID);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message pb.DeleteKeyProviderRequest
+ */
+export const DeleteKeyProviderRequest = new DeleteKeyProviderRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class GetOrgKeyProvidersRequest$Type extends MessageType<GetOrgKeyProvidersRequest> {
+    constructor() {
+        super("pb.GetOrgKeyProvidersRequest", []);
+    }
+    create(value?: PartialMessage<GetOrgKeyProvidersRequest>): GetOrgKeyProvidersRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<GetOrgKeyProvidersRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: GetOrgKeyProvidersRequest): GetOrgKeyProvidersRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: GetOrgKeyProvidersRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message pb.GetOrgKeyProvidersRequest
+ */
+export const GetOrgKeyProvidersRequest = new GetOrgKeyProvidersRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class OrgKeyProvidersResponse$Type extends MessageType<OrgKeyProvidersResponse> {
+    constructor() {
+        super("pb.OrgKeyProvidersResponse", [
+            { no: 1, name: "Providers", kind: "message", localName: "Providers", jsonName: "Providers", repeat: 2 /*RepeatType.UNPACKED*/, T: () => OrgKeyProvider }
+        ]);
+    }
+    create(value?: PartialMessage<OrgKeyProvidersResponse>): OrgKeyProvidersResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.Providers = [];
+        if (value !== undefined)
+            reflectionMergePartial<OrgKeyProvidersResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: OrgKeyProvidersResponse): OrgKeyProvidersResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated pb.OrgKeyProvider Providers */ 1:
+                    message.Providers.push(OrgKeyProvider.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: OrgKeyProvidersResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated pb.OrgKeyProvider Providers = 1; */
+        for (let i = 0; i < message.Providers.length; i++)
+            OrgKeyProvider.internalBinaryWrite(message.Providers[i], writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message pb.OrgKeyProvidersResponse
+ */
+export const OrgKeyProvidersResponse = new OrgKeyProvidersResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class GetServerMetadataRequest$Type extends MessageType<GetServerMetadataRequest> {
     constructor() {
         super("pb.GetServerMetadataRequest", []);
@@ -2414,7 +2950,9 @@ class ImportIssuerRequest$Type extends MessageType<ImportIssuerRequest> {
             { no: 7, name: "Root", kind: "scalar", localName: "Root", jsonName: "Root", T: 9 /*ScalarType.STRING*/ },
             { no: 8, name: "KeyURI", kind: "scalar", localName: "KeyURI", jsonName: "KeyURI", T: 9 /*ScalarType.STRING*/, options: { "es.api.required_or": "KeyPem" } },
             { no: 9, name: "KeyPem", kind: "scalar", localName: "KeyPem", jsonName: "KeyPem", T: 9 /*ScalarType.STRING*/, options: { "es.api.required_or": "KeyURI" } },
-            { no: 10, name: "Config", kind: "message", localName: "Config", jsonName: "Config", T: () => IssuerConfig }
+            { no: 10, name: "Config", kind: "message", localName: "Config", jsonName: "Config", T: () => IssuerConfig },
+            { no: 11, name: "KeyProvider", kind: "scalar", localName: "KeyProvider", jsonName: "KeyProvider", T: 9 /*ScalarType.STRING*/ },
+            { no: 12, name: "ReplaceID", kind: "scalar", localName: "ReplaceID", jsonName: "ReplaceID", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<ImportIssuerRequest>): ImportIssuerRequest {
@@ -2427,6 +2965,8 @@ class ImportIssuerRequest$Type extends MessageType<ImportIssuerRequest> {
         message.Root = "";
         message.KeyURI = "";
         message.KeyPem = "";
+        message.KeyProvider = "";
+        message.ReplaceID = "";
         if (value !== undefined)
             reflectionMergePartial<ImportIssuerRequest>(this, message, value);
         return message;
@@ -2462,6 +3002,12 @@ class ImportIssuerRequest$Type extends MessageType<ImportIssuerRequest> {
                     break;
                 case /* pb.IssuerConfig Config */ 10:
                     message.Config = IssuerConfig.internalBinaryRead(reader, reader.uint32(), options, message.Config);
+                    break;
+                case /* string KeyProvider */ 11:
+                    message.KeyProvider = reader.string();
+                    break;
+                case /* string ReplaceID */ 12:
+                    message.ReplaceID = reader.string();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -2502,6 +3048,12 @@ class ImportIssuerRequest$Type extends MessageType<ImportIssuerRequest> {
         /* pb.IssuerConfig Config = 10; */
         if (message.Config)
             IssuerConfig.internalBinaryWrite(message.Config, writer.tag(10, WireType.LengthDelimited).fork(), options).join();
+        /* string KeyProvider = 11; */
+        if (message.KeyProvider !== "")
+            writer.tag(11, WireType.LengthDelimited).string(message.KeyProvider);
+        /* string ReplaceID = 12; */
+        if (message.ReplaceID !== "")
+            writer.tag(12, WireType.LengthDelimited).string(message.ReplaceID);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -2520,7 +3072,8 @@ class ActivateIssuerRequest$Type extends MessageType<ActivateIssuerRequest> {
             { no: 3, name: "Certificate", kind: "scalar", localName: "Certificate", jsonName: "Certificate", T: 9 /*ScalarType.STRING*/, options: { "es.api.required": true } },
             { no: 4, name: "Intermediates", kind: "scalar", localName: "Intermediates", jsonName: "Intermediates", T: 9 /*ScalarType.STRING*/ },
             { no: 5, name: "Root", kind: "scalar", localName: "Root", jsonName: "Root", T: 9 /*ScalarType.STRING*/ },
-            { no: 6, name: "ProjectID", kind: "scalar", localName: "ProjectID", jsonName: "ProjectID", T: 9 /*ScalarType.STRING*/ }
+            { no: 6, name: "ProjectID", kind: "scalar", localName: "ProjectID", jsonName: "ProjectID", T: 9 /*ScalarType.STRING*/ },
+            { no: 7, name: "ReplaceID", kind: "scalar", localName: "ReplaceID", jsonName: "ReplaceID", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<ActivateIssuerRequest>): ActivateIssuerRequest {
@@ -2530,6 +3083,7 @@ class ActivateIssuerRequest$Type extends MessageType<ActivateIssuerRequest> {
         message.Intermediates = "";
         message.Root = "";
         message.ProjectID = "";
+        message.ReplaceID = "";
         if (value !== undefined)
             reflectionMergePartial<ActivateIssuerRequest>(this, message, value);
         return message;
@@ -2553,6 +3107,9 @@ class ActivateIssuerRequest$Type extends MessageType<ActivateIssuerRequest> {
                     break;
                 case /* string ProjectID */ 6:
                     message.ProjectID = reader.string();
+                    break;
+                case /* string ReplaceID */ 7:
+                    message.ReplaceID = reader.string();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -2581,6 +3138,9 @@ class ActivateIssuerRequest$Type extends MessageType<ActivateIssuerRequest> {
         /* string ProjectID = 6; */
         if (message.ProjectID !== "")
             writer.tag(6, WireType.LengthDelimited).string(message.ProjectID);
+        /* string ReplaceID = 7; */
+        if (message.ReplaceID !== "")
+            writer.tag(7, WireType.LengthDelimited).string(message.ReplaceID);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -2982,12 +3542,14 @@ class IssuersResponse$Type extends MessageType<IssuersResponse> {
     constructor() {
         super("pb.IssuersResponse", [
             { no: 1, name: "Issuers", kind: "message", localName: "Issuers", jsonName: "Issuers", repeat: 2 /*RepeatType.UNPACKED*/, T: () => Issuer },
-            { no: 2, name: "NextPage", kind: "message", localName: "NextPage", jsonName: "NextPage", T: () => NextPage }
+            { no: 2, name: "NextPage", kind: "message", localName: "NextPage", jsonName: "NextPage", T: () => NextPage },
+            { no: 3, name: "URLsUnchecked", kind: "scalar", localName: "URLsUnchecked", jsonName: "URLsUnchecked", T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<IssuersResponse>): IssuersResponse {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.Issuers = [];
+        message.URLsUnchecked = false;
         if (value !== undefined)
             reflectionMergePartial<IssuersResponse>(this, message, value);
         return message;
@@ -3002,6 +3564,9 @@ class IssuersResponse$Type extends MessageType<IssuersResponse> {
                     break;
                 case /* pb.NextPage NextPage */ 2:
                     message.NextPage = NextPage.internalBinaryRead(reader, reader.uint32(), options, message.NextPage);
+                    break;
+                case /* bool URLsUnchecked */ 3:
+                    message.URLsUnchecked = reader.bool();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -3021,6 +3586,9 @@ class IssuersResponse$Type extends MessageType<IssuersResponse> {
         /* pb.NextPage NextPage = 2; */
         if (message.NextPage)
             NextPage.internalBinaryWrite(message.NextPage, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* bool URLsUnchecked = 3; */
+        if (message.URLsUnchecked !== false)
+            writer.tag(3, WireType.Varint).bool(message.URLsUnchecked);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -4684,12 +5252,14 @@ export const ImportCrlRequest = new ImportCrlRequest$Type();
 class OCSPRequest$Type extends MessageType<OCSPRequest> {
     constructor() {
         super("pb.OCSPRequest", [
-            { no: 1, name: "Der", kind: "scalar", localName: "Der", jsonName: "Der", T: 12 /*ScalarType.BYTES*/, options: { "es.api.required": true } }
+            { no: 1, name: "Der", kind: "scalar", localName: "Der", jsonName: "Der", T: 12 /*ScalarType.BYTES*/, options: { "es.api.required": true } },
+            { no: 2, name: "IKID", kind: "scalar", localName: "IKID", jsonName: "IKID", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<OCSPRequest>): OCSPRequest {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.Der = new Uint8Array(0);
+        message.IKID = "";
         if (value !== undefined)
             reflectionMergePartial<OCSPRequest>(this, message, value);
         return message;
@@ -4701,6 +5271,9 @@ class OCSPRequest$Type extends MessageType<OCSPRequest> {
             switch (fieldNo) {
                 case /* bytes Der */ 1:
                     message.Der = reader.bytes();
+                    break;
+                case /* string IKID */ 2:
+                    message.IKID = reader.string();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -4717,6 +5290,9 @@ class OCSPRequest$Type extends MessageType<OCSPRequest> {
         /* bytes Der = 1; */
         if (message.Der.length)
             writer.tag(1, WireType.LengthDelimited).bytes(message.Der);
+        /* string IKID = 2; */
+        if (message.IKID !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.IKID);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -5355,7 +5931,9 @@ class CeremonyPreview$Type extends MessageType<CeremonyPreview> {
             { no: 17, name: "RequestSha256", kind: "scalar", localName: "RequestSha256", jsonName: "RequestSha256", T: 9 /*ScalarType.STRING*/ },
             { no: 18, name: "Sha256", kind: "scalar", localName: "Sha256", jsonName: "Sha256", T: 9 /*ScalarType.STRING*/ },
             { no: 19, name: "SignerID", kind: "scalar", localName: "SignerID", jsonName: "SignerID", T: 9 /*ScalarType.STRING*/ },
-            { no: 20, name: "SignerLabel", kind: "scalar", localName: "SignerLabel", jsonName: "SignerLabel", T: 9 /*ScalarType.STRING*/ }
+            { no: 20, name: "SignerLabel", kind: "scalar", localName: "SignerLabel", jsonName: "SignerLabel", T: 9 /*ScalarType.STRING*/ },
+            { no: 21, name: "ReplaceID", kind: "scalar", localName: "ReplaceID", jsonName: "ReplaceID", T: 9 /*ScalarType.STRING*/ },
+            { no: 22, name: "ReplaceSha256", kind: "scalar", localName: "ReplaceSha256", jsonName: "ReplaceSha256", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<CeremonyPreview>): CeremonyPreview {
@@ -5380,6 +5958,8 @@ class CeremonyPreview$Type extends MessageType<CeremonyPreview> {
         message.Sha256 = "";
         message.SignerID = "";
         message.SignerLabel = "";
+        message.ReplaceID = "";
+        message.ReplaceSha256 = "";
         if (value !== undefined)
             reflectionMergePartial<CeremonyPreview>(this, message, value);
         return message;
@@ -5448,6 +6028,12 @@ class CeremonyPreview$Type extends MessageType<CeremonyPreview> {
                     break;
                 case /* string SignerLabel */ 20:
                     message.SignerLabel = reader.string();
+                    break;
+                case /* string ReplaceID */ 21:
+                    message.ReplaceID = reader.string();
+                    break;
+                case /* string ReplaceSha256 */ 22:
+                    message.ReplaceSha256 = reader.string();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -5521,6 +6107,12 @@ class CeremonyPreview$Type extends MessageType<CeremonyPreview> {
         /* string SignerLabel = 20; */
         if (message.SignerLabel !== "")
             writer.tag(20, WireType.LengthDelimited).string(message.SignerLabel);
+        /* string ReplaceID = 21; */
+        if (message.ReplaceID !== "")
+            writer.tag(21, WireType.LengthDelimited).string(message.ReplaceID);
+        /* string ReplaceSha256 = 22; */
+        if (message.ReplaceSha256 !== "")
+            writer.tag(22, WireType.LengthDelimited).string(message.ReplaceSha256);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -6439,6 +7031,11 @@ export const CA = new ServiceType("pb.CA", [
     { name: "SignIssuerCertificate", options: { "es.api.allowed_roles": "Admin", "es.api.scopes": "ca:write" }, I: SignIssuerCertificateRequest, O: IssuerCertificateResponse },
     { name: "DeleteIssuer", options: { "es.api.allowed_roles": "Admin", "es.api.scopes": "ca:write" }, I: DeleteIssuerRequest, O: Empty },
     { name: "GetKeyProviders", options: { "es.api.allowed_roles": "Admin", "es.api.scopes": "ca:read" }, I: GetKeyProvidersRequest, O: KeyProvidersResponse },
+    { name: "RegisterKeyProvider", options: { "es.api.allowed_roles": "Owner", "es.api.scopes": "ca:write" }, I: RegisterKeyProviderRequest, O: OrgKeyProvider },
+    { name: "VerifyKeyProvider", options: { "es.api.allowed_roles": "Owner", "es.api.scopes": "ca:write" }, I: VerifyKeyProviderRequest, O: OrgKeyProvider },
+    { name: "UpdateKeyProvider", options: { "es.api.allowed_roles": "Owner", "es.api.scopes": "ca:write" }, I: UpdateKeyProviderRequest, O: OrgKeyProvider },
+    { name: "DeleteKeyProvider", options: { "es.api.allowed_roles": "Owner", "es.api.scopes": "ca:write" }, I: DeleteKeyProviderRequest, O: Empty },
+    { name: "GetOrgKeyProviders", options: { "es.api.allowed_roles": "Owner", "es.api.scopes": "ca:read" }, I: GetOrgKeyProvidersRequest, O: OrgKeyProvidersResponse },
     { name: "GetServerMetadata", options: { "es.api.allowed_roles": "Viewer,APIKey", "es.api.scopes": "ca:read" }, I: GetServerMetadataRequest, O: ServerMetadata },
     { name: "GetIssuer", options: { "es.api.allowed_roles": "Viewer,APIKey", "es.api.scopes": "ca:read" }, I: GetIssuerRequest, O: Issuer },
     { name: "ListIssuers", options: { "es.api.allowed_roles": "Viewer,APIKey", "es.api.scopes": "ca:read" }, I: ListIssuersRequest, O: IssuersResponse },

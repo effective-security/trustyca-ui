@@ -34,7 +34,13 @@ function revokedSerials(file: string): bigint[] {
   );
 }
 
-async function issue(page: Page, project: string, issuing: string, host: string, until?: string) {
+export async function issue(
+  page: Page,
+  project: string,
+  issuing: string,
+  host: string,
+  until?: string,
+) {
   const request = serverRequest(host);
 
   await page.goto('/certificates/issue');
@@ -60,11 +66,13 @@ export async function exerciseTls(
   verification?: { trustAnchor: string; templates: string[] },
 ) {
   let issuerKey = '';
+  let verified: { file: string; chain: string; trustAnchor: string } | undefined;
   const certificate = await test.step('Issue and inspect the TLS certificate', async () => {
     const leaf = await issue(page, project, issuing, host);
     if (verification) {
       const file = await download(page, '.issued-certificate');
       const chain = await download(page, '.issued-chain');
+      verified = { file, chain, trustAnchor: verification.trustAnchor };
       openssl(
         'verify',
         '-purpose',
@@ -171,4 +179,30 @@ export async function exerciseTls(
       await expect(page.locator('.tile-expiring .metric-value')).toHaveText(String(count));
     });
   }
+  return verified;
+}
+
+/** Verify the revoked leaf against the original signing tier after its key is archived. */
+export function verifyArchivedOcsp(files: NonNullable<Awaited<ReturnType<typeof exerciseTls>>>) {
+  const { file, chain, trustAnchor } = files;
+  const url = openssl('x509', '-in', file, '-noout', '-ocsp_uri').trim();
+  // Only the dev listener is a test destination, even if a server offers other templates.
+  expect(url).toMatch(/^http:\/\/localhost:8888\/v1\/ocspi\/[0-9a-f]+$/i);
+  const response = openssl(
+    'ocsp',
+    '-issuer',
+    chain,
+    '-cert',
+    file,
+    '-url',
+    url,
+    '-no_nonce',
+    '-timeout',
+    '10',
+    '-CAfile',
+    trustAnchor,
+    '-verify_other',
+    chain,
+  );
+  expect(response).toContain(file + ': revoked');
 }

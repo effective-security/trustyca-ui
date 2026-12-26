@@ -30,9 +30,10 @@
         @for (o of issuerChoices(); track o.ikid) {
           <mat-option [value]="o.ikid">
             {{ o.label }}
-            @if (o.status !== activeIssuer) {
-              <small class="option-sub">{{ o.status | enumName: 'IssuerStatus' }}</small>
-            }
+            <small class="option-sub"
+              >{{ o.projectId | scopeName }} · {{ o.status | enumName: 'IssuerStatus' }} ·
+              {{ o.ikid }}</small
+            >
           </mat-option>
         }
         @if (issuers.rows.isLoading()) {

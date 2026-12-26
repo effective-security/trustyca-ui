@@ -94,6 +94,7 @@ export interface RegisterIssuerValues {
   /** The CA profile the signer uses; required unless the signing is external */
   readonly profile: string;
   readonly config: IssuerConfigValues;
+  readonly renewal?: { id: string; inherit: boolean };
   /** What the approvers of the ceremony should know; optional */
   readonly note: string;
 }
@@ -213,7 +214,8 @@ export function buildRegisterIssuerRequest(
     KeyProvider: values.keyProvider.trim(),
     ParentID: parentId,
     Profile: values.signing === 'external' ? '' : values.profile.trim(),
-    Config: valuesToConfig(values.config),
+    ...(values.renewal && values.signing !== 'external' ? { ReplaceID: values.renewal.id } : {}),
+    ...(values.renewal?.inherit ? {} : { Config: valuesToConfig(values.config) }),
     SAN: parseLines(values.san),
     Extensions: [],
   };

@@ -47,6 +47,9 @@
       </button>
     }
   </div>
+  @for (warning of issuers.warnings(); track warning) {
+    <p role="status" class="panel-note unchecked-urls">{{ warning }}</p>
+  }
   @if (unavailable()) {
     <app-ca-unavailable [error]="issuers.error()" (retry)="issuers.reload()" />
   } @else {
@@ -84,6 +87,10 @@
           [label]="i.Status | enumName: 'IssuerStatus'"
           [tone]="statusTone(i.Status)"
         />
+        <small class="row-sub" [title]="'ID ' + i.ID">ID {{ i.ID }}</small>
+        @if (i.warning) {
+          <small class="row-hint soon url-warning">{{ i.warning }}</small>
+        }
       </ng-container>
       <ng-container *appColumn="'Scope' of issuers; header: 'Scope'; width: '150px'; let i"
         ><span class="row-muted">{{ i.ProjectID | scopeName }}</span></ng-container

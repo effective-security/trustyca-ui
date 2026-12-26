@@ -3,6 +3,7 @@ import { Token, UserInfo } from 'src/models/Auth';
 import { AppUser } from 'src/services/AppUser';
 import { StorageService } from 'src/services/storage';
 import { CaService, CaUnavailableError, isCaUnavailable, KEY_OPERATION_TIMEOUT } from './CaService';
+import { Issuer, IssuerURLField_Enum, KeyProviderCloud_Enum } from '../protogen/pkix';
 import { FakeTransport } from './testing/fake-transport';
 
 describe('CaService', () => {
@@ -18,6 +19,61 @@ describe('CaService', () => {
     );
     transport = new FakeTransport();
     ca = new CaService(transport, user);
+  });
+
+  it('decodes the packed enum of issuer addresses from the server wire format', () => {
+    // pkix.proto field 29, wire type 2, three enum values. Independent of the TS writer.
+    const row = Issuer.fromBinary(Uint8Array.of(0xea, 0x01, 3, 1, 2, 3));
+    expect(row.UnlistedURLs).toEqual([
+      IssuerURLField_Enum.AiaURL,
+      IssuerURLField_Enum.OcspURL,
+      IssuerURLField_Enum.CrlURL,
+    ]);
+  });
+
+  it('keeps replacement IDs and omitted configuration through ceremony requests', async () => {
+    for (const operation of [
+      { IssuerKey: { ReplaceID: 'old' } },
+      { IssuerImport: { ReplaceID: 'old' } },
+      { IssuerActivation: { ID: 'pending', ReplaceID: 'old' } },
+    ]) {
+      await ca.createCeremony(operation);
+      const input = transport.last('CreateCeremony')?.input;
+      expect(input).toMatchObject(operation);
+      expect(input).not.toHaveProperty('IssuerKey.Config');
+      expect(input).not.toHaveProperty('IssuerImport.Config');
+    }
+  });
+
+  it('manages providers in the session organization without a project or ceremony', async () => {
+    user.setProjectId('p1');
+    await ca.getOrgKeyProviders();
+    await ca.registerKeyProvider({
+      Name: 'kms',
+      Cloud: KeyProviderCloud_Enum.AWS,
+      Region: 'us-east-1',
+    });
+    await ca.updateKeyProvider({ ID: 'kp', Credentials: { RoleARN: 'arn' } });
+    await ca.verifyKeyProvider({ ID: 'kp' });
+    await ca.deleteKeyProvider({ ID: 'kp' });
+    expect(transport.last('GetOrgKeyProviders')?.input).toEqual({});
+    expect(transport.last('RegisterKeyProvider')?.input).toMatchObject({
+      Name: 'kms',
+      Region: 'us-east-1',
+    });
+    expect(transport.last('RegisterKeyProvider')?.input).not.toHaveProperty('Credentials');
+    expect(transport.last('UpdateKeyProvider')?.input).toMatchObject({
+      ID: 'kp',
+      Credentials: { RoleARN: 'arn' },
+    });
+    expect(transport.last('VerifyKeyProvider')?.input).toEqual({ ID: 'kp' });
+    expect(transport.last('DeleteKeyProvider')?.input).toEqual({ ID: 'kp' });
+    for (const method of ['RegisterKeyProvider', 'UpdateKeyProvider', 'VerifyKeyProvider']) {
+      const call = transport.last(method);
+      expect(call?.input).not.toHaveProperty('ProjectID');
+      expect(call?.input).not.toHaveProperty('OrgID');
+      expect(call?.options.timeout).toBe(KEY_OPERATION_TIMEOUT);
+    }
   });
 
   it('names the selected project in the list requests a page leaves open', async () => {

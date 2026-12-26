@@ -104,6 +104,17 @@ describe('transport', () => {
     );
   });
 
+  it('redacts the entire provider credentials object and nested secrets', () => {
+    const Credentials = { AccessKeyID: 'id', SecretAccessKey: 'secret' };
+    expect(redact({ Credentials, more: [{ Credentials: { ServiceAccountKey: 'json' } }] })).toEqual(
+      { Credentials: REDACTED, more: [{ Credentials: REDACTED }] },
+    );
+    expect(redact({ nested: { SecretAccessKey: 'secret', ServiceAccountKey: 'json' } })).toEqual({
+      nested: { SecretAccessKey: REDACTED, ServiceAccountKey: REDACTED },
+    });
+    expect(Credentials.SecretAccessKey).toBe('secret');
+  });
+
   it('redacts keys, secrets, CSRs and codes from logged requests', () => {
     expect(
       redact({

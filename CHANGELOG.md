@@ -10,11 +10,19 @@
   execute ceremonies for issuer keys, CA signing, activation and policy changes.
 - Register or import issuers, manage trust anchors, copy certificate profiles
   from the server catalog and configure public issuer URLs.
+- Renew an issuer under the same label by registration, import or external
+  signing. Review the prior certificate and follow older certificates to
+  their archived issuer.
+- See unlisted AIA, OCSP and CRL addresses and when the server could not
+  check a page of issuers.
 - Issue a certificate from a CSR, inspect its contents and status, edit labels,
   revoke certificates and publish or download CRLs.
 - Review the trust map, expiry charts and pending work on the dashboard.
   Manage members, invitations, API keys and approval policies, and inspect
   organization audit events.
+- Owners can manage AWS and Google Cloud key providers in Organization,
+  inspect AWS trust policies and role checks, and review provider events in
+  Audit. Admins can choose organization providers for issuer keys and URI imports.
 
 ### For operators and developers
 

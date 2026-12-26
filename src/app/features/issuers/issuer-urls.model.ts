@@ -1,5 +1,8 @@
 import { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
 import {
+  Issuer,
+  IssuerStatus_Enum,
+  IssuerURLField_Enum,
   IssuerURLMode_Enum,
   IssuerURLTemplates,
   IssuerURLs,
@@ -9,6 +12,20 @@ import { ISSUER_ID_PLACEHOLDER, IssuerConfigForm } from './issuer-config.model';
 /** The URL templates of an IssuerConfig: the public addresses of an issuer */
 export const URL_FIELDS = ['AiaURL', 'OcspURL', 'CrlURL'] as const;
 export type UrlField = (typeof URL_FIELDS)[number];
+
+const URL_NAMES = { AiaURL: 'AIA', OcspURL: 'OCSP', CrlURL: 'CRL' };
+
+/** The server reports UnlistedURLs for the issuers that sign, now or once activated. */
+export function reportsAddresses(issuer: Pick<Issuer, 'Status'>): boolean {
+  return issuer.Status === IssuerStatus_Enum.Active || issuer.Status === IssuerStatus_Enum.Pending;
+}
+
+export function unlistedAddresses(issuer: Issuer) {
+  if (!reportsAddresses(issuer)) return [];
+  return URL_FIELDS.filter((field) => issuer.UnlistedURLs.includes(IssuerURLField_Enum[field])).map(
+    (field) => ({ name: URL_NAMES[field], address: issuer.Config?.[field] ?? '' }),
+  );
+}
 
 /**
  * What the server says of each address (GetServerMetadata, DESIGN.md

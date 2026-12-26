@@ -13,12 +13,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import { PartialMessage } from '@protobuf-ts/runtime';
 import { PublishCrlsRequest } from 'src/services/trustyca/protogen/ca';
-import {
-  Crl,
-  Issuer,
-  IssuerStatus_Enum,
-  RevokedCertificate,
-} from 'src/services/trustyca/protogen/pkix';
+import { Crl, Issuer, RevokedCertificate } from 'src/services/trustyca/protogen/pkix';
 import { isCaUnavailable } from 'src/services/trustyca/rpc/errors';
 import { pagedResource } from '../../core/api/paged-resource';
 import { CA_SERVICE } from '../../core/api/tokens';
@@ -202,7 +197,6 @@ export class Revocation {
   protected readonly issuerChoices = computed(() =>
     issuerOptions(this.loaded()?.issuers ?? [], this.tenant.projectId()),
   );
-  protected readonly activeIssuer = IssuerStatus_Enum.Active;
 
   protected reload(): void {
     this.data.reload();

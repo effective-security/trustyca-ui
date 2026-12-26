@@ -275,6 +275,24 @@ describe('Ceremonies', () => {
       expect(el.querySelector('.execute-button')).not.toBeNull();
     });
 
+    it('reads the issuer to replace again before an approval', async () => {
+      api.ca.policy.Approvals = 2;
+      const c = await requestKey();
+      c.Preview = { ...c.Preview!, ReplaceID: 'i1' };
+      asSecondPerson();
+      const h = await open(`/ceremonies/${c.ID}`);
+      const el = page(h);
+      expect(el.querySelector('.approve-button')).not.toBeNull();
+      // another ceremony archives the issuer while the page is open
+      await api.ca.updateIssuer({ ID: 'i1', Status: IssuerStatus_Enum.Archived });
+      click(el, '.approve-button');
+      await flush(h);
+      expect(document.querySelector('app-decision-dialog')).toBeNull();
+      expect(el.textContent).toContain('no longer Active');
+      expect(el.querySelector('.approve-button')).toBeNull();
+      expect(api.ca.approveCeremony).not.toHaveBeenCalled();
+    });
+
     it('keeps the refusal of an approval in the dialog', async () => {
       api.ca.policy.Approvals = 2;
       const c = await requestKey();
@@ -445,6 +463,8 @@ describe('Ceremonies', () => {
 
     it('shows a failed execution and runs it again', async () => {
       const c = await requestKey('issuing');
+      // A second requester registered a Pending key before execution.
+      await api.ca.registerIssuer({ Label: 'issuing', Type: AuthorityType_Enum.Issuing });
       const h = await open(`/ceremonies/${c.ID}`);
       const el = page(h);
       click(el, '.execute-button');
@@ -453,15 +473,17 @@ describe('Ceremonies', () => {
       await flush(h);
       // the label is taken: the server refuses, and the ceremony stays to run again
       expect(el.querySelector('app-request-error')?.textContent).toContain(
-        'issuer label "issuing" is already in use',
+        'issuer label is already registered',
       );
       expect(texts(el, '.issuer-chips app-status-chip')).toEqual(['Failed']);
       expect(text(el, '.ceremony-note')).toContain(
-        'The execution failed: issuer label "issuing" is already in use.',
+        'The execution failed: issuer label is already registered.',
       );
       expect(text(el, '.execute-button')).toBe('Execute again');
 
-      api.ca.issuers = api.ca.issuers.filter((i) => i.Label !== 'issuing');
+      api.ca.issuers = api.ca.issuers.filter(
+        (i) => i.Label !== 'issuing' || i.Status !== IssuerStatus_Enum.Pending,
+      );
       click(el, '.execute-button');
       await flush(h);
       click(document.querySelector('app-confirm-dialog'), '.confirm-button');

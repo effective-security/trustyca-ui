@@ -9,8 +9,12 @@ import {
   CertificateStatus_Enum,
   EncodingFormat_Enum,
   IssuerStatus_Enum,
+  IssuerURLField_Enum,
   IssuerURLMode_Enum,
+  KeyProviderCheck_Enum,
+  KeyProviderCloud_Enum,
   KeyProviderKind_Enum,
+  KeyProviderStatus_Enum,
   ReasonCode_Enum,
   Trust_Enum,
 } from 'src/services/trustyca/protogen/pkix';
@@ -652,6 +656,65 @@ export function parseIssuerStatus(val: string | IssuerStatus_Enum): IssuerStatus
 }
 
 //
+// IssuerURLField_Enum
+//
+
+export const IssuerURLFieldName: ITypeNameInterface = {
+  0: 'Unknown',
+  1: 'AiaURL',
+  2: 'OcspURL',
+  3: 'CrlURL',
+};
+
+export const IssuerURLFieldDisplayName: ITypeNameInterface = {
+  0: 'Unknown',
+  1: 'Aia URL',
+  2: 'Ocsp URL',
+  3: 'Crl URL',
+};
+
+export const IssuerURLFieldNameEnum: INameEnumInterface = {
+  Unknown: 0,
+  AiaURL: 1,
+  OcspURL: 2,
+  CrlURL: 3,
+};
+
+export const IssuerURLFieldDisplayNameEnum: INameEnumInterface = {
+  Unknown: 0,
+  'Aia URL': 1,
+  'Ocsp URL': 2,
+  'Crl URL': 3,
+};
+
+export const IssuerURLFieldGroupEnum: INameEnumInterface = {};
+
+export function getIssuerURLFieldName(opt: IssuerURLField_Enum | string): string {
+  return IssuerURLFieldName[opt] || 'Unknown';
+}
+
+export function getIssuerURLFieldDisplayName(opt: IssuerURLField_Enum | string): string {
+  return IssuerURLFieldDisplayName[opt] || 'Unknown';
+}
+
+export function parseIssuerURLField(val: string | IssuerURLField_Enum): IssuerURLField_Enum {
+  if (typeof val === 'number') {
+    return val;
+  }
+  // Try to parse as number first (for string representations like "0", "2", etc.)
+  const numVal = parseInt(val, 10);
+  if (!isNaN(numVal) && IssuerURLFieldName[numVal] !== undefined) {
+    return numVal;
+  }
+  return (
+    IssuerURLFieldNameEnum[val] ||
+    IssuerURLFieldDisplayNameEnum[val] ||
+    IssuerURLFieldGroupEnum[val] ||
+    0
+  );
+}
+
+//
 // IssuerURLMode_Enum
 //
 
@@ -711,6 +774,120 @@ export function parseIssuerURLMode(val: string | IssuerURLMode_Enum): IssuerURLM
 }
 
 //
+// KeyProviderCheck_Enum
+//
+
+export const KeyProviderCheckName: ITypeNameInterface = {
+  0: 'Unknown',
+  1: 'Passed',
+  2: 'Open',
+  3: 'Denied',
+};
+
+export const KeyProviderCheckDisplayName: ITypeNameInterface = {
+  0: 'Unknown',
+  1: 'Passed',
+  2: 'Open',
+  3: 'Denied',
+};
+
+export const KeyProviderCheckNameEnum: INameEnumInterface = {
+  Unknown: 0,
+  Passed: 1,
+  Open: 2,
+  Denied: 3,
+};
+
+export const KeyProviderCheckDisplayNameEnum: INameEnumInterface = {
+  Unknown: 0,
+  Passed: 1,
+  Open: 2,
+  Denied: 3,
+};
+
+export const KeyProviderCheckGroupEnum: INameEnumInterface = {};
+
+export function getKeyProviderCheckName(opt: KeyProviderCheck_Enum | string): string {
+  return KeyProviderCheckName[opt] || 'Unknown';
+}
+
+export function getKeyProviderCheckDisplayName(opt: KeyProviderCheck_Enum | string): string {
+  return KeyProviderCheckDisplayName[opt] || 'Unknown';
+}
+
+export function parseKeyProviderCheck(val: string | KeyProviderCheck_Enum): KeyProviderCheck_Enum {
+  if (typeof val === 'number') {
+    return val;
+  }
+  // Try to parse as number first (for string representations like "0", "2", etc.)
+  const numVal = parseInt(val, 10);
+  if (!isNaN(numVal) && KeyProviderCheckName[numVal] !== undefined) {
+    return numVal;
+  }
+  return (
+    KeyProviderCheckNameEnum[val] ||
+    KeyProviderCheckDisplayNameEnum[val] ||
+    KeyProviderCheckGroupEnum[val] ||
+    0
+  );
+}
+
+//
+// KeyProviderCloud_Enum
+//
+
+export const KeyProviderCloudName: ITypeNameInterface = {
+  0: 'Unknown',
+  1: 'AWS',
+  2: 'GCP',
+};
+
+export const KeyProviderCloudDisplayName: ITypeNameInterface = {
+  0: 'Unknown',
+  1: 'AWS',
+  2: 'GCP',
+};
+
+export const KeyProviderCloudNameEnum: INameEnumInterface = {
+  Unknown: 0,
+  AWS: 1,
+  GCP: 2,
+};
+
+export const KeyProviderCloudDisplayNameEnum: INameEnumInterface = {
+  Unknown: 0,
+  AWS: 1,
+  GCP: 2,
+};
+
+export const KeyProviderCloudGroupEnum: INameEnumInterface = {};
+
+export function getKeyProviderCloudName(opt: KeyProviderCloud_Enum | string): string {
+  return KeyProviderCloudName[opt] || 'Unknown';
+}
+
+export function getKeyProviderCloudDisplayName(opt: KeyProviderCloud_Enum | string): string {
+  return KeyProviderCloudDisplayName[opt] || 'Unknown';
+}
+
+export function parseKeyProviderCloud(val: string | KeyProviderCloud_Enum): KeyProviderCloud_Enum {
+  if (typeof val === 'number') {
+    return val;
+  }
+  // Try to parse as number first (for string representations like "0", "2", etc.)
+  const numVal = parseInt(val, 10);
+  if (!isNaN(numVal) && KeyProviderCloudName[numVal] !== undefined) {
+    return numVal;
+  }
+  return (
+    KeyProviderCloudNameEnum[val] ||
+    KeyProviderCloudDisplayNameEnum[val] ||
+    KeyProviderCloudGroupEnum[val] ||
+    0
+  );
+}
+
+//
 // KeyProviderKind_Enum
 //
 
@@ -765,6 +942,63 @@ export function parseKeyProviderKind(val: string | KeyProviderKind_Enum): KeyPro
     KeyProviderKindNameEnum[val] ||
     KeyProviderKindDisplayNameEnum[val] ||
     KeyProviderKindGroupEnum[val] ||
+    0
+  );
+}
+
+//
+// KeyProviderStatus_Enum
+//
+
+export const KeyProviderStatusName: ITypeNameInterface = {
+  0: 'Unknown',
+  1: 'Pending',
+  2: 'Active',
+};
+
+export const KeyProviderStatusDisplayName: ITypeNameInterface = {
+  0: 'Unknown',
+  1: 'Pending',
+  2: 'Active',
+};
+
+export const KeyProviderStatusNameEnum: INameEnumInterface = {
+  Unknown: 0,
+  Pending: 1,
+  Active: 2,
+};
+
+export const KeyProviderStatusDisplayNameEnum: INameEnumInterface = {
+  Unknown: 0,
+  Pending: 1,
+  Active: 2,
+};
+
+export const KeyProviderStatusGroupEnum: INameEnumInterface = {};
+
+export function getKeyProviderStatusName(opt: KeyProviderStatus_Enum | string): string {
+  return KeyProviderStatusName[opt] || 'Unknown';
+}
+
+export function getKeyProviderStatusDisplayName(opt: KeyProviderStatus_Enum | string): string {
+  return KeyProviderStatusDisplayName[opt] || 'Unknown';
+}
+
+export function parseKeyProviderStatus(
+  val: string | KeyProviderStatus_Enum,
+): KeyProviderStatus_Enum {
+  if (typeof val === 'number') {
+    return val;
+  }
+  // Try to parse as number first (for string representations like "0", "2", etc.)
+  const numVal = parseInt(val, 10);
+  if (!isNaN(numVal) && KeyProviderStatusName[numVal] !== undefined) {
+    return numVal;
+  }
+  return (
+    KeyProviderStatusNameEnum[val] ||
+    KeyProviderStatusDisplayNameEnum[val] ||
+    KeyProviderStatusGroupEnum[val] ||
     0
   );
 }
@@ -947,6 +1181,12 @@ export const EventTypeName: ITypeNameInterface = {
   114: 'CeremonyCanceled',
   115: 'PolicyChanged',
   116: 'CrlImported',
+  117: 'KeyProviderRegistered',
+  118: 'KeyProviderVerified',
+  119: 'KeyProviderUpdated',
+  120: 'KeyProviderDeleted',
+  121: 'KeyProviderCheckFailed',
+  122: 'KeyProviderCheckPassed',
 };
 
 export const EventTypeDisplayName: ITypeNameInterface = {
@@ -995,6 +1235,12 @@ export const EventTypeDisplayName: ITypeNameInterface = {
   114: 'Ceremony Canceled',
   115: 'Policy Changed',
   116: 'Crl Imported',
+  117: 'Key Provider Registered',
+  118: 'Key Provider Verified',
+  119: 'Key Provider Updated',
+  120: 'Key Provider Deleted',
+  121: 'Key Provider Check Failed',
+  122: 'Key Provider Check Passed',
 };
 
 export const EventTypeNameEnum: INameEnumInterface = {
@@ -1043,6 +1289,12 @@ export const EventTypeNameEnum: INameEnumInterface = {
   CeremonyCanceled: 114,
   PolicyChanged: 115,
   CrlImported: 116,
+  KeyProviderRegistered: 117,
+  KeyProviderVerified: 118,
+  KeyProviderUpdated: 119,
+  KeyProviderDeleted: 120,
+  KeyProviderCheckFailed: 121,
+  KeyProviderCheckPassed: 122,
 };
 
 export const EventTypeDisplayNameEnum: INameEnumInterface = {
@@ -1091,6 +1343,12 @@ export const EventTypeDisplayNameEnum: INameEnumInterface = {
   'Ceremony Canceled': 114,
   'Policy Changed': 115,
   'Crl Imported': 116,
+  'Key Provider Registered': 117,
+  'Key Provider Verified': 118,
+  'Key Provider Updated': 119,
+  'Key Provider Deleted': 120,
+  'Key Provider Check Failed': 121,
+  'Key Provider Check Passed': 122,
 };
 
 export const EventTypeGroupEnum: INameEnumInterface = {};

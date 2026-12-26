@@ -439,6 +439,115 @@ export enum KeyProviderKind_Enum {
     Software = 3
 }
 /**
+ * @generated from protobuf message pb.KeyProviderCloud
+ */
+export interface KeyProviderCloud {
+}
+/**
+ * KeyProviderCloud defines the cloud whose key management service the
+ * key provider of an org is an account of
+ *
+ * @generated from protobuf enum pb.KeyProviderCloud.Enum
+ */
+export enum KeyProviderCloud_Enum {
+    /**
+     * Unknown indicates that the cloud is unknown
+     *
+     * @generated from protobuf enum value: Unknown = 0;
+     */
+    Unknown = 0,
+    /**
+     * AWS indicates AWS KMS
+     *
+     * @generated from protobuf enum value: AWS = 1;
+     */
+    AWS = 1,
+    /**
+     * GCP indicates Google Cloud KMS
+     *
+     * @generated from protobuf enum value: GCP = 2;
+     */
+    GCP = 2
+}
+/**
+ * @generated from protobuf message pb.KeyProviderStatus
+ */
+export interface KeyProviderStatus {
+}
+/**
+ * KeyProviderStatus defines the status of the key provider of an org
+ *
+ * @generated from protobuf enum pb.KeyProviderStatus.Enum
+ */
+export enum KeyProviderStatus_Enum {
+    /**
+     * Unknown indicates that the status is unknown
+     *
+     * @generated from protobuf enum value: Unknown = 0;
+     */
+    Unknown = 0,
+    /**
+     * Pending indicates that the provider was registered and its
+     * credentials were not verified: it keeps no key
+     *
+     * @generated from protobuf enum value: Pending = 1;
+     */
+    Pending = 1,
+    /**
+     * Active indicates that the credentials were verified and the
+     * provider can keep the keys of issuers
+     *
+     * @generated from protobuf enum value: Active = 2;
+     */
+    Active = 2
+}
+/**
+ * @generated from protobuf message pb.KeyProviderCheck
+ */
+export interface KeyProviderCheck {
+}
+/**
+ * KeyProviderCheck defines the result of the last scheduled check of the
+ * role of a key provider of an org: whether its trust policy still
+ * requires the external ID
+ *
+ * @generated from protobuf enum pb.KeyProviderCheck.Enum
+ */
+export enum KeyProviderCheck_Enum {
+    /**
+     * Unknown indicates that the check was not repeated since the
+     * credentials were verified, or that they are not a role
+     *
+     * @generated from protobuf enum value: Unknown = 0;
+     */
+    Unknown = 0,
+    /**
+     * Passed indicates that the role is assumed with its external ID and
+     * with no other
+     *
+     * @generated from protobuf enum value: Passed = 1;
+     */
+    Passed = 1,
+    /**
+     * Open indicates that the role does not require its exact external
+     * ID: it is assumed without one, or with another one, so anyone who
+     * can name it to the service could use it. The issuers that have
+     * their key there keep signing, and no new one is made there until
+     * the role is verified or checked again
+     *
+     * @generated from protobuf enum value: Open = 2;
+     */
+    Open = 2,
+    /**
+     * Denied indicates that the service cannot assume the role with its
+     * external ID, which does not show that it is denied to others. No
+     * new issuer is made there, as for Open
+     *
+     * @generated from protobuf enum value: Denied = 3;
+     */
+    Denied = 3
+}
+/**
  * @generated from protobuf message pb.IssuerURLMode
  */
 export interface IssuerURLMode {
@@ -477,6 +586,43 @@ export enum IssuerURLMode_Enum {
      * @generated from protobuf enum value: Restricted = 3;
      */
     Restricted = 3
+}
+/**
+ * @generated from protobuf message pb.IssuerURLField
+ */
+export interface IssuerURLField {
+}
+/**
+ * IssuerURLField names one of the public addresses of an IssuerConfig
+ *
+ * @generated from protobuf enum pb.IssuerURLField.Enum
+ */
+export enum IssuerURLField_Enum {
+    /**
+     * Unknown indicates that the address is unknown
+     *
+     * @generated from protobuf enum value: Unknown = 0;
+     */
+    Unknown = 0,
+    /**
+     * AiaURL is the address of the certificate of the issuer
+     * (IssuerConfig.AiaURL)
+     *
+     * @generated from protobuf enum value: AiaURL = 1;
+     */
+    AiaURL = 1,
+    /**
+     * OcspURL is the address of the OCSP responder (IssuerConfig.OcspURL)
+     *
+     * @generated from protobuf enum value: OcspURL = 2;
+     */
+    OcspURL = 2,
+    /**
+     * CrlURL is the CRL distribution point (IssuerConfig.CrlURL)
+     *
+     * @generated from protobuf enum value: CrlURL = 3;
+     */
+    CrlURL = 3
 }
 /**
  * @generated from protobuf message pb.AuthorityType
@@ -1368,6 +1514,186 @@ export interface KeyProvider {
      * @generated from protobuf field: repeated pb.AuthorityType.Enum Types = 4
      */
     Types: AuthorityType_Enum[];
+    /**
+     * ID of a provider of the org (OrgKeyProvider); empty for a provider of
+     * the deployment
+     *
+     * @generated from protobuf field: string ID = 5
+     */
+    ID: string;
+}
+/**
+ * KeyProviderCredentials are what the service signs in to the cloud account
+ * of an org with: the credentials of one form. The secret ones are stored
+ * wrapped, and are never returned.
+ *
+ * @generated from protobuf message pb.KeyProviderCredentials
+ */
+export interface KeyProviderCredentials {
+    /**
+     * RoleARN is the ARN of an AWS IAM role that the service assumes with
+     * the external ID of the provider: the form to prefer, since the
+     * service stores no secret of the org. The trust policy of the role
+     * must require the external ID.
+     *
+     * @generated from protobuf field: string RoleARN = 1
+     */
+    RoleARN: string;
+    /**
+     * AccessKeyID is the ID of an AWS access key of an IAM user, with its
+     * SecretAccessKey. A temporary key is refused: it is not renewed.
+     *
+     * @generated from protobuf field: string AccessKeyID = 2
+     */
+    AccessKeyID: string;
+    /**
+     * SecretAccessKey is the secret of the AWS access key
+     *
+     * @generated from protobuf field: string SecretAccessKey = 3
+     */
+    SecretAccessKey: string;
+    /**
+     * ServiceAccountKey is the content of the JSON key file of a Google
+     * Cloud service account
+     *
+     * @generated from protobuf field: string ServiceAccountKey = 4
+     */
+    ServiceAccountKey: string;
+}
+/**
+ * OrgKeyProvider describes a key provider of an org: its own account of a
+ * cloud key management service, for the org and all its projects. Its secret
+ * credentials are never returned.
+ *
+ * @generated from protobuf message pb.OrgKeyProvider
+ */
+export interface OrgKeyProvider {
+    /**
+     * ID of the provider
+     *
+     * @generated from protobuf field: string ID = 1
+     */
+    ID: string;
+    /**
+     * OrgID of the owning org
+     *
+     * @generated from protobuf field: string OrgID = 2
+     */
+    OrgID: string;
+    /**
+     * Name of the provider, unique in the org: the KeyProvider of a
+     * RegisterIssuerRequest, of an ImportIssuerRequest and of an Issuer
+     *
+     * @generated from protobuf field: string Name = 3
+     */
+    Name: string;
+    /**
+     * Description of the provider
+     *
+     * @generated from protobuf field: string Description = 4
+     */
+    Description: string;
+    /**
+     * Cloud of the account
+     *
+     * @generated from protobuf field: pb.KeyProviderCloud.Enum Cloud = 5
+     */
+    Cloud: KeyProviderCloud_Enum;
+    /**
+     * Status of the provider
+     *
+     * @generated from protobuf field: pb.KeyProviderStatus.Enum Status = 6
+     */
+    Status: KeyProviderStatus_Enum;
+    /**
+     * Types lists the authority types whose keys the provider takes; empty
+     * when it takes every type
+     *
+     * @generated from protobuf field: repeated pb.AuthorityType.Enum Types = 7
+     */
+    Types: AuthorityType_Enum[];
+    /**
+     * Region of an AWS provider
+     *
+     * @generated from protobuf field: string Region = 8
+     */
+    Region: string;
+    /**
+     * KeyRing of a Google Cloud provider:
+     * projects/{project}/locations/{location}/keyRings/{ring}
+     *
+     * @generated from protobuf field: string KeyRing = 9
+     */
+    KeyRing: string;
+    /**
+     * Identity is what the service signs in to the account as: the ARN of
+     * the role, the ID of the access key, or the email of the service
+     * account; empty while the provider has no credentials
+     *
+     * @generated from protobuf field: string Identity = 10
+     */
+    Identity: string;
+    /**
+     * ExternalID is the external ID that the trust policy of the role of an
+     * AWS provider must require. The service chose it, and it does not
+     * change.
+     *
+     * @generated from protobuf field: string ExternalID = 11
+     */
+    ExternalID: string;
+    /**
+     * TrustPolicy is the trust policy to install on the role of an AWS
+     * provider, in JSON; empty when the deployment admits no role
+     *
+     * @generated from protobuf field: string TrustPolicy = 12
+     */
+    TrustPolicy: string;
+    /**
+     * Manufacturer is the manufacturer attribute of the URI of a key in the
+     * provider (ImportIssuerRequest.KeyURI)
+     *
+     * @generated from protobuf field: string Manufacturer = 13
+     */
+    Manufacturer: string;
+    /**
+     * Model is the model attribute of the URI of a key in the provider
+     *
+     * @generated from protobuf field: string Model = 14
+     */
+    Model: string;
+    /**
+     * VerifiedAt is when the credentials were verified last, in RFC3339
+     * format
+     *
+     * @generated from protobuf field: string VerifiedAt = 15
+     */
+    VerifiedAt: string;
+    /**
+     * CreatedAt in RFC3339 format
+     *
+     * @generated from protobuf field: string CreatedAt = 16
+     */
+    CreatedAt: string;
+    /**
+     * UpdatedAt in RFC3339 format
+     *
+     * @generated from protobuf field: string UpdatedAt = 17
+     */
+    UpdatedAt: string;
+    /**
+     * RoleCheck is the result of the last scheduled check of the role of an
+     * AWS provider
+     *
+     * @generated from protobuf field: pb.KeyProviderCheck.Enum RoleCheck = 18
+     */
+    RoleCheck: KeyProviderCheck_Enum;
+    /**
+     * CheckedAt is when the role was checked last after its verification, in
+     * RFC3339 format; empty when it was not
+     *
+     * @generated from protobuf field: string CheckedAt = 19
+     */
+    CheckedAt: string;
 }
 /**
  * Issuer provides issuing authority information.
@@ -1395,7 +1721,8 @@ export interface Issuer {
      */
     ProjectID: string;
     /**
-     * Label of the issuer, unique per (Org, Project)
+     * Label of the issuer: one Active and one Pending issuer of an (Org,
+     * Project) have it, and any number of Archived and Destroyed ones
      *
      * @generated from protobuf field: string Label = 4
      */
@@ -1507,6 +1834,13 @@ export interface Issuer {
      */
     KeyProvider: string;
     /**
+     * KeyProviderID is the ID of the key provider of the org that holds the
+     * key; empty for a provider of the deployment
+     *
+     * @generated from protobuf field: string KeyProviderID = 28
+     */
+    KeyProviderID: string;
+    /**
      * Config provides runtime settings
      *
      * @generated from protobuf field: pb.IssuerConfig Config = 21
@@ -1546,6 +1880,17 @@ export interface Issuer {
      * @generated from protobuf field: string UpdatedAt = 25
      */
     UpdatedAt: string;
+    /**
+     * UnlistedURLs names the public addresses of the Config that the
+     * deployment does not list (ServerMetadata.IssuerURLs, mode Restricted).
+     * An issuer registered before the list keeps signing with its address
+     * until an update names a listed one. It is reported for the issuers that
+     * sign certificates, now or once activated (Active and Pending); empty
+     * when every address is listed.
+     *
+     * @generated from protobuf field: repeated pb.IssuerURLField.Enum UnlistedURLs = 29
+     */
+    UnlistedURLs: IssuerURLField_Enum[];
 }
 // @generated message type with reflection information, may provide speed optimized methods
 class Trust$Type extends MessageType<Trust> {
@@ -1890,6 +2235,120 @@ class KeyProviderKind$Type extends MessageType<KeyProviderKind> {
  */
 export const KeyProviderKind = new KeyProviderKind$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class KeyProviderCloud$Type extends MessageType<KeyProviderCloud> {
+    constructor() {
+        super("pb.KeyProviderCloud", []);
+    }
+    create(value?: PartialMessage<KeyProviderCloud>): KeyProviderCloud {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<KeyProviderCloud>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: KeyProviderCloud): KeyProviderCloud {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: KeyProviderCloud, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message pb.KeyProviderCloud
+ */
+export const KeyProviderCloud = new KeyProviderCloud$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class KeyProviderStatus$Type extends MessageType<KeyProviderStatus> {
+    constructor() {
+        super("pb.KeyProviderStatus", []);
+    }
+    create(value?: PartialMessage<KeyProviderStatus>): KeyProviderStatus {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<KeyProviderStatus>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: KeyProviderStatus): KeyProviderStatus {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: KeyProviderStatus, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message pb.KeyProviderStatus
+ */
+export const KeyProviderStatus = new KeyProviderStatus$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class KeyProviderCheck$Type extends MessageType<KeyProviderCheck> {
+    constructor() {
+        super("pb.KeyProviderCheck", []);
+    }
+    create(value?: PartialMessage<KeyProviderCheck>): KeyProviderCheck {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<KeyProviderCheck>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: KeyProviderCheck): KeyProviderCheck {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: KeyProviderCheck, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message pb.KeyProviderCheck
+ */
+export const KeyProviderCheck = new KeyProviderCheck$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class IssuerURLMode$Type extends MessageType<IssuerURLMode> {
     constructor() {
         super("pb.IssuerURLMode", []);
@@ -1927,6 +2386,44 @@ class IssuerURLMode$Type extends MessageType<IssuerURLMode> {
  * @generated MessageType for protobuf message pb.IssuerURLMode
  */
 export const IssuerURLMode = new IssuerURLMode$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class IssuerURLField$Type extends MessageType<IssuerURLField> {
+    constructor() {
+        super("pb.IssuerURLField", []);
+    }
+    create(value?: PartialMessage<IssuerURLField>): IssuerURLField {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<IssuerURLField>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: IssuerURLField): IssuerURLField {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: IssuerURLField, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message pb.IssuerURLField
+ */
+export const IssuerURLField = new IssuerURLField$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class AuthorityType$Type extends MessageType<AuthorityType> {
     constructor() {
@@ -3541,7 +4038,8 @@ class KeyProvider$Type extends MessageType<KeyProvider> {
             { no: 1, name: "Name", kind: "scalar", localName: "Name", jsonName: "Name", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "Description", kind: "scalar", localName: "Description", jsonName: "Description", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "Kind", kind: "enum", localName: "Kind", jsonName: "Kind", T: () => ["pb.KeyProviderKind.Enum", KeyProviderKind_Enum] },
-            { no: 4, name: "Types", kind: "enum", localName: "Types", jsonName: "Types", repeat: 1 /*RepeatType.PACKED*/, T: () => ["pb.AuthorityType.Enum", AuthorityType_Enum] }
+            { no: 4, name: "Types", kind: "enum", localName: "Types", jsonName: "Types", repeat: 1 /*RepeatType.PACKED*/, T: () => ["pb.AuthorityType.Enum", AuthorityType_Enum] },
+            { no: 5, name: "ID", kind: "scalar", localName: "ID", jsonName: "ID", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<KeyProvider>): KeyProvider {
@@ -3550,6 +4048,7 @@ class KeyProvider$Type extends MessageType<KeyProvider> {
         message.Description = "";
         message.Kind = 0;
         message.Types = [];
+        message.ID = "";
         if (value !== undefined)
             reflectionMergePartial<KeyProvider>(this, message, value);
         return message;
@@ -3574,6 +4073,9 @@ class KeyProvider$Type extends MessageType<KeyProvider> {
                             message.Types.push(reader.int32());
                     else
                         message.Types.push(reader.int32());
+                    break;
+                case /* string ID */ 5:
+                    message.ID = reader.string();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -3603,6 +4105,9 @@ class KeyProvider$Type extends MessageType<KeyProvider> {
                 writer.int32(message.Types[i]);
             writer.join();
         }
+        /* string ID = 5; */
+        if (message.ID !== "")
+            writer.tag(5, WireType.LengthDelimited).string(message.ID);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -3613,6 +4118,276 @@ class KeyProvider$Type extends MessageType<KeyProvider> {
  * @generated MessageType for protobuf message pb.KeyProvider
  */
 export const KeyProvider = new KeyProvider$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class KeyProviderCredentials$Type extends MessageType<KeyProviderCredentials> {
+    constructor() {
+        super("pb.KeyProviderCredentials", [
+            { no: 1, name: "RoleARN", kind: "scalar", localName: "RoleARN", jsonName: "RoleARN", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "AccessKeyID", kind: "scalar", localName: "AccessKeyID", jsonName: "AccessKeyID", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "SecretAccessKey", kind: "scalar", localName: "SecretAccessKey", jsonName: "SecretAccessKey", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "ServiceAccountKey", kind: "scalar", localName: "ServiceAccountKey", jsonName: "ServiceAccountKey", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<KeyProviderCredentials>): KeyProviderCredentials {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.RoleARN = "";
+        message.AccessKeyID = "";
+        message.SecretAccessKey = "";
+        message.ServiceAccountKey = "";
+        if (value !== undefined)
+            reflectionMergePartial<KeyProviderCredentials>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: KeyProviderCredentials): KeyProviderCredentials {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string RoleARN */ 1:
+                    message.RoleARN = reader.string();
+                    break;
+                case /* string AccessKeyID */ 2:
+                    message.AccessKeyID = reader.string();
+                    break;
+                case /* string SecretAccessKey */ 3:
+                    message.SecretAccessKey = reader.string();
+                    break;
+                case /* string ServiceAccountKey */ 4:
+                    message.ServiceAccountKey = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: KeyProviderCredentials, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string RoleARN = 1; */
+        if (message.RoleARN !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.RoleARN);
+        /* string AccessKeyID = 2; */
+        if (message.AccessKeyID !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.AccessKeyID);
+        /* string SecretAccessKey = 3; */
+        if (message.SecretAccessKey !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.SecretAccessKey);
+        /* string ServiceAccountKey = 4; */
+        if (message.ServiceAccountKey !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.ServiceAccountKey);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message pb.KeyProviderCredentials
+ */
+export const KeyProviderCredentials = new KeyProviderCredentials$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class OrgKeyProvider$Type extends MessageType<OrgKeyProvider> {
+    constructor() {
+        super("pb.OrgKeyProvider", [
+            { no: 1, name: "ID", kind: "scalar", localName: "ID", jsonName: "ID", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "OrgID", kind: "scalar", localName: "OrgID", jsonName: "OrgID", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "Name", kind: "scalar", localName: "Name", jsonName: "Name", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "Description", kind: "scalar", localName: "Description", jsonName: "Description", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "Cloud", kind: "enum", localName: "Cloud", jsonName: "Cloud", T: () => ["pb.KeyProviderCloud.Enum", KeyProviderCloud_Enum] },
+            { no: 6, name: "Status", kind: "enum", localName: "Status", jsonName: "Status", T: () => ["pb.KeyProviderStatus.Enum", KeyProviderStatus_Enum] },
+            { no: 7, name: "Types", kind: "enum", localName: "Types", jsonName: "Types", repeat: 1 /*RepeatType.PACKED*/, T: () => ["pb.AuthorityType.Enum", AuthorityType_Enum] },
+            { no: 8, name: "Region", kind: "scalar", localName: "Region", jsonName: "Region", T: 9 /*ScalarType.STRING*/ },
+            { no: 9, name: "KeyRing", kind: "scalar", localName: "KeyRing", jsonName: "KeyRing", T: 9 /*ScalarType.STRING*/ },
+            { no: 10, name: "Identity", kind: "scalar", localName: "Identity", jsonName: "Identity", T: 9 /*ScalarType.STRING*/ },
+            { no: 11, name: "ExternalID", kind: "scalar", localName: "ExternalID", jsonName: "ExternalID", T: 9 /*ScalarType.STRING*/ },
+            { no: 12, name: "TrustPolicy", kind: "scalar", localName: "TrustPolicy", jsonName: "TrustPolicy", T: 9 /*ScalarType.STRING*/ },
+            { no: 13, name: "Manufacturer", kind: "scalar", localName: "Manufacturer", jsonName: "Manufacturer", T: 9 /*ScalarType.STRING*/ },
+            { no: 14, name: "Model", kind: "scalar", localName: "Model", jsonName: "Model", T: 9 /*ScalarType.STRING*/ },
+            { no: 15, name: "VerifiedAt", kind: "scalar", localName: "VerifiedAt", jsonName: "VerifiedAt", T: 9 /*ScalarType.STRING*/ },
+            { no: 16, name: "CreatedAt", kind: "scalar", localName: "CreatedAt", jsonName: "CreatedAt", T: 9 /*ScalarType.STRING*/ },
+            { no: 17, name: "UpdatedAt", kind: "scalar", localName: "UpdatedAt", jsonName: "UpdatedAt", T: 9 /*ScalarType.STRING*/ },
+            { no: 18, name: "RoleCheck", kind: "enum", localName: "RoleCheck", jsonName: "RoleCheck", T: () => ["pb.KeyProviderCheck.Enum", KeyProviderCheck_Enum] },
+            { no: 19, name: "CheckedAt", kind: "scalar", localName: "CheckedAt", jsonName: "CheckedAt", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<OrgKeyProvider>): OrgKeyProvider {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.ID = "";
+        message.OrgID = "";
+        message.Name = "";
+        message.Description = "";
+        message.Cloud = 0;
+        message.Status = 0;
+        message.Types = [];
+        message.Region = "";
+        message.KeyRing = "";
+        message.Identity = "";
+        message.ExternalID = "";
+        message.TrustPolicy = "";
+        message.Manufacturer = "";
+        message.Model = "";
+        message.VerifiedAt = "";
+        message.CreatedAt = "";
+        message.UpdatedAt = "";
+        message.RoleCheck = 0;
+        message.CheckedAt = "";
+        if (value !== undefined)
+            reflectionMergePartial<OrgKeyProvider>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: OrgKeyProvider): OrgKeyProvider {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string ID */ 1:
+                    message.ID = reader.string();
+                    break;
+                case /* string OrgID */ 2:
+                    message.OrgID = reader.string();
+                    break;
+                case /* string Name */ 3:
+                    message.Name = reader.string();
+                    break;
+                case /* string Description */ 4:
+                    message.Description = reader.string();
+                    break;
+                case /* pb.KeyProviderCloud.Enum Cloud */ 5:
+                    message.Cloud = reader.int32();
+                    break;
+                case /* pb.KeyProviderStatus.Enum Status */ 6:
+                    message.Status = reader.int32();
+                    break;
+                case /* repeated pb.AuthorityType.Enum Types */ 7:
+                    if (wireType === WireType.LengthDelimited)
+                        for (let e = reader.int32() + reader.pos; reader.pos < e;)
+                            message.Types.push(reader.int32());
+                    else
+                        message.Types.push(reader.int32());
+                    break;
+                case /* string Region */ 8:
+                    message.Region = reader.string();
+                    break;
+                case /* string KeyRing */ 9:
+                    message.KeyRing = reader.string();
+                    break;
+                case /* string Identity */ 10:
+                    message.Identity = reader.string();
+                    break;
+                case /* string ExternalID */ 11:
+                    message.ExternalID = reader.string();
+                    break;
+                case /* string TrustPolicy */ 12:
+                    message.TrustPolicy = reader.string();
+                    break;
+                case /* string Manufacturer */ 13:
+                    message.Manufacturer = reader.string();
+                    break;
+                case /* string Model */ 14:
+                    message.Model = reader.string();
+                    break;
+                case /* string VerifiedAt */ 15:
+                    message.VerifiedAt = reader.string();
+                    break;
+                case /* string CreatedAt */ 16:
+                    message.CreatedAt = reader.string();
+                    break;
+                case /* string UpdatedAt */ 17:
+                    message.UpdatedAt = reader.string();
+                    break;
+                case /* pb.KeyProviderCheck.Enum RoleCheck */ 18:
+                    message.RoleCheck = reader.int32();
+                    break;
+                case /* string CheckedAt */ 19:
+                    message.CheckedAt = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: OrgKeyProvider, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string ID = 1; */
+        if (message.ID !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.ID);
+        /* string OrgID = 2; */
+        if (message.OrgID !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.OrgID);
+        /* string Name = 3; */
+        if (message.Name !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.Name);
+        /* string Description = 4; */
+        if (message.Description !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.Description);
+        /* pb.KeyProviderCloud.Enum Cloud = 5; */
+        if (message.Cloud !== 0)
+            writer.tag(5, WireType.Varint).int32(message.Cloud);
+        /* pb.KeyProviderStatus.Enum Status = 6; */
+        if (message.Status !== 0)
+            writer.tag(6, WireType.Varint).int32(message.Status);
+        /* repeated pb.AuthorityType.Enum Types = 7; */
+        if (message.Types.length) {
+            writer.tag(7, WireType.LengthDelimited).fork();
+            for (let i = 0; i < message.Types.length; i++)
+                writer.int32(message.Types[i]);
+            writer.join();
+        }
+        /* string Region = 8; */
+        if (message.Region !== "")
+            writer.tag(8, WireType.LengthDelimited).string(message.Region);
+        /* string KeyRing = 9; */
+        if (message.KeyRing !== "")
+            writer.tag(9, WireType.LengthDelimited).string(message.KeyRing);
+        /* string Identity = 10; */
+        if (message.Identity !== "")
+            writer.tag(10, WireType.LengthDelimited).string(message.Identity);
+        /* string ExternalID = 11; */
+        if (message.ExternalID !== "")
+            writer.tag(11, WireType.LengthDelimited).string(message.ExternalID);
+        /* string TrustPolicy = 12; */
+        if (message.TrustPolicy !== "")
+            writer.tag(12, WireType.LengthDelimited).string(message.TrustPolicy);
+        /* string Manufacturer = 13; */
+        if (message.Manufacturer !== "")
+            writer.tag(13, WireType.LengthDelimited).string(message.Manufacturer);
+        /* string Model = 14; */
+        if (message.Model !== "")
+            writer.tag(14, WireType.LengthDelimited).string(message.Model);
+        /* string VerifiedAt = 15; */
+        if (message.VerifiedAt !== "")
+            writer.tag(15, WireType.LengthDelimited).string(message.VerifiedAt);
+        /* string CreatedAt = 16; */
+        if (message.CreatedAt !== "")
+            writer.tag(16, WireType.LengthDelimited).string(message.CreatedAt);
+        /* string UpdatedAt = 17; */
+        if (message.UpdatedAt !== "")
+            writer.tag(17, WireType.LengthDelimited).string(message.UpdatedAt);
+        /* pb.KeyProviderCheck.Enum RoleCheck = 18; */
+        if (message.RoleCheck !== 0)
+            writer.tag(18, WireType.Varint).int32(message.RoleCheck);
+        /* string CheckedAt = 19; */
+        if (message.CheckedAt !== "")
+            writer.tag(19, WireType.LengthDelimited).string(message.CheckedAt);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message pb.OrgKeyProvider
+ */
+export const OrgKeyProvider = new OrgKeyProvider$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class Issuer$Type extends MessageType<Issuer> {
     constructor() {
@@ -3638,12 +4413,14 @@ class Issuer$Type extends MessageType<Issuer> {
             { no: 19, name: "Csr", kind: "scalar", localName: "Csr", jsonName: "Csr", T: 9 /*ScalarType.STRING*/ },
             { no: 27, name: "CsrSha256", kind: "scalar", localName: "CsrSha256", jsonName: "CsrSha256", T: 9 /*ScalarType.STRING*/ },
             { no: 20, name: "KeyProvider", kind: "scalar", localName: "KeyProvider", jsonName: "KeyProvider", T: 9 /*ScalarType.STRING*/ },
+            { no: 28, name: "KeyProviderID", kind: "scalar", localName: "KeyProviderID", jsonName: "KeyProviderID", T: 9 /*ScalarType.STRING*/ },
             { no: 21, name: "Config", kind: "message", localName: "Config", jsonName: "Config", T: () => IssuerConfig },
             { no: 22, name: "Profiles", kind: "scalar", localName: "Profiles", jsonName: "Profiles", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
             { no: 23, name: "CrlNumber", kind: "scalar", localName: "CrlNumber", jsonName: "CrlNumber", T: 9 /*ScalarType.STRING*/ },
             { no: 26, name: "CrlSign", kind: "scalar", localName: "CrlSign", jsonName: "CrlSign", T: 8 /*ScalarType.BOOL*/ },
             { no: 24, name: "CreatedAt", kind: "scalar", localName: "CreatedAt", jsonName: "CreatedAt", T: 9 /*ScalarType.STRING*/ },
-            { no: 25, name: "UpdatedAt", kind: "scalar", localName: "UpdatedAt", jsonName: "UpdatedAt", T: 9 /*ScalarType.STRING*/ }
+            { no: 25, name: "UpdatedAt", kind: "scalar", localName: "UpdatedAt", jsonName: "UpdatedAt", T: 9 /*ScalarType.STRING*/ },
+            { no: 29, name: "UnlistedURLs", kind: "enum", localName: "UnlistedURLs", jsonName: "UnlistedURLs", repeat: 1 /*RepeatType.PACKED*/, T: () => ["pb.IssuerURLField.Enum", IssuerURLField_Enum] }
         ]);
     }
     create(value?: PartialMessage<Issuer>): Issuer {
@@ -3669,11 +4446,13 @@ class Issuer$Type extends MessageType<Issuer> {
         message.Csr = "";
         message.CsrSha256 = "";
         message.KeyProvider = "";
+        message.KeyProviderID = "";
         message.Profiles = [];
         message.CrlNumber = "";
         message.CrlSign = false;
         message.CreatedAt = "";
         message.UpdatedAt = "";
+        message.UnlistedURLs = [];
         if (value !== undefined)
             reflectionMergePartial<Issuer>(this, message, value);
         return message;
@@ -3746,6 +4525,9 @@ class Issuer$Type extends MessageType<Issuer> {
                 case /* string KeyProvider */ 20:
                     message.KeyProvider = reader.string();
                     break;
+                case /* string KeyProviderID */ 28:
+                    message.KeyProviderID = reader.string();
+                    break;
                 case /* pb.IssuerConfig Config */ 21:
                     message.Config = IssuerConfig.internalBinaryRead(reader, reader.uint32(), options, message.Config);
                     break;
@@ -3763,6 +4545,13 @@ class Issuer$Type extends MessageType<Issuer> {
                     break;
                 case /* string UpdatedAt */ 25:
                     message.UpdatedAt = reader.string();
+                    break;
+                case /* repeated pb.IssuerURLField.Enum UnlistedURLs */ 29:
+                    if (wireType === WireType.LengthDelimited)
+                        for (let e = reader.int32() + reader.pos; reader.pos < e;)
+                            message.UnlistedURLs.push(reader.int32());
+                    else
+                        message.UnlistedURLs.push(reader.int32());
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -3857,6 +4646,16 @@ class Issuer$Type extends MessageType<Issuer> {
         /* string CsrSha256 = 27; */
         if (message.CsrSha256 !== "")
             writer.tag(27, WireType.LengthDelimited).string(message.CsrSha256);
+        /* string KeyProviderID = 28; */
+        if (message.KeyProviderID !== "")
+            writer.tag(28, WireType.LengthDelimited).string(message.KeyProviderID);
+        /* repeated pb.IssuerURLField.Enum UnlistedURLs = 29; */
+        if (message.UnlistedURLs.length) {
+            writer.tag(29, WireType.LengthDelimited).fork();
+            for (let i = 0; i < message.UnlistedURLs.length; i++)
+                writer.int32(message.UnlistedURLs[i]);
+            writer.join();
+        }
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

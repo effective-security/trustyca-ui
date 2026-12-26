@@ -53,6 +53,13 @@ import type { ListIssuersRequest } from "./ca";
 import type { GetIssuerRequest } from "./ca";
 import type { ServerMetadata } from "./ca";
 import type { GetServerMetadataRequest } from "./ca";
+import type { OrgKeyProvidersResponse } from "./ca";
+import type { GetOrgKeyProvidersRequest } from "./ca";
+import type { DeleteKeyProviderRequest } from "./ca";
+import type { UpdateKeyProviderRequest } from "./ca";
+import type { VerifyKeyProviderRequest } from "./ca";
+import type { OrgKeyProvider } from "./pkix";
+import type { RegisterKeyProviderRequest } from "./ca";
 import type { KeyProvidersResponse } from "./ca";
 import type { GetKeyProvidersRequest } from "./ca";
 import type { Empty } from "./google/protobuf/empty";
@@ -98,7 +105,10 @@ export interface ICAClient {
     /**
      * UpdateIssuer updates the runtime configuration or status of an issuer.
      * Status transitions: Active -> Archived -> Destroyed. An External
-     * issuer keeps its status and has one setting, CrlRenewal.
+     * issuer keeps its status and has one setting, CrlRenewal. The settings
+     * of an Active or Archived issuer are refused when their
+     * DelegatedOcspProfile is not found, does not bind to the issuer or is
+     * not the profile of a responder: the issuer would sign nothing.
      *
      * @generated from protobuf rpc: UpdateIssuer
      */
@@ -109,7 +119,8 @@ export interface ICAClient {
      * PEM and stored protected. Used for bring-your-own-CA. The CAs above it
      * whose keys are not in the deployment become External issuers of the
      * org, as with ActivateIssuer, and the chain ends on a self-signed root
-     * as there.
+     * as there. An issuer that a CRL of the deployment revokes is refused as
+     * there.
      *
      * @generated from protobuf rpc: ImportIssuer
      */
@@ -123,7 +134,9 @@ export interface ICAClient {
      * unless the org has it: the deployment then serves its certificate, and
      * its CRL once ImportCrl has taken one. The deployment keeps one
      * certificate for a key identifier, so a chain with another certificate
-     * for the key identifier of a registered upstream CA is refused.
+     * for the key identifier of a registered upstream CA is refused. So is
+     * an issuer whose certificate, or the one of a CA above it, is revoked by
+     * a CRL the deployment serves.
      *
      * @generated from protobuf rpc: ActivateIssuer
      */
@@ -155,13 +168,65 @@ export interface ICAClient {
     deleteIssuer(input: DeleteIssuerRequest, options?: RpcOptions): UnaryCall<DeleteIssuerRequest, Empty>;
     /**
      * GetKeyProviders returns the key providers the org can keep the keys
-     * of its issuers in, in the order of preference of the server: the first
-     * one that takes the authority type is used when a RegisterIssuerRequest
-     * names none. A provider the org may not use is not returned.
+     * of its issuers in, in the order of preference: its own ones that are
+     * Active, then those of the server. The first one that takes the
+     * authority type is used when a RegisterIssuerRequest names none. A
+     * provider the org may not use is not returned, and neither is one of the
+     * server that has the name of a provider of the org: a name selects the
+     * one of the org.
      *
      * @generated from protobuf rpc: GetKeyProviders
      */
     getKeyProviders(input: GetKeyProvidersRequest, options?: RpcOptions): UnaryCall<GetKeyProvidersRequest, KeyProvidersResponse>;
+    /**
+     * RegisterKeyProvider registers a key provider of the org: its own
+     * account of a cloud key management service, which keeps the keys of the
+     * issuers of the org and its projects. The provider is Pending until
+     * VerifyKeyProvider; the answer has the external ID and the trust policy
+     * that the role of an AWS account needs. It is refused where the
+     * deployment does not enable the key providers of orgs.
+     *
+     * @generated from protobuf rpc: RegisterKeyProvider
+     */
+    registerKeyProvider(input: RegisterKeyProviderRequest, options?: RpcOptions): UnaryCall<RegisterKeyProviderRequest, OrgKeyProvider>;
+    /**
+     * VerifyKeyProvider signs in to the account of a key provider of the org
+     * and lists one key, which makes the provider Active. The role of an AWS
+     * account must be denied without its external ID, or another org that
+     * knows its ARN could use it. The right to make a key and to sign shows
+     * with the first issuer only.
+     *
+     * @generated from protobuf rpc: VerifyKeyProvider
+     */
+    verifyKeyProvider(input: VerifyKeyProviderRequest, options?: RpcOptions): UnaryCall<VerifyKeyProviderRequest, OrgKeyProvider>;
+    /**
+     * UpdateKeyProvider replaces the credentials of a key provider of the
+     * org, after the checks of VerifyKeyProvider. The AWS account is the one
+     * of the first verification, whether an issuer has its key there or not:
+     * the credentials of another account are refused, and it is registered as
+     * another provider. When an issuer has its key in the provider, the new
+     * credentials must also reach that key. Nothing else of a provider
+     * changes.
+     *
+     * @generated from protobuf rpc: UpdateKeyProvider
+     */
+    updateKeyProvider(input: UpdateKeyProviderRequest, options?: RpcOptions): UnaryCall<UpdateKeyProviderRequest, OrgKeyProvider>;
+    /**
+     * DeleteKeyProvider removes a key provider of the org with its
+     * credentials. It is refused while an issuer that is not Destroyed has
+     * its key there. No key in the account of the org is touched.
+     *
+     * @generated from protobuf rpc: DeleteKeyProvider
+     */
+    deleteKeyProvider(input: DeleteKeyProviderRequest, options?: RpcOptions): UnaryCall<DeleteKeyProviderRequest, Empty>;
+    /**
+     * GetOrgKeyProviders returns every key provider of the org, the Pending
+     * ones too, without the secret credentials. GetKeyProviders returns what
+     * a new issuer can use.
+     *
+     * @generated from protobuf rpc: GetOrgKeyProviders
+     */
+    getOrgKeyProviders(input: GetOrgKeyProvidersRequest, options?: RpcOptions): UnaryCall<GetOrgKeyProvidersRequest, OrgKeyProvidersResponse>;
     /**
      * GetServerMetadata returns what the deployment tells the people who
      * set up an issuer: the public addresses its operator configured for
@@ -210,7 +275,8 @@ export interface ICAClient {
 
     /**
      * RegisterProfile creates or replaces a certificate profile, keyed by
-     * (org, ProjectID, Label)
+     * (org, ProjectID, Label). It is refused with a conflict when an issuer
+     * would lose its delegated OCSP responder by it.
      *
      * @generated from protobuf rpc: RegisterProfile
      */
@@ -237,7 +303,8 @@ export interface ICAClient {
      */
     listProfiles(input: ListProfilesRequest, options?: RpcOptions): UnaryCall<ListProfilesRequest, ProfilesResponse>;
     /**
-     * DeleteProfile deletes a profile
+     * DeleteProfile deletes a profile. It is refused with a conflict while an
+     * issuer has the profile as its delegated OCSP responder.
      *
      * @generated from protobuf rpc: DeleteProfile
      */
@@ -457,7 +524,10 @@ export class CAClient implements ICAClient, ServiceInfo {
     /**
      * UpdateIssuer updates the runtime configuration or status of an issuer.
      * Status transitions: Active -> Archived -> Destroyed. An External
-     * issuer keeps its status and has one setting, CrlRenewal.
+     * issuer keeps its status and has one setting, CrlRenewal. The settings
+     * of an Active or Archived issuer are refused when their
+     * DelegatedOcspProfile is not found, does not bind to the issuer or is
+     * not the profile of a responder: the issuer would sign nothing.
      *
      * @generated from protobuf rpc: UpdateIssuer
      */
@@ -471,7 +541,8 @@ export class CAClient implements ICAClient, ServiceInfo {
      * PEM and stored protected. Used for bring-your-own-CA. The CAs above it
      * whose keys are not in the deployment become External issuers of the
      * org, as with ActivateIssuer, and the chain ends on a self-signed root
-     * as there.
+     * as there. An issuer that a CRL of the deployment revokes is refused as
+     * there.
      *
      * @generated from protobuf rpc: ImportIssuer
      */
@@ -488,7 +559,9 @@ export class CAClient implements ICAClient, ServiceInfo {
      * unless the org has it: the deployment then serves its certificate, and
      * its CRL once ImportCrl has taken one. The deployment keeps one
      * certificate for a key identifier, so a chain with another certificate
-     * for the key identifier of a registered upstream CA is refused.
+     * for the key identifier of a registered upstream CA is refused. So is
+     * an issuer whose certificate, or the one of a CA above it, is revoked by
+     * a CRL the deployment serves.
      *
      * @generated from protobuf rpc: ActivateIssuer
      */
@@ -529,15 +602,82 @@ export class CAClient implements ICAClient, ServiceInfo {
     }
     /**
      * GetKeyProviders returns the key providers the org can keep the keys
-     * of its issuers in, in the order of preference of the server: the first
-     * one that takes the authority type is used when a RegisterIssuerRequest
-     * names none. A provider the org may not use is not returned.
+     * of its issuers in, in the order of preference: its own ones that are
+     * Active, then those of the server. The first one that takes the
+     * authority type is used when a RegisterIssuerRequest names none. A
+     * provider the org may not use is not returned, and neither is one of the
+     * server that has the name of a provider of the org: a name selects the
+     * one of the org.
      *
      * @generated from protobuf rpc: GetKeyProviders
      */
     getKeyProviders(input: GetKeyProvidersRequest, options?: RpcOptions): UnaryCall<GetKeyProvidersRequest, KeyProvidersResponse> {
         const method = this.methods[6], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetKeyProvidersRequest, KeyProvidersResponse>("unary", this._transport, method, opt, input);
+    }
+    /**
+     * RegisterKeyProvider registers a key provider of the org: its own
+     * account of a cloud key management service, which keeps the keys of the
+     * issuers of the org and its projects. The provider is Pending until
+     * VerifyKeyProvider; the answer has the external ID and the trust policy
+     * that the role of an AWS account needs. It is refused where the
+     * deployment does not enable the key providers of orgs.
+     *
+     * @generated from protobuf rpc: RegisterKeyProvider
+     */
+    registerKeyProvider(input: RegisterKeyProviderRequest, options?: RpcOptions): UnaryCall<RegisterKeyProviderRequest, OrgKeyProvider> {
+        const method = this.methods[7], opt = this._transport.mergeOptions(options);
+        return stackIntercept<RegisterKeyProviderRequest, OrgKeyProvider>("unary", this._transport, method, opt, input);
+    }
+    /**
+     * VerifyKeyProvider signs in to the account of a key provider of the org
+     * and lists one key, which makes the provider Active. The role of an AWS
+     * account must be denied without its external ID, or another org that
+     * knows its ARN could use it. The right to make a key and to sign shows
+     * with the first issuer only.
+     *
+     * @generated from protobuf rpc: VerifyKeyProvider
+     */
+    verifyKeyProvider(input: VerifyKeyProviderRequest, options?: RpcOptions): UnaryCall<VerifyKeyProviderRequest, OrgKeyProvider> {
+        const method = this.methods[8], opt = this._transport.mergeOptions(options);
+        return stackIntercept<VerifyKeyProviderRequest, OrgKeyProvider>("unary", this._transport, method, opt, input);
+    }
+    /**
+     * UpdateKeyProvider replaces the credentials of a key provider of the
+     * org, after the checks of VerifyKeyProvider. The AWS account is the one
+     * of the first verification, whether an issuer has its key there or not:
+     * the credentials of another account are refused, and it is registered as
+     * another provider. When an issuer has its key in the provider, the new
+     * credentials must also reach that key. Nothing else of a provider
+     * changes.
+     *
+     * @generated from protobuf rpc: UpdateKeyProvider
+     */
+    updateKeyProvider(input: UpdateKeyProviderRequest, options?: RpcOptions): UnaryCall<UpdateKeyProviderRequest, OrgKeyProvider> {
+        const method = this.methods[9], opt = this._transport.mergeOptions(options);
+        return stackIntercept<UpdateKeyProviderRequest, OrgKeyProvider>("unary", this._transport, method, opt, input);
+    }
+    /**
+     * DeleteKeyProvider removes a key provider of the org with its
+     * credentials. It is refused while an issuer that is not Destroyed has
+     * its key there. No key in the account of the org is touched.
+     *
+     * @generated from protobuf rpc: DeleteKeyProvider
+     */
+    deleteKeyProvider(input: DeleteKeyProviderRequest, options?: RpcOptions): UnaryCall<DeleteKeyProviderRequest, Empty> {
+        const method = this.methods[10], opt = this._transport.mergeOptions(options);
+        return stackIntercept<DeleteKeyProviderRequest, Empty>("unary", this._transport, method, opt, input);
+    }
+    /**
+     * GetOrgKeyProviders returns every key provider of the org, the Pending
+     * ones too, without the secret credentials. GetKeyProviders returns what
+     * a new issuer can use.
+     *
+     * @generated from protobuf rpc: GetOrgKeyProviders
+     */
+    getOrgKeyProviders(input: GetOrgKeyProvidersRequest, options?: RpcOptions): UnaryCall<GetOrgKeyProvidersRequest, OrgKeyProvidersResponse> {
+        const method = this.methods[11], opt = this._transport.mergeOptions(options);
+        return stackIntercept<GetOrgKeyProvidersRequest, OrgKeyProvidersResponse>("unary", this._transport, method, opt, input);
     }
     /**
      * GetServerMetadata returns what the deployment tells the people who
@@ -552,7 +692,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: GetServerMetadata
      */
     getServerMetadata(input: GetServerMetadataRequest, options?: RpcOptions): UnaryCall<GetServerMetadataRequest, ServerMetadata> {
-        const method = this.methods[7], opt = this._transport.mergeOptions(options);
+        const method = this.methods[12], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetServerMetadataRequest, ServerMetadata>("unary", this._transport, method, opt, input);
     }
     /**
@@ -561,7 +701,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: GetIssuer
      */
     getIssuer(input: GetIssuerRequest, options?: RpcOptions): UnaryCall<GetIssuerRequest, Issuer> {
-        const method = this.methods[8], opt = this._transport.mergeOptions(options);
+        const method = this.methods[13], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetIssuerRequest, Issuer>("unary", this._transport, method, opt, input);
     }
     /**
@@ -570,7 +710,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: ListIssuers
      */
     listIssuers(input: ListIssuersRequest, options?: RpcOptions): UnaryCall<ListIssuersRequest, IssuersResponse> {
-        const method = this.methods[9], opt = this._transport.mergeOptions(options);
+        const method = this.methods[14], opt = this._transport.mergeOptions(options);
         return stackIntercept<ListIssuersRequest, IssuersResponse>("unary", this._transport, method, opt, input);
     }
     // 
@@ -584,7 +724,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: RegisterRoot
      */
     registerRoot(input: RegisterRootRequest, options?: RpcOptions): UnaryCall<RegisterRootRequest, RootCertificate> {
-        const method = this.methods[10], opt = this._transport.mergeOptions(options);
+        const method = this.methods[15], opt = this._transport.mergeOptions(options);
         return stackIntercept<RegisterRootRequest, RootCertificate>("unary", this._transport, method, opt, input);
     }
     /**
@@ -593,7 +733,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: ListRoots
      */
     listRoots(input: ListRootsRequest, options?: RpcOptions): UnaryCall<ListRootsRequest, RootsResponse> {
-        const method = this.methods[11], opt = this._transport.mergeOptions(options);
+        const method = this.methods[16], opt = this._transport.mergeOptions(options);
         return stackIntercept<ListRootsRequest, RootsResponse>("unary", this._transport, method, opt, input);
     }
     // 
@@ -602,12 +742,13 @@ export class CAClient implements ICAClient, ServiceInfo {
 
     /**
      * RegisterProfile creates or replaces a certificate profile, keyed by
-     * (org, ProjectID, Label)
+     * (org, ProjectID, Label). It is refused with a conflict when an issuer
+     * would lose its delegated OCSP responder by it.
      *
      * @generated from protobuf rpc: RegisterProfile
      */
     registerProfile(input: RegisterProfileRequest, options?: RpcOptions): UnaryCall<RegisterProfileRequest, CertProfile> {
-        const method = this.methods[12], opt = this._transport.mergeOptions(options);
+        const method = this.methods[17], opt = this._transport.mergeOptions(options);
         return stackIntercept<RegisterProfileRequest, CertProfile>("unary", this._transport, method, opt, input);
     }
     /**
@@ -619,7 +760,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: GetProfileTemplates
      */
     getProfileTemplates(input: GetProfileTemplatesRequest, options?: RpcOptions): UnaryCall<GetProfileTemplatesRequest, ProfileTemplatesResponse> {
-        const method = this.methods[13], opt = this._transport.mergeOptions(options);
+        const method = this.methods[18], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetProfileTemplatesRequest, ProfileTemplatesResponse>("unary", this._transport, method, opt, input);
     }
     /**
@@ -628,7 +769,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: GetProfile
      */
     getProfile(input: GetProfileRequest, options?: RpcOptions): UnaryCall<GetProfileRequest, CertProfile> {
-        const method = this.methods[14], opt = this._transport.mergeOptions(options);
+        const method = this.methods[19], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetProfileRequest, CertProfile>("unary", this._transport, method, opt, input);
     }
     /**
@@ -637,16 +778,17 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: ListProfiles
      */
     listProfiles(input: ListProfilesRequest, options?: RpcOptions): UnaryCall<ListProfilesRequest, ProfilesResponse> {
-        const method = this.methods[15], opt = this._transport.mergeOptions(options);
+        const method = this.methods[20], opt = this._transport.mergeOptions(options);
         return stackIntercept<ListProfilesRequest, ProfilesResponse>("unary", this._transport, method, opt, input);
     }
     /**
-     * DeleteProfile deletes a profile
+     * DeleteProfile deletes a profile. It is refused with a conflict while an
+     * issuer has the profile as its delegated OCSP responder.
      *
      * @generated from protobuf rpc: DeleteProfile
      */
     deleteProfile(input: DeleteProfileRequest, options?: RpcOptions): UnaryCall<DeleteProfileRequest, Empty> {
-        const method = this.methods[16], opt = this._transport.mergeOptions(options);
+        const method = this.methods[21], opt = this._transport.mergeOptions(options);
         return stackIntercept<DeleteProfileRequest, Empty>("unary", this._transport, method, opt, input);
     }
     // 
@@ -661,7 +803,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: SignCertificate
      */
     signCertificate(input: SignCertificateRequest, options?: RpcOptions): UnaryCall<SignCertificateRequest, CertificateResponse> {
-        const method = this.methods[17], opt = this._transport.mergeOptions(options);
+        const method = this.methods[22], opt = this._transport.mergeOptions(options);
         return stackIntercept<SignCertificateRequest, CertificateResponse>("unary", this._transport, method, opt, input);
     }
     /**
@@ -671,7 +813,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: GetCertificate
      */
     getCertificate(input: GetCertificateRequest, options?: RpcOptions): UnaryCall<GetCertificateRequest, CertificateResponse> {
-        const method = this.methods[18], opt = this._transport.mergeOptions(options);
+        const method = this.methods[23], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetCertificateRequest, CertificateResponse>("unary", this._transport, method, opt, input);
     }
     /**
@@ -680,7 +822,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: ListCertificates
      */
     listCertificates(input: ListCertificatesRequest, options?: RpcOptions): UnaryCall<ListCertificatesRequest, CertificatesResponse> {
-        const method = this.methods[19], opt = this._transport.mergeOptions(options);
+        const method = this.methods[24], opt = this._transport.mergeOptions(options);
         return stackIntercept<ListCertificatesRequest, CertificatesResponse>("unary", this._transport, method, opt, input);
     }
     /**
@@ -689,7 +831,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: UpdateCertificateLabel
      */
     updateCertificateLabel(input: UpdateCertificateLabelRequest, options?: RpcOptions): UnaryCall<UpdateCertificateLabelRequest, CertificateResponse> {
-        const method = this.methods[20], opt = this._transport.mergeOptions(options);
+        const method = this.methods[25], opt = this._transport.mergeOptions(options);
         return stackIntercept<UpdateCertificateLabelRequest, CertificateResponse>("unary", this._transport, method, opt, input);
     }
     /**
@@ -698,7 +840,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: RevokeCertificate
      */
     revokeCertificate(input: RevokeCertificateRequest, options?: RpcOptions): UnaryCall<RevokeCertificateRequest, RevokedCertificateResponse> {
-        const method = this.methods[21], opt = this._transport.mergeOptions(options);
+        const method = this.methods[26], opt = this._transport.mergeOptions(options);
         return stackIntercept<RevokeCertificateRequest, RevokedCertificateResponse>("unary", this._transport, method, opt, input);
     }
     /**
@@ -707,7 +849,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: ListRevokedCertificates
      */
     listRevokedCertificates(input: ListRevokedCertificatesRequest, options?: RpcOptions): UnaryCall<ListRevokedCertificatesRequest, RevokedCertificatesResponse> {
-        const method = this.methods[22], opt = this._transport.mergeOptions(options);
+        const method = this.methods[27], opt = this._transport.mergeOptions(options);
         return stackIntercept<ListRevokedCertificatesRequest, RevokedCertificatesResponse>("unary", this._transport, method, opt, input);
     }
     // 
@@ -720,7 +862,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: GetCRL
      */
     getCRL(input: GetCrlRequest, options?: RpcOptions): UnaryCall<GetCrlRequest, CrlResponse> {
-        const method = this.methods[23], opt = this._transport.mergeOptions(options);
+        const method = this.methods[28], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetCrlRequest, CrlResponse>("unary", this._transport, method, opt, input);
     }
     /**
@@ -733,7 +875,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: PublishCrls
      */
     publishCrls(input: PublishCrlsRequest, options?: RpcOptions): UnaryCall<PublishCrlsRequest, CrlsResponse> {
-        const method = this.methods[24], opt = this._transport.mergeOptions(options);
+        const method = this.methods[29], opt = this._transport.mergeOptions(options);
         return stackIntercept<PublishCrlsRequest, CrlsResponse>("unary", this._transport, method, opt, input);
     }
     /**
@@ -748,7 +890,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: ImportCrl
      */
     importCrl(input: ImportCrlRequest, options?: RpcOptions): UnaryCall<ImportCrlRequest, CrlResponse> {
-        const method = this.methods[25], opt = this._transport.mergeOptions(options);
+        const method = this.methods[30], opt = this._transport.mergeOptions(options);
         return stackIntercept<ImportCrlRequest, CrlResponse>("unary", this._transport, method, opt, input);
     }
     /**
@@ -758,7 +900,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: SignOCSP
      */
     signOCSP(input: OCSPRequest, options?: RpcOptions): UnaryCall<OCSPRequest, OCSPResponse> {
-        const method = this.methods[26], opt = this._transport.mergeOptions(options);
+        const method = this.methods[31], opt = this._transport.mergeOptions(options);
         return stackIntercept<OCSPRequest, OCSPResponse>("unary", this._transport, method, opt, input);
     }
     // 
@@ -773,7 +915,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: GetPolicy
      */
     getPolicy(input: GetPolicyRequest, options?: RpcOptions): UnaryCall<GetPolicyRequest, ApprovalPolicy> {
-        const method = this.methods[27], opt = this._transport.mergeOptions(options);
+        const method = this.methods[32], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetPolicyRequest, ApprovalPolicy>("unary", this._transport, method, opt, input);
     }
     /**
@@ -787,7 +929,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: SetPolicy
      */
     setPolicy(input: SetPolicyRequest, options?: RpcOptions): UnaryCall<SetPolicyRequest, ApprovalPolicy> {
-        const method = this.methods[28], opt = this._transport.mergeOptions(options);
+        const method = this.methods[33], opt = this._transport.mergeOptions(options);
         return stackIntercept<SetPolicyRequest, ApprovalPolicy>("unary", this._transport, method, opt, input);
     }
     /**
@@ -800,7 +942,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: CreateCeremony
      */
     createCeremony(input: CreateCeremonyRequest, options?: RpcOptions): UnaryCall<CreateCeremonyRequest, Ceremony> {
-        const method = this.methods[29], opt = this._transport.mergeOptions(options);
+        const method = this.methods[34], opt = this._transport.mergeOptions(options);
         return stackIntercept<CreateCeremonyRequest, Ceremony>("unary", this._transport, method, opt, input);
     }
     /**
@@ -812,7 +954,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: ApproveCeremony
      */
     approveCeremony(input: ApproveCeremonyRequest, options?: RpcOptions): UnaryCall<ApproveCeremonyRequest, Ceremony> {
-        const method = this.methods[30], opt = this._transport.mergeOptions(options);
+        const method = this.methods[35], opt = this._transport.mergeOptions(options);
         return stackIntercept<ApproveCeremonyRequest, Ceremony>("unary", this._transport, method, opt, input);
     }
     /**
@@ -822,7 +964,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: RejectCeremony
      */
     rejectCeremony(input: RejectCeremonyRequest, options?: RpcOptions): UnaryCall<RejectCeremonyRequest, Ceremony> {
-        const method = this.methods[31], opt = this._transport.mergeOptions(options);
+        const method = this.methods[36], opt = this._transport.mergeOptions(options);
         return stackIntercept<RejectCeremonyRequest, Ceremony>("unary", this._transport, method, opt, input);
     }
     /**
@@ -831,7 +973,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: CancelCeremony
      */
     cancelCeremony(input: CancelCeremonyRequest, options?: RpcOptions): UnaryCall<CancelCeremonyRequest, Ceremony> {
-        const method = this.methods[32], opt = this._transport.mergeOptions(options);
+        const method = this.methods[37], opt = this._transport.mergeOptions(options);
         return stackIntercept<CancelCeremonyRequest, Ceremony>("unary", this._transport, method, opt, input);
     }
     /**
@@ -843,7 +985,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: ExecuteCeremony
      */
     executeCeremony(input: ExecuteCeremonyRequest, options?: RpcOptions): UnaryCall<ExecuteCeremonyRequest, ExecuteCeremonyResponse> {
-        const method = this.methods[33], opt = this._transport.mergeOptions(options);
+        const method = this.methods[38], opt = this._transport.mergeOptions(options);
         return stackIntercept<ExecuteCeremonyRequest, ExecuteCeremonyResponse>("unary", this._transport, method, opt, input);
     }
     /**
@@ -853,7 +995,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: GetCeremony
      */
     getCeremony(input: GetCeremonyRequest, options?: RpcOptions): UnaryCall<GetCeremonyRequest, Ceremony> {
-        const method = this.methods[34], opt = this._transport.mergeOptions(options);
+        const method = this.methods[39], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetCeremonyRequest, Ceremony>("unary", this._transport, method, opt, input);
     }
     /**
@@ -864,7 +1006,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: ListCeremonies
      */
     listCeremonies(input: ListCeremoniesRequest, options?: RpcOptions): UnaryCall<ListCeremoniesRequest, CeremoniesResponse> {
-        const method = this.methods[35], opt = this._transport.mergeOptions(options);
+        const method = this.methods[40], opt = this._transport.mergeOptions(options);
         return stackIntercept<ListCeremoniesRequest, CeremoniesResponse>("unary", this._transport, method, opt, input);
     }
     // 
@@ -881,7 +1023,7 @@ export class CAClient implements ICAClient, ServiceInfo {
      * @generated from protobuf rpc: GetSummary
      */
     getSummary(input: GetSummaryRequest, options?: RpcOptions): UnaryCall<GetSummaryRequest, SummaryResponse> {
-        const method = this.methods[36], opt = this._transport.mergeOptions(options);
+        const method = this.methods[41], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetSummaryRequest, SummaryResponse>("unary", this._transport, method, opt, input);
     }
 }
