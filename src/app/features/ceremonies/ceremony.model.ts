@@ -53,7 +53,7 @@ const OPERATIONS: Record<CeremonyType_Enum, string> = {
   [CeremonyType_Enum.IssuerCertificate]: 'Signs the certificate of a CA from a request',
   [CeremonyType_Enum.IssuerActivation]: 'Activates an issuer with its signed certificate',
   [CeremonyType_Enum.IssuerImport]: 'Imports an issuer whose key exists in a provider',
-  [CeremonyType_Enum.IssuerDestruction]: 'Destroys the key of an issuer',
+  [CeremonyType_Enum.IssuerDestruction]: 'Destroys an issuer',
   [CeremonyType_Enum.PolicyChange]: 'Changes the approval policy',
 };
 
@@ -87,9 +87,32 @@ export function executorText(type: CeremonyType_Enum): string {
   return type === CeremonyType_Enum.PolicyChange ? 'An Owner' : 'An Admin';
 }
 
-/** What the ceremony does, by its type */
+/** What the ceremony does, by its type: all a list knows, since its rows have no request */
 export function operationText(type: CeremonyType_Enum): string {
   return OPERATIONS[type] ?? '';
+}
+
+/** What one ceremony does: a destruction says when its key is left */
+export function ceremonyOperation(c: Pick<Ceremony, 'Type' | 'Request'>): string {
+  const text = operationText(c.Type);
+  return leavesKey(c) ? `${text} and leaves its key` : text;
+}
+
+/**
+ * True for a destruction that does not ask the key provider to remove the
+ * key (UpdateIssuerRequest.LeaveKey). It is read from the frozen request,
+ * which is what runs: a server without the field drops it, and the
+ * ceremony then does not say that the key is left.
+ */
+export function leavesKey(c: Pick<Ceremony, 'Type' | 'Request'>): boolean {
+  if (c.Type !== CeremonyType_Enum.IssuerDestruction) {
+    return false;
+  }
+  try {
+    return (JSON.parse(c.Request) as { LeaveKey?: unknown } | null)?.LeaveKey === true;
+  } catch {
+    return false;
+  }
 }
 
 export function ceremonyLink(c: Pick<Ceremony, 'ID' | 'ProjectID'>): CeremonyLink {
@@ -215,6 +238,14 @@ export function previewItems(c: Ceremony): KvItem[] {
   add('Key usage', p.KeyUsages.join(', '));
   add('Key', p.KeyAlgorithm);
   add('Key provider', p.KeyProvider);
+  if (c.Type === CeremonyType_Enum.IssuerDestruction) {
+    add(
+      'Private key',
+      leavesKey(c)
+        ? `Left in ${p.KeyProvider}, which is not asked to remove it`
+        : 'Destroyed, unless its key provider removes no keys',
+    );
+  }
   add('Signature', p.SignatureAlgorithm);
   add('Issuer certificate URL', p.IssuerURLs.join(', '), true);
   add('OCSP URL', p.OcspURLs.join(', '), true);

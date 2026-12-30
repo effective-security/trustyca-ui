@@ -432,8 +432,16 @@ are asked for as ceremonies (section 8.10) and the page opens the ceremony.
     | Delete | Pending | `DeleteIssuer`: the server destroys the Pending key and frees the Pending slot for a new request |
     | Sign CA request | Active | The page `/issuers/:id/sign` (section 8.9); then `CreateCeremony{IssuerCertificate}` |
     | Archive | Active | `UpdateIssuer{Status: Archived}`, directly: CRL and OCSP keep being served and no key is touched |
-    | Destroy | Archived | `CreateCeremony{IssuerDestruction}` after a confirmation that says nothing is destroyed yet; the label is typed when the ceremony is executed |
+    | Destroy | Archived | `CreateCeremony{IssuerDestruction}` after a confirmation that says nothing is destroyed yet; the label is typed when the ceremony is executed. **Leave the key in** the provider, a checkbox that is off, sets `LeaveKey` |
     | Import CRL, Remove | External | `ImportCrl`, `DeleteIssuer` (upstream CAs, below) |
+
+    `LeaveKey` destroys the issuer without asking its key provider to remove
+    the key: for a key that was removed there, or a provider that refuses for
+    good or is gone. The dialog says that a key that is left can still sign.
+    It is not offered for a software key (`KeyProvider` `inmem` without a
+    `KeyProviderID`), where the server refuses it. When the execution of a
+    destruction fails because the provider refuses, cancel the ceremony and
+    ask again with the key left.
 
     Activate, Sign CA request and Destroy need `CreateCeremony` and the method
     of the operation in the caller scope. Archive, Destroy, Delete and Remove
@@ -1222,7 +1230,14 @@ CA, the profiles, the trust anchors, and the CRLs.
   validity, usages, CA and path length, key, provider, profile, the SHA-256 of
   the request, the signer), the digest of what is approved, the note, the
   approvals with who decided what and when, and the frozen request as text. A
-  key in PEM is never part of a ceremony.
+  key in PEM is never part of a ceremony. For a destruction the preview says
+  what becomes of the private key: it is destroyed, unless its key provider
+  removes no keys, or it is left with the provider, which the confirmation of
+  the execution repeats. The audit event has the outcome. The page reads
+  `LeaveKey` from the frozen request: a server that does not know the field
+  drops it, and the person who asked is warned to cancel the ceremony, also
+  when its page does not open. The rows of a list have no request and say only
+  that an issuer is destroyed.
 - **Decisions.** Approve (`ApproveCeremony{ID, ProjectID, Comment, Digest}`,
   `Security`) sends the digest the person saw, so that an approval is of that
   content; Reject (`RejectCeremony`) ends the ceremony. A person counts once,

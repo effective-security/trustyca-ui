@@ -10,6 +10,7 @@ import {
   approvedCount,
   ceremonyActions,
   ceremonyLink,
+  ceremonyOperation,
   ceremonyRecord,
   decisionOf,
   executeMethods,
@@ -18,6 +19,7 @@ import {
   isExpired,
   isOpen,
   issuerResult,
+  leavesKey,
   missingApprovals,
   operationText,
   previewItems,
@@ -237,6 +239,19 @@ describe('ceremony model', () => {
     expect(hasSignedCertificate(ceremony(executed))).toBe(false);
   });
 
+  it('tells a destruction that leaves the key by its frozen request', () => {
+    const destruction = (Request: string) =>
+      ceremony({ Type: CeremonyType_Enum.IssuerDestruction, Request });
+    expect(leavesKey(destruction('{"ID":"i4","LeaveKey":true}'))).toBe(true);
+    for (const request of ['{"ID":"i4","LeaveKey":false}', '{"ID":"i4"}', 'null', '', 'not JSON']) {
+      expect(leavesKey(destruction(request)), request).toBe(false);
+    }
+    // the field is of a destruction only
+    expect(
+      leavesKey(ceremony({ Type: CeremonyType_Enum.IssuerKey, Request: '{"LeaveKey":true}' })),
+    ).toBe(false);
+  });
+
   it('lists what the server filled of the preview, in the order a reviewer reads it', () => {
     expect(previewItems(ceremony({ Preview: undefined }))).toEqual([]);
     expect(previewItems(ceremony({ Preview: CeremonyPreview.create() }))).toEqual([]);
@@ -308,8 +323,22 @@ describe('ceremony model', () => {
   it('names the operation of every type', () => {
     expect(operationText(CeremonyType_Enum.IssuerKey)).toBe('Makes the key of a new issuer');
     expect(operationText(CeremonyType_Enum.PolicyChange)).toBe('Changes the approval policy');
+    // a list has no request: it does not say what becomes of the key
+    expect(operationText(CeremonyType_Enum.IssuerDestruction)).toBe('Destroys an issuer');
     expect(operationText(CeremonyType_Enum.Unknown)).toBe('');
     expect(operationText(99 as CeremonyType_Enum)).toBe('');
+  });
+
+  it('says what becomes of the key of a destruction', () => {
+    const operation = (Type: CeremonyType_Enum, Request: string) =>
+      ceremonyOperation(ceremony({ Type, Request }));
+    expect(operation(CeremonyType_Enum.IssuerDestruction, '{"ID":"i4"}')).toBe(
+      'Destroys an issuer',
+    );
+    expect(operation(CeremonyType_Enum.IssuerDestruction, '{"LeaveKey":true}')).toBe(
+      'Destroys an issuer and leaves its key',
+    );
+    expect(operation(CeremonyType_Enum.PolicyChange, '{}')).toBe('Changes the approval policy');
   });
 
   it('shows the frozen request indented and keeps the record as JSON', () => {

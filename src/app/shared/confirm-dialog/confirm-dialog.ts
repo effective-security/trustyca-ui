@@ -7,6 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import {
   MAT_DIALOG_DATA,
   MatDialog,
@@ -16,6 +17,13 @@ import {
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { firstValueFrom } from 'rxjs';
+
+/** Something the person may add to what they confirm; not chosen at first */
+export interface ConfirmChoice {
+  readonly label: string;
+  /** When to choose it and what follows */
+  readonly hint: string;
+}
 
 export interface ConfirmOptions {
   readonly title: string;
@@ -28,12 +36,25 @@ export interface ConfirmOptions {
   readonly typeToConfirm?: string;
   /** True for an action that destroys data: the confirmation is red */
   readonly destructive?: boolean;
+  /** A checkbox under the consequences: ConfirmService.confirmChoice answers it */
+  readonly choice?: ConfirmChoice;
+}
+
+/** What the person confirmed */
+export interface Confirmed {
+  readonly chosen: boolean;
 }
 
 /** The confirmation of a destructive action, typed when the options ask for it */
 @Component({
   selector: 'app-confirm-dialog',
-  imports: [MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule],
+  imports: [
+    MatButtonModule,
+    MatCheckboxModule,
+    MatDialogModule,
+    MatFormFieldModule,
+    MatInputModule,
+  ],
   template: `<h2 mat-dialog-title>{{ options.title }}</h2>
     <mat-dialog-content>
       <p class="message">{{ options.message }}</p>
@@ -43,6 +64,16 @@ export interface ConfirmOptions {
             <li>{{ d }}</li>
           }
         </ul>
+      }
+      @if (options.choice; as choice) {
+        <mat-checkbox
+          class="choice"
+          aria-describedby="confirm-choice-hint"
+          [checked]="chosen()"
+          (change)="chosen.set($event.checked)"
+          >{{ choice.label }}</mat-checkbox
+        >
+        <p id="confirm-choice-hint" class="choice-hint">{{ choice.hint }}</p>
       }
       @if (options.typeToConfirm) {
         <mat-form-field appearance="outline" class="type-field" subscriptSizing="dynamic">
@@ -89,6 +120,13 @@ export interface ConfirmOptions {
       padding-left: 20px;
       color: var(--muted);
     }
+    .choice-hint {
+      margin: 0;
+      padding-left: 40px;
+      font-size: 12px;
+      line-height: 1.7;
+      color: var(--muted);
+    }
     .type-hint code {
       font-family: var(--mono);
       background: #f1f4ee;
@@ -108,8 +146,9 @@ export interface ConfirmOptions {
 })
 export class ConfirmDialog {
   protected readonly options = inject<ConfirmOptions>(MAT_DIALOG_DATA);
-  private readonly ref = inject<MatDialogRef<ConfirmDialog, boolean>>(MatDialogRef);
+  private readonly ref = inject<MatDialogRef<ConfirmDialog, Confirmed>>(MatDialogRef);
   protected readonly typed = signal('');
+  protected readonly chosen = signal(false);
   protected readonly ready = computed(
     () => !this.options.typeToConfirm || this.typed().trim() === this.options.typeToConfirm,
   );
@@ -119,7 +158,7 @@ export class ConfirmDialog {
   }
 
   protected close(confirmed: boolean): void {
-    this.ref.close(confirmed);
+    this.ref.close(confirmed ? { chosen: this.chosen() } : undefined);
   }
 }
 
@@ -129,7 +168,12 @@ export class ConfirmService {
 
   /** Opens the confirmation; resolves true when the user confirmed */
   async confirm(options: ConfirmOptions): Promise<boolean> {
-    const ref = this.dialog.open<ConfirmDialog, ConfirmOptions, boolean>(ConfirmDialog, {
+    return (await this.confirmChoice(options)) !== undefined;
+  }
+
+  /** Opens the confirmation; resolves with the choice, or undefined when the user did not confirm */
+  async confirmChoice(options: ConfirmOptions): Promise<Confirmed | undefined> {
+    const ref = this.dialog.open<ConfirmDialog, ConfirmOptions, Confirmed>(ConfirmDialog, {
       data: options,
       width: '460px',
       maxWidth: 'calc(100vw - 32px)',
@@ -137,6 +181,6 @@ export class ConfirmService {
       autoFocus: options.typeToConfirm ? 'input' : 'button',
       restoreFocus: true,
     });
-    return (await firstValueFrom(ref.afterClosed())) === true;
+    return firstValueFrom(ref.afterClosed());
   }
 }

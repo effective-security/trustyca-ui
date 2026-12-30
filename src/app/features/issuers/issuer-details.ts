@@ -33,7 +33,7 @@ import { RelativeTimePipe } from '../../shared/pipes/date.pipes';
 import { EnumNamePipe } from '../../shared/pipes/enum-name.pipe';
 import { ScopeNamePipe } from '../../shared/pipes/scope-name.pipe';
 import { StatusChip, issuerStatusTone } from '../../shared/status-chip/status-chip';
-import { ceremonyLink } from '../ceremonies/ceremony.model';
+import { ceremonyLink, leavesKey } from '../ceremonies/ceremony.model';
 import { ActivateIssuerDialog } from './activate-issuer-dialog';
 import { ImportCrlDialog } from './import-crl-dialog';
 import { IssuerPage } from './issuer-page';
@@ -59,6 +59,16 @@ const PENDING_TABS: readonly IssuerTab[] = [OVERVIEW, CHAIN, PROFILES, CONFIGURA
  * change. Its Revocation tab has the CRL its own tier signed.
  */
 const UPSTREAM_TABS: readonly IssuerTab[] = [OVERVIEW, CHAIN, REVOCATION];
+
+/** The name the server gives the provider of a software key, which it stores itself */
+const SOFTWARE_KEY_PROVIDER = 'inmem';
+
+/** True when a key provider has the key: the server refuses to leave a software key */
+function hasProviderKey(i: Issuer): boolean {
+  return (
+    i.KeyProviderID !== '' || (i.KeyProvider !== '' && i.KeyProvider !== SOFTWARE_KEY_PROVIDER)
+  );
+}
 
 /**
  * One issuer (DESIGN.md section 8.1): its identity and status, the actions
@@ -158,25 +168,36 @@ export class IssuerDetails {
   }
 
   /**
-   * The destruction of the key (UpdateIssuer{Status: Destroyed}) is a
+   * The destruction of the issuer (UpdateIssuer{Status: Destroyed}) is a
    * ceremony: asked for here, approved, and executed on its page after the
-   * label is typed
+   * label is typed. The person can leave the key with its provider
+   * (LeaveKey), for a provider that refuses for good or is gone.
    */
   protected async destroy(): Promise<void> {
     const issuer = this.issuer();
     if (!issuer) {
       return;
     }
-    const confirmed = await this.confirm.confirm({
+    const inProvider = hasProviderKey(issuer);
+    const confirmed = await this.confirm.confirmChoice({
       title: `Ask to destroy ${issuer.Label}?`,
       message:
-        'A ceremony is created for the destruction of the private key. Nothing is destroyed until it is approved and executed.',
+        'A ceremony is created for the destruction of the issuer. Nothing is destroyed until it is approved and executed.',
       details: [
+        inProvider
+          ? `${issuer.KeyProvider} is asked to remove its private key, unless you leave it there. The audit event says what became of the key.`
+          : 'Its private key is destroyed.',
         'Once executed, no CRL and no OCSP response is produced any more: relying parties can no longer check the certificates it issued.',
         'The issuer record and its certificate stay for the audit trail.',
       ],
       confirmLabel: 'Request ceremony',
       destructive: true,
+      choice: inProvider
+        ? {
+            label: `Leave the key in ${issuer.KeyProvider}`,
+            hint: 'Only for a key that was already removed there, or a provider that refuses for good or is gone. It is not asked to remove the key, and a key that is left can still sign until it is removed at the provider.',
+          }
+        : undefined,
     });
     if (!confirmed) {
       return;
@@ -184,16 +205,29 @@ export class IssuerDetails {
     try {
       await this.exclusive(async () => {
         const scope = this.page.scopeOf(issuer);
-        await this.openCeremony(
-          await this.ca.createCeremony({
+        const ceremony = await this.ca.createCeremony({
+          ProjectID: scope,
+          IssuerDestruction: {
+            ID: issuer.ID,
+            Status: IssuerStatus_Enum.Destroyed,
             ProjectID: scope,
-            IssuerDestruction: {
-              ID: issuer.ID,
-              Status: IssuerStatus_Enum.Destroyed,
-              ProjectID: scope,
-            },
-          }),
-        );
+            ...(confirmed.chosen ? { LeaveKey: true } : {}),
+          },
+        });
+        // a server that is older than the field drops it, and has counted the approval
+        const dropped =
+          confirmed.chosen && !leavesKey(ceremony)
+            ? `The server did not keep the choice to leave the key: this ceremony asks ${issuer.KeyProvider} to remove it. Cancel it to keep the key.`
+            : '';
+        if (dropped) {
+          this.notify.warn(dropped);
+        }
+        if (!(await this.openCeremony(ceremony).catch(() => false))) {
+          // the ceremony exists all the same: this is no failure to ask for it
+          this.notify.warn(
+            `${dropped} The ceremony for ${issuer.Label} was created, but its page did not open. Find it under Ceremonies.`.trim(),
+          );
+        }
       });
     } catch (err) {
       await this.notify.error(err, `Could not ask for the destruction of ${issuer.Label}`);
@@ -265,9 +299,10 @@ export class IssuerDetails {
     }
   }
 
-  private async openCeremony(ceremony: Ceremony): Promise<void> {
+  /** Resolves false when the page did not open: the navigation was canceled */
+  private openCeremony(ceremony: Ceremony): Promise<boolean> {
     const link = ceremonyLink(ceremony);
-    await this.router.navigate([...link.commands], { queryParams: link.queryParams });
+    return this.router.navigate([...link.commands], { queryParams: link.queryParams });
   }
 
   private async changeStatus(

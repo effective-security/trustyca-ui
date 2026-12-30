@@ -42,14 +42,15 @@ import { StatusChip, ceremonyStatusTone } from '../../shared/status-chip/status-
 import {
   approvalsText,
   ceremonyActions,
+  ceremonyOperation,
   ceremonyRecord,
   executorText,
   hasSignedCertificate,
   isExpired,
   isOpen,
   issuerResult,
+  leavesKey,
   missingApprovals,
-  operationText,
   previewItems,
   recordFileName,
   requestText,
@@ -76,13 +77,21 @@ const EXECUTION: Record<CeremonyType_Enum, readonly string[]> = {
     'The issuer is registered with the key that exists in the provider and starts to sign.',
   ],
   [CeremonyType_Enum.IssuerDestruction]: [
-    'The private key of the issuer is destroyed. This cannot be undone.',
+    'The private key of the issuer is destroyed. This cannot be undone. A key provider that removes no keys keeps it: the audit event says so.',
     'No CRL and no OCSP response is produced any more for the certificates it issued.',
   ],
   [CeremonyType_Enum.PolicyChange]: [
     'The approval policy changes for every ceremony that is executed afterwards.',
   ],
 };
+
+/** What the execution of a destruction does when the key is left */
+function keyLeft(c: Ceremony): readonly string[] {
+  return [
+    `${c.Preview?.KeyProvider || 'The key provider'} is not asked to remove the private key: a key it still has can sign until it is removed there.`,
+    'The issuer cannot be used again. No CRL and no OCSP response is produced any more for the certificates it issued.',
+  ];
+}
 
 /**
  * One ceremony (DESIGN.md section 8.10): the review of a key operation
@@ -124,7 +133,7 @@ export class CeremonyDetails {
   private readonly route = inject(ActivatedRoute);
   protected readonly statusTone = ceremonyStatusTone;
   protected readonly approvals = approvalsText;
-  protected readonly operation = operationText;
+  protected readonly operation = ceremonyOperation;
   protected readonly group = groupDigest;
   protected readonly PENDING = CeremonyStatus_Enum.Pending;
   protected readonly APPROVED = CeremonyStatus_Enum.Approved;
@@ -362,8 +371,8 @@ export class CeremonyDetails {
     const destruction = c.Type === CeremonyType_Enum.IssuerDestruction;
     return {
       title: `Execute ${c.Label}?`,
-      message: `${operationText(c.Type)}, as it was approved.`,
-      details: EXECUTION[c.Type] ?? [],
+      message: `${ceremonyOperation(c)}, as it was approved.`,
+      details: leavesKey(c) ? keyLeft(c) : (EXECUTION[c.Type] ?? []),
       typeToConfirm: destruction ? c.Preview?.IssuerLabel || c.Label : undefined,
       confirmLabel: 'Execute',
       destructive: destruction,

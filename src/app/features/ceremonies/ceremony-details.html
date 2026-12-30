@@ -4,7 +4,7 @@
     <div class="issuer-identity">
       <p class="eyebrow">{{ c.Type | enumName: 'CeremonyType' }} ceremony</p>
       <h1>{{ c.Label }}</h1>
-      <p class="issuer-subject">{{ operation(c.Type) }}</p>
+      <p class="issuer-subject">{{ operation(c) }}</p>
       <div class="issuer-chips">
         <app-status-chip
           [label]="c.Status | enumName: 'CeremonyStatus'"

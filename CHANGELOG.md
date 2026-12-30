@@ -36,6 +36,9 @@
   manufacturer and authority types of each provider, and lists the providers
   that the deployment shares.
 - Filter Audit by withdrawn organization and project invitations.
+- Destroy an issuer and leave its key with the key provider, when the provider
+  refuses to remove it or is gone. The review and the execution of the ceremony
+  say that the key is left.
 
 ### For operators and developers
 
