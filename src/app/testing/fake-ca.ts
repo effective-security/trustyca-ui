@@ -79,6 +79,7 @@ import {
   IssuerURLTemplates,
   IssuerURLs,
   KeyProvider,
+  KeyProviderCredentialForm_Enum,
   KeyProviderKind_Enum,
   KeyProviderCheck_Enum,
   KeyProviderCloud_Enum,
@@ -199,8 +200,40 @@ export const keyProvider = (
   kind: KeyProviderKind_Enum,
   description: string,
   types: AuthorityType_Enum[] = [],
+  manufacturer = kind === KeyProviderKind_Enum.PKCS11 ? 'SoftHSM' : 'AWSKMS',
 ): KeyProvider =>
-  KeyProvider.create({ Name: name, Kind: kind, Description: description, Types: types });
+  KeyProvider.create({
+    Name: name,
+    Kind: kind,
+    Description: description,
+    AuthorityTypes: types,
+    Manufacturer: manufacturer,
+  });
+
+const MANUFACTURERS: Partial<Record<KeyProviderCloud_Enum, string>> = {
+  [KeyProviderCloud_Enum.AWS]: 'AWSKMS',
+  [KeyProviderCloud_Enum.GCP]: 'GCPKMS',
+};
+
+/** What a deployment takes of the providers of orgs, with or without an AWS principal */
+export const orgKeyProviderTerms = (awsRole: boolean): OrgKeyProvidersMetadata =>
+  OrgKeyProvidersMetadata.create({
+    Enabled: true,
+    Providers: [
+      {
+        Cloud: KeyProviderCloud_Enum.AWS,
+        Manufacturer: 'AWSKMS',
+        Forms: awsRole
+          ? [KeyProviderCredentialForm_Enum.Role, KeyProviderCredentialForm_Enum.AccessKey]
+          : [KeyProviderCredentialForm_Enum.AccessKey],
+      },
+      {
+        Cloud: KeyProviderCloud_Enum.GCP,
+        Manufacturer: 'GCPKMS',
+        Forms: [KeyProviderCredentialForm_Enum.ServiceAccountKey],
+      },
+    ],
+  });
 
 /** A template of the profile catalog: a profile that belongs to no org and names no issuer */
 export const template = (label: string, over: PartialMessage<CertProfile> = {}): CertProfile =>
@@ -428,10 +461,7 @@ export class FakeCaService implements ICaService {
    * What the deployment takes of the providers of orgs (ca.org_key_providers),
    * as GetServerMetadata returns it; undefined for a server that does not say
    */
-  orgKeyProviderTerms: OrgKeyProvidersMetadata | undefined = OrgKeyProvidersMetadata.create({
-    Enabled: true,
-    AWSRole: true,
-  });
+  orgKeyProviderTerms: OrgKeyProvidersMetadata | undefined = orgKeyProviderTerms(true);
   awsTrustPolicy = '';
   /** The key providers of the deployment, as GetKeyProviders names them */
   keyProviders: KeyProvider[] = [
@@ -738,7 +768,8 @@ export class FakeCaService implements ICaService {
       Cloud: req.Cloud,
       Region: req.Region,
       KeyRing: req.KeyRing,
-      Types: req.Types,
+      AuthorityTypes: req.AuthorityTypes,
+      Manufacturer: MANUFACTURERS[req.Cloud ?? KeyProviderCloud_Enum.Unknown] ?? '',
       Identity: this.providerIdentity(req.Credentials),
       Status: KeyProviderStatus_Enum.Pending,
       ExternalID: aws ? 'external-id' : '',
@@ -801,12 +832,15 @@ export class FakeCaService implements ICaService {
               ID: p.ID,
               Name: p.Name,
               Description: p.Description,
-              Types: p.Types,
+              AuthorityTypes: p.AuthorityTypes,
+              Manufacturer: p.Manufacturer,
               Kind: KeyProviderKind_Enum.KMS,
             }),
           ),
         ...this.keyProviders,
-      ].filter((p) => !req.Type || p.Types.length === 0 || p.Types.includes(req.Type)),
+      ].filter(
+        (p) => !req.Type || p.AuthorityTypes.length === 0 || p.AuthorityTypes.includes(req.Type),
+      ),
     }),
   );
 

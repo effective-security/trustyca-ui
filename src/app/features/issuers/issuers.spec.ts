@@ -1392,8 +1392,8 @@ describe('Issuers', () => {
       const names = await Promise.all((await providers.getOptions()).map((o) => o.getText()));
       expect(names.map((n) => n.replace(/\s+/g, ' '))).toEqual([
         'Default of the server',
-        'kms-issuingKMS · Cloud KMS of the issuing tier',
-        'hsm-rootPKCS#11 · HSM partition of the root tier',
+        'kms-issuingKMS · AWSKMS · Cloud KMS of the issuing tier',
+        'hsm-rootPKCS#11 · SoftHSM · HSM partition of the root tier',
       ]);
       await providers.clickOptions({ text: /^hsm-root/ });
       await flush(h);

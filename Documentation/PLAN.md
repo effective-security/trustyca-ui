@@ -6,7 +6,7 @@ for delivered features and the [deployment guide](DEPLOYMENT.md) for setup.
 
 ## Server baseline and client update
 
-Use `../trustyca` at `0d62708` (2026-12-26) as the tenant API baseline.
+Use `../trustyca` at `1218391` (2026-12-29) as the tenant API baseline.
 The contract is in `api/pb/protos/{ca,pkix,types}.proto`. The console calls
 `pb.CA` over gRPC-Web with the organization from the session.
 
@@ -26,15 +26,13 @@ See the [provider controls](DESIGN.md#87-organization) and
       `ca.org_key_providers.aws_principal` and AWS STS. Verify Google Cloud
       with a test service account. The local emulator only covers AWS
       access keys. Keep role and Google tests on fakes in local CI.
-- [ ] Check the page against `ServerMetadata.OrgKeyProviders` on two more
-      deployments: one with `ca.org_key_providers.enabled: false`, where
-      Register provider is absent, and one with an `aws_principal`, where
-      the form offers the role. The local server has providers enabled and
-      no principal, and that case passed in Chrome.
-- [ ] Show provider events in Audit while a project is selected. They
-      belong to the organization, so the `ProjectID` of the toolbar hides
-      them and a filter on the Key providers group comes back empty. Either
-      list organization events for that group or say where they are.
+
+Checked in Chrome on 2026-12-30 against the local server, `1218391` with the
+update of its x, xdb, xpki and porto modules, and the KMS emulator, on a
+disposable database: the default `etc/dev/trustyca-config.yaml`; an override
+with an example `ca.org_key_providers.aws_principal`, where the form offers the
+role; and an override with `ca.org_key_providers.enabled: false`, where Register
+provider is absent and the page says why.
 
 ## Phase 14 — Issuer renewal under one label
 
@@ -79,9 +77,6 @@ project by its name alone, and the setup guide prints its ID alone.
 
 ## Other open work
 
-- [ ] **BE-11** — Resolve the server contract for `Issuer.Profiles` with the
-      backend team. Continue using `ListProfiles` until the field is populated
-      or removed.
 - [ ] Cover delegated OCSP responder validation in the profile editor.
       Preserve drafts and show the affected issuer when a profile
       replacement or deletion would remove its responder. Test rejected

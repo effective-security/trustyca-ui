@@ -104,7 +104,13 @@ export interface ICAClient {
     registerIssuer(input: RegisterIssuerRequest, options?: RpcOptions): UnaryCall<RegisterIssuerRequest, Issuer>;
     /**
      * UpdateIssuer updates the runtime configuration or status of an issuer.
-     * Status transitions: Active -> Archived -> Destroyed. An External
+     * Status transitions: Active -> Archived -> Destroyed. The key of an
+     * issuer is removed from its key provider before it is Destroyed: while
+     * the provider does not remove it the request fails as unavailable and
+     * the issuer stays Archived, and the request is to be repeated. A key
+     * that the provider has no more counts as removed. Where the provider
+     * removes no keys the issuer is Destroyed and the event of the change
+     * says that the key is left with the provider. An External
      * issuer keeps its status and has one setting, CrlRenewal. The settings
      * of an Active or Archived issuer are refused when their
      * DelegatedOcspProfile is not found, does not bind to the issuer or is
@@ -150,7 +156,8 @@ export interface ICAClient {
      * takes there. It is the only method that signs with a CA profile for a
      * key outside the scope: SignCertificate refuses one. The certificate is
      * recorded in the scope of the signing issuer, so it is listed there and
-     * RevokeCertificate puts it on the CRL of the signing issuer.
+     * RevokeCertificate puts it on the CRL of the signing issuer. The
+     * certificate of a CA has a subject: a request without one is refused.
      *
      * @generated from protobuf rpc: SignIssuerCertificate
      */
@@ -318,7 +325,11 @@ export interface ICAClient {
     /**
      * SignCertificate signs a certificate request with the profile's issuer.
      * It signs end-entity certificates only: a CA profile is refused, since a
-     * CA certificate is signed with SignIssuerCertificate.
+     * CA certificate is signed with SignIssuerCertificate. Every certificate
+     * has a subject: a request whose certificate would have none, with its
+     * names in the subject alternative names only or with a profile that does
+     * not take the subject of the request, is refused before anything is
+     * signed.
      *
      * @generated from protobuf rpc: SignCertificate
      */
@@ -525,7 +536,13 @@ export class CAClient implements ICAClient, ServiceInfo {
     }
     /**
      * UpdateIssuer updates the runtime configuration or status of an issuer.
-     * Status transitions: Active -> Archived -> Destroyed. An External
+     * Status transitions: Active -> Archived -> Destroyed. The key of an
+     * issuer is removed from its key provider before it is Destroyed: while
+     * the provider does not remove it the request fails as unavailable and
+     * the issuer stays Archived, and the request is to be repeated. A key
+     * that the provider has no more counts as removed. Where the provider
+     * removes no keys the issuer is Destroyed and the event of the change
+     * says that the key is left with the provider. An External
      * issuer keeps its status and has one setting, CrlRenewal. The settings
      * of an Active or Archived issuer are refused when their
      * DelegatedOcspProfile is not found, does not bind to the issuer or is
@@ -580,7 +597,8 @@ export class CAClient implements ICAClient, ServiceInfo {
      * takes there. It is the only method that signs with a CA profile for a
      * key outside the scope: SignCertificate refuses one. The certificate is
      * recorded in the scope of the signing issuer, so it is listed there and
-     * RevokeCertificate puts it on the CRL of the signing issuer.
+     * RevokeCertificate puts it on the CRL of the signing issuer. The
+     * certificate of a CA has a subject: a request without one is refused.
      *
      * @generated from protobuf rpc: SignIssuerCertificate
      */
@@ -802,7 +820,11 @@ export class CAClient implements ICAClient, ServiceInfo {
     /**
      * SignCertificate signs a certificate request with the profile's issuer.
      * It signs end-entity certificates only: a CA profile is refused, since a
-     * CA certificate is signed with SignIssuerCertificate.
+     * CA certificate is signed with SignIssuerCertificate. Every certificate
+     * has a subject: a request whose certificate would have none, with its
+     * names in the subject alternative names only or with a profile that does
+     * not take the subject of the request, is refused before anything is
+     * signed.
      *
      * @generated from protobuf rpc: SignCertificate
      */

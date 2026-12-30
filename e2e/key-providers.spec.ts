@@ -23,9 +23,14 @@ test('an Owner creates an issuer with an organization KMS provider', async ({ pa
   await page.goto('/org/key-providers');
   await page.getByRole('button', { name: 'Register provider' }).click();
   const form = page.locator('app-key-provider-dialog');
-  // The form offers the role only where the server says it admits one.
+  await form.locator('.provider-cloud').click();
+  await page.getByRole('option', { name: 'AWS KMS' }).click();
+  // The form always names the role, and says so where the server does not admit one.
   await form.locator('.credential-method').click();
-  const roleOffered = (await page.getByRole('option', { name: 'AWS IAM role' }).count()) > 0;
+  const role = page.getByRole('option', { name: 'AWS IAM role' });
+  await expect(role).toHaveCount(1);
+  const roleOffered = (await role.getAttribute('aria-disabled')) !== 'true';
+  await expect(form.getByText('AWS IAM role is not available')).toHaveCount(roleOffered ? 0 : 1);
   await page.getByRole('option', { name: 'AWS access key' }).click();
   await form.locator('input[formControlName=name]').fill('org-kms');
   await form.getByLabel('AWS region').fill('us-west-2');
@@ -47,6 +52,12 @@ test('an Owner creates an issuer with an organization KMS provider', async ({ pa
   await provider.getByRole('button', { name: 'Replace credentials' }).click();
   await credentials('emulator-only-rotated');
   await expect(provider.locator('app-status-chip')).toHaveText('Active');
+  await expect(provider.locator('dt:has-text("Manufacturer") + dd')).toHaveText('AWSKMS');
+  await expect(provider.locator('dt:has-text("Authority types") + dd')).toHaveText('All types');
+  // The software provider of the dev configuration is shared by the deployment.
+  await expect(
+    page.locator('.shared-provider').filter({ hasText: 'Software' }).first(),
+  ).toContainText('inmem');
   const providerID = await provider.locator('dt:has-text("Provider ID") + dd').innerText();
   expect(providerID).toBeTruthy();
 
@@ -60,10 +71,9 @@ test('an Owner creates an issuer with an organization KMS provider', async ({ pa
   await page.locator('app-confirm-dialog .confirm-button').click();
   await expect(page.getByText(/Could not delete provider/)).toBeVisible();
   await expect(provider).toBeVisible();
-  // Provider events belong to the organization: a selected project hides them.
+  // Provider events belong to the organization: Audit lists them with a project selected too.
   await page.goto('/org/audit');
-  await page.locator('.project-button').click();
-  await page.locator('.project-item').filter({ hasText: 'All projects' }).click();
+  await expect(page.locator('.project-button')).toContainText(project);
   await expect(
     page.locator('a.event-link').filter({ hasText: 'Key provider verified' }).first(),
   ).toHaveAttribute('href', '/org/key-providers');

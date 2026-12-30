@@ -29,11 +29,13 @@ export const EVENT_GROUPS: readonly { label: string; types: readonly EventType_E
     label: 'Members',
     types: [
       T.OrgMemberInvited,
+      T.OrgMemberInviteDeleted,
       T.OrgMemberAccepted,
       T.OrgMemberAdded,
       T.OrgMemberRoleChanged,
       T.OrgMemberRemoved,
       T.ProjectMemberInvited,
+      T.ProjectMemberInviteDeleted,
       T.ProjectMemberAccepted,
       T.ProjectMemberAdded,
       T.ProjectMemberRoleChanged,

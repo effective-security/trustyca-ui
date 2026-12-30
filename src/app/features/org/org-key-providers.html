@@ -48,8 +48,7 @@
     </p>
   } @else if (!providers.value().length) {
     <p class="panel-note">
-      No organization key providers yet. Register an AWS KMS or Google Cloud KMS account to get
-      started.
+      No organization key providers yet. Register an account of {{ offered() }} to get started.
     </p>
   }
 </section>
@@ -57,11 +56,12 @@
 @if (canRead() && providers.hasValue()) {
   @for (row of providers.value(); track row.provider.ID) {
     @let p = row.provider;
+    @let refusal = noCredentials(p);
     <section class="panel provider" [attr.aria-label]="p.Name">
       <header class="panel-header">
         <div>
           <h2>{{ p.Name }}</h2>
-          <p>{{ p.Cloud === aws ? 'AWS KMS · ' + p.Region : 'Google Cloud KMS · ' + p.KeyRing }}</p>
+          <p>{{ cloud(p.Cloud) }} · {{ p.Cloud === aws ? p.Region : p.KeyRing }}</p>
           @if (p.Description) {
             <p>{{ p.Description }}</p>
           }
@@ -87,10 +87,13 @@
             Copy trust policy
           </button>
         </details>
-      } @else if (p.Cloud === aws) {
+      } @else if (p.Cloud === aws && !refusal) {
         <p class="panel-note">
           This deployment has no AWS principal for roles. Use an AWS access key.
         </p>
+      }
+      @if (refusal && !notTaken()) {
+        <p class="panel-note no-credentials">{{ refusal }}</p>
       }
       <div class="actions">
         @if (canVerify() && p.Identity && !notTaken()) {
@@ -104,7 +107,7 @@
             {{ p.Status === active ? 'Re-verify access' : 'Verify access' }}
           </button>
         }
-        @if (canUpdate() && !notTaken()) {
+        @if (canUpdate() && !notTaken() && !refusal) {
           <button
             mat-stroked-button
             type="button"
@@ -129,4 +132,38 @@
       </div>
     </section>
   }
+}
+
+@if (canRead() && shared.error()) {
+  <section class="panel">
+    <app-request-error
+      [error]="shared.error()"
+      context="Could not load the key providers of the deployment"
+      [allowRetry]="true"
+      (retry)="shared.reload()"
+    />
+  </section>
+} @else if (canRead() && shared.hasValue()) {
+  <section class="panel shared" aria-labelledby="shared-title">
+    <header class="panel-header">
+      <div>
+        <h2 id="shared-title">Key providers of the deployment</h2>
+        <p>
+          The operator configures these and shares them with the organization. A PKCS#11 token is
+          added here by the operator only.
+        </p>
+      </div>
+    </header>
+    @for (row of shared.value(); track row.provider.Name) {
+      <article class="shared-provider" [attr.aria-label]="row.provider.Name">
+        <h3>{{ row.provider.Name }}</h3>
+        @if (row.provider.Description) {
+          <p>{{ row.provider.Description }}</p>
+        }
+        <app-kv-list [items]="row.details" />
+      </article>
+    } @empty {
+      <p class="panel-note">The deployment shares no key provider with the organization.</p>
+    }
+  </section>
 }

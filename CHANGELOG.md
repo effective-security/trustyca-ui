@@ -31,8 +31,11 @@
 - Owners can manage AWS and Google Cloud key providers in Organization,
   inspect AWS trust policies and role checks, and review provider events in
   Audit. Admins can choose organization providers for issuer keys and URI imports.
-  The page offers registration and the AWS role only where the deployment
-  takes them.
+  Registration offers the services and credentials that the deployment takes,
+  and gives the reason where an AWS role is not available. The page shows the
+  manufacturer and authority types of each provider, and lists the providers
+  that the deployment shares.
+- Filter Audit by withdrawn organization and project invitations.
 
 ### For operators and developers
 

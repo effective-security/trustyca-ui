@@ -268,6 +268,20 @@ export enum EventType_Enum {
      */
     ProjectMemberAccepted = 16,
     /**
+     * OrgMemberInviteDeleted indicates that an invitation to an org was
+     * withdrawn before it was accepted
+     *
+     * @generated from protobuf enum value: OrgMemberInviteDeleted = 17;
+     */
+    OrgMemberInviteDeleted = 17,
+    /**
+     * ProjectMemberInviteDeleted indicates that an invitation to a
+     * project was withdrawn before it was accepted
+     *
+     * @generated from protobuf enum value: ProjectMemberInviteDeleted = 18;
+     */
+    ProjectMemberInviteDeleted = 18,
+    /**
      * UserSignup indicates that a user signed up on the platform
      *
      * @generated from protobuf enum value: UserSignup = 20;
