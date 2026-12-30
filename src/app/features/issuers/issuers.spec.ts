@@ -620,6 +620,143 @@ describe('Issuers', () => {
       expect(el.querySelector('.destroy-button')).toBeNull();
     });
 
+    it('asks to destroy an issuer and leave its key with the provider', async () => {
+      api.ca.issuers = api.ca.issuers.map((i) =>
+        i.ID === 'i4' ? { ...i, KeyProvider: 'kms-issuing', KeyProviderID: 'kp1' } : i,
+      );
+      const h = await open('/issuers/i4');
+      click(page(h), '.destroy-button');
+      await flush(h);
+      const dialog = document.querySelector('app-confirm-dialog');
+      const leave = dialog?.querySelector<HTMLInputElement>('.choice input');
+      expect(dialog?.querySelector('.choice')?.textContent).toContain(
+        'Leave the key in kms-issuing',
+      );
+      expect(dialog?.querySelector('.choice-hint')?.textContent).toContain('can still sign');
+      // true with and without the choice
+      expect(dialog?.querySelector('.consequences')?.textContent).toContain(
+        'kms-issuing is asked to remove its private key, unless you leave it there. The audit event says what became of the key.',
+      );
+      expect(dialog?.querySelector('.message')?.textContent).not.toContain('key');
+      // the hint is read with the checkbox
+      expect(leave?.getAttribute('aria-describedby')).toBe(
+        dialog?.querySelector('.choice-hint')?.id,
+      );
+      // the key is removed unless the person says otherwise
+      expect(leave?.checked).toBe(false);
+      leave?.click();
+      await flush(h);
+      click(dialog, '.confirm-button');
+      await flush(h);
+      expect(api.ca.createCeremony).toHaveBeenCalledWith({
+        ProjectID: '',
+        IssuerDestruction: {
+          ID: 'i4',
+          Status: IssuerStatus_Enum.Destroyed,
+          ProjectID: '',
+          LeaveKey: true,
+        },
+      });
+    });
+
+    it('warns when the server does not know the choice to leave the key', async () => {
+      api.ca.issuers = api.ca.issuers.map((i) =>
+        i.ID === 'i4' ? { ...i, KeyProvider: 'kms-issuing' } : i,
+      );
+      const create = api.ca.createCeremony.getMockImplementation()!;
+      // an older server drops the field and answers the ceremony without it
+      api.ca.createCeremony.mockImplementationOnce((req) =>
+        create({
+          ...req,
+          IssuerDestruction: { ID: 'i4', Status: IssuerStatus_Enum.Destroyed, ProjectID: '' },
+        }),
+      );
+      const h = await open('/issuers/i4');
+      click(page(h), '.destroy-button');
+      await flush(h);
+      const dialog = document.querySelector('app-confirm-dialog');
+      dialog?.querySelector<HTMLInputElement>('.choice input')?.click();
+      await flush(h);
+      click(dialog, '.confirm-button');
+      await flush(h);
+      // the ceremony is open for the person to cancel
+      expect(url()).toMatch(/^\/ceremonies\/cm/);
+      expect(document.body.textContent).toContain(
+        'The server did not keep the choice to leave the key: this ceremony asks kms-issuing to remove it. Cancel it to keep the key.',
+      );
+    });
+
+    it('keeps the warning when the page of the ceremony does not open', async () => {
+      api.ca.issuers = api.ca.issuers.map((i) =>
+        i.ID === 'i4' ? { ...i, KeyProvider: 'kms-issuing' } : i,
+      );
+      const create = api.ca.createCeremony.getMockImplementation()!;
+      api.ca.createCeremony.mockImplementationOnce((req) =>
+        create({
+          ...req,
+          IssuerDestruction: { ID: 'i4', Status: IssuerStatus_Enum.Destroyed, ProjectID: '' },
+        }),
+      );
+      const h = await open('/issuers/i4');
+      vi.spyOn(TestBed.inject(Router), 'navigate').mockRejectedValueOnce(new Error('no chunk'));
+      click(page(h), '.destroy-button');
+      await flush(h);
+      const dialog = document.querySelector('app-confirm-dialog');
+      dialog?.querySelector<HTMLInputElement>('.choice input')?.click();
+      await flush(h);
+      click(dialog, '.confirm-button');
+      await flush(h);
+      // the ceremony exists, whatever became of its page
+      expect(document.body.textContent).toContain(
+        'The server did not keep the choice to leave the key',
+      );
+      expect(document.body.textContent).not.toContain('Could not ask for the destruction');
+      expect(page(h).querySelector<HTMLButtonElement>('.destroy-button')?.disabled).toBe(false);
+    });
+
+    it.each([
+      ['fails', () => Promise.reject(new Error('no chunk'))],
+      ['is canceled', () => Promise.resolve(false)],
+    ])('says that the ceremony was created when the way to its page %s', async (_, navigate) => {
+      const h = await open('/issuers/i4');
+      vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementationOnce(navigate);
+      click(page(h), '.destroy-button');
+      await flush(h);
+      click(document.querySelector('app-confirm-dialog'), '.confirm-button');
+      await flush(h);
+      expect(document.body.textContent).toContain(
+        'The ceremony for legacy was created, but its page did not open. Find it under Ceremonies.',
+      );
+      expect(document.body.textContent).not.toContain('Could not ask for the destruction');
+    });
+
+    it('removes the key of a provider unless the person leaves it', async () => {
+      api.ca.issuers = api.ca.issuers.map((i) =>
+        i.ID === 'i4' ? { ...i, KeyProvider: 'kms-issuing' } : i,
+      );
+      const h = await open('/issuers/i4');
+      click(page(h), '.destroy-button');
+      await flush(h);
+      click(document.querySelector('app-confirm-dialog'), '.confirm-button');
+      await flush(h);
+      expect(api.ca.createCeremony).toHaveBeenCalledWith({
+        ProjectID: '',
+        IssuerDestruction: { ID: 'i4', Status: IssuerStatus_Enum.Destroyed, ProjectID: '' },
+      });
+    });
+
+    it('does not offer to leave a software key, which no provider has', async () => {
+      const h = await open('/issuers/i4');
+      click(page(h), '.destroy-button');
+      await flush(h);
+      const dialog = document.querySelector('app-confirm-dialog');
+      expect(dialog?.textContent).toContain('Ask to destroy legacy?');
+      expect(dialog?.querySelector('.consequences')?.textContent).toContain(
+        'Its private key is destroyed.',
+      );
+      expect(dialog?.querySelector('.choice')).toBeNull();
+    });
+
     it('reports a refusal to ask for the destruction and stays on the issuer', async () => {
       api.ca.createCeremony.mockRejectedValueOnce(
         new RpcError('a ceremony of the issuer is already open', 'FAILED_PRECONDITION'),

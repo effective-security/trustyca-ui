@@ -13,6 +13,11 @@ export class NotifyService {
     this.snackBar.open(message, undefined, { duration: 4000 });
   }
 
+  /** Something the person has to act on: it stays until they dismiss it */
+  warn(message: string): void {
+    this.snackBar.open(message, 'Dismiss', { panelClass: 'error-snackbar' });
+  }
+
   /**
    * Shows a failure as the console describes it (DESIGN.md section 10.4);
    * resolves true when the user asked to retry. A refused session is not

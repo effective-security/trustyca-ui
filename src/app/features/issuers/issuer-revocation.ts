@@ -106,7 +106,7 @@ interface RevokedParams {
             </div>
           } @else if (!r.crl) {
             <p class="panel-note crl-missing">
-              No CRL was published before the key of this issuer was destroyed.
+              No CRL was published before this issuer was destroyed.
             </p>
           }
           @if (r.crl; as c) {
@@ -231,7 +231,7 @@ export class IssuerRevocation {
       case 'imported':
         return 'The revocation list the tier with the key of this CA signed, served at its CRL address until a newer one is imported.';
       case 'ended':
-        return 'The last revocation list this issuer signed. Its key is destroyed: no newer one follows.';
+        return 'The last revocation list this issuer signed. The issuer is destroyed: no newer one follows.';
       case 'other':
         return 'This issuer signs no CRL: its certificate has no cRLSign key usage. The certificates under it name the CRL of another party, as those of a STIR/SHAKEN authority name the one of its policy administrator.';
       default:

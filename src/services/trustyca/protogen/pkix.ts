@@ -230,8 +230,9 @@ export enum IssuerStatus_Enum {
     Archived = 3,
     /**
      * Destroyed indicates that the private key is destroyed, or left
-     * with a key provider that removes no keys, which the event of the
-     * change says; CRL and OCSP are no longer produced
+     * with its key provider, which removes no keys or was not asked to
+     * (UpdateIssuerRequest.LeaveKey), as the event of the change says;
+     * CRL and OCSP are no longer produced
      *
      * @generated from protobuf enum value: Destroyed = 4;
      */

@@ -456,7 +456,10 @@ describe('Issuer revocation tab', () => {
       ];
       api.ca.crls = [...api.ca.crls, crl('skid-gone', '12', -900)];
       const el = page(await open('i7'));
-      expect(text(el, '.crl-about')).toContain('The last revocation list this issuer signed');
+      // the key may be left with its provider: the status does not say
+      expect(text(el, '.crl-about')).toBe(
+        'The last revocation list this issuer signed. The issuer is destroyed: no newer one follows.',
+      );
       expect(api.ca.getCRL).toHaveBeenCalledWith({ IKID: 'skid-gone' });
       expect(el.querySelector('.crl-state')).toBeNull();
       expect(facts(el)['Number']).toBe('12');
@@ -472,7 +475,9 @@ describe('Issuer revocation tab', () => {
         issuer({ ID: 'i7', Label: 'gone', Status: IssuerStatus_Enum.Destroyed, SKID: 'skid-gone' }),
       ];
       const el = page(await open('i7'));
-      expect(text(el, '.crl-missing')).toContain('No CRL was published before the key');
+      expect(text(el, '.crl-missing')).toBe(
+        'No CRL was published before this issuer was destroyed.',
+      );
       expect(el.querySelector('.crl-facts')).toBeNull();
     });
 

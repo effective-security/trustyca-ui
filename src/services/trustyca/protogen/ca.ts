@@ -768,6 +768,17 @@ export interface UpdateIssuerRequest {
      * @generated from protobuf field: string ProjectID = 5
      */
     ProjectID: string;
+    /**
+     * LeaveKey destroys the issuer without asking its key provider, with
+     * the Status Destroyed only: the caller states that the key was removed
+     * at the provider, or that the provider cannot be reached or refuses for
+     * good. The key, if it still exists, is left for the operator of the
+     * provider to remove, and the event of the change says so. An issuer
+     * without a key in a provider (a software key) is refused.
+     *
+     * @generated from protobuf field: bool LeaveKey = 6
+     */
+    LeaveKey: boolean;
 }
 // 
 // Roots
@@ -3823,7 +3834,8 @@ class UpdateIssuerRequest$Type extends MessageType<UpdateIssuerRequest> {
             { no: 2, name: "ID", kind: "scalar", localName: "ID", jsonName: "ID", T: 9 /*ScalarType.STRING*/, options: { "es.api.required": true } },
             { no: 3, name: "Config", kind: "message", localName: "Config", jsonName: "Config", T: () => IssuerConfig },
             { no: 4, name: "Status", kind: "enum", localName: "Status", jsonName: "Status", T: () => ["pb.IssuerStatus.Enum", IssuerStatus_Enum] },
-            { no: 5, name: "ProjectID", kind: "scalar", localName: "ProjectID", jsonName: "ProjectID", T: 9 /*ScalarType.STRING*/ }
+            { no: 5, name: "ProjectID", kind: "scalar", localName: "ProjectID", jsonName: "ProjectID", T: 9 /*ScalarType.STRING*/ },
+            { no: 6, name: "LeaveKey", kind: "scalar", localName: "LeaveKey", jsonName: "LeaveKey", T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<UpdateIssuerRequest>): UpdateIssuerRequest {
@@ -3831,6 +3843,7 @@ class UpdateIssuerRequest$Type extends MessageType<UpdateIssuerRequest> {
         message.ID = "";
         message.Status = 0;
         message.ProjectID = "";
+        message.LeaveKey = false;
         if (value !== undefined)
             reflectionMergePartial<UpdateIssuerRequest>(this, message, value);
         return message;
@@ -3851,6 +3864,9 @@ class UpdateIssuerRequest$Type extends MessageType<UpdateIssuerRequest> {
                     break;
                 case /* string ProjectID */ 5:
                     message.ProjectID = reader.string();
+                    break;
+                case /* bool LeaveKey */ 6:
+                    message.LeaveKey = reader.bool();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -3876,6 +3892,9 @@ class UpdateIssuerRequest$Type extends MessageType<UpdateIssuerRequest> {
         /* string ProjectID = 5; */
         if (message.ProjectID !== "")
             writer.tag(5, WireType.LengthDelimited).string(message.ProjectID);
+        /* bool LeaveKey = 6; */
+        if (message.LeaveKey !== false)
+            writer.tag(6, WireType.Varint).bool(message.LeaveKey);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

@@ -70,7 +70,7 @@ export function publishesCrl(issuer: Pick<Issuer, 'Status' | 'CrlSign'>): boolea
  * Where the CRL of an issuer comes from, which is what its page offers:
  * - `published`: the issuer signs it here, on its schedule or on request
  * - `imported`: an upstream CA, whose tier signs the CRL; it is imported
- * - `ended`: the key is destroyed: the last CRL it signed stays, none follows
+ * - `ended`: the issuer is destroyed: the last CRL it signed stays, none follows
  * - `pending`: no certificate yet, so nothing was issued and nothing revoked
  * - `other`: the certificate has no cRLSign key usage: the certificates of
  *   the issuer name the CRL of another party, and no CRL is imported for

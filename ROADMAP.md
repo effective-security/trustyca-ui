@@ -1,7 +1,7 @@
 # Trusty CA UI roadmap
 
 The [execution plan](Documentation/PLAN.md) tracks implementation and
-acceptance checks against `trustyca` at `1218391`.
+acceptance checks against `trustyca` at `52b6faa`.
 
 ## [Organization key providers](Documentation/PLAN.md#phase-13--organization-key-providers)
 

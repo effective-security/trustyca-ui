@@ -533,10 +533,13 @@ describe('Ceremonies', () => {
       const h = await open(`/ceremonies/${c.ID}`);
       const el = page(h);
       expect(text(el, 'h1')).toBe('legacy');
+      // an approver reads it too, before the execution
+      expect(el.textContent).toContain('Destroyed, unless its key provider removes no keys');
       click(el, '.execute-button');
       await flush(h);
       const dialog = document.querySelector('app-confirm-dialog');
       expect(dialog?.textContent).toContain('The private key of the issuer is destroyed');
+      expect(dialog?.textContent).toContain('A key provider that removes no keys keeps it');
       const confirm = dialog?.querySelector<HTMLButtonElement>('.confirm-button');
       expect(confirm?.disabled).toBe(true);
       setValue(dialog?.querySelector('input'), 'legacy');
@@ -546,6 +549,27 @@ describe('Ceremonies', () => {
       await flush(h);
       expect(api.ca.issuers.find((i) => i.ID === 'i4')?.Status).toBe(IssuerStatus_Enum.Destroyed);
       expect(el.querySelector('.result-link')?.getAttribute('href')).toBe('/issuers/i4');
+    });
+
+    it('says that the key is left, to who approves and to who executes', async () => {
+      api.ca.issuers = api.ca.issuers.map((i) =>
+        i.ID === 'i4' ? { ...i, KeyProvider: 'kms-issuing' } : i,
+      );
+      const c = await api.ca.createCeremony({
+        IssuerDestruction: { ID: 'i4', Status: IssuerStatus_Enum.Destroyed, LeaveKey: true },
+      });
+      const h = await open(`/ceremonies/${c.ID}`);
+      const el = page(h);
+      expect(text(el, '.issuer-subject')).toBe('Destroys an issuer and leaves its key');
+      expect(el.textContent).toContain('Left in kms-issuing');
+      click(el, '.execute-button');
+      await flush(h);
+      const dialog = document.querySelector('app-confirm-dialog');
+      expect(dialog?.textContent).toContain('kms-issuing is not asked to remove the private key');
+      expect(dialog?.textContent).not.toContain('The private key of the issuer is destroyed');
+      expect(dialog?.textContent).toContain('No CRL and no OCSP response');
+      // it cannot be undone either: the label is typed
+      expect(dialog?.querySelector<HTMLButtonElement>('.confirm-button')?.disabled).toBe(true);
     });
 
     it('shows the signed certificate of a signing step, and reads it again later', async () => {
