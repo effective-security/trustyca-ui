@@ -13,6 +13,7 @@ import {
   IssuerURLMode_Enum,
   KeyProviderCheck_Enum,
   KeyProviderCloud_Enum,
+  KeyProviderCredentialForm_Enum,
   KeyProviderKind_Enum,
   KeyProviderStatus_Enum,
   ReasonCode_Enum,
@@ -888,6 +889,71 @@ export function parseKeyProviderCloud(val: string | KeyProviderCloud_Enum): KeyP
 }
 
 //
+// KeyProviderCredentialForm_Enum
+//
+
+export const KeyProviderCredentialFormName: ITypeNameInterface = {
+  0: 'Unknown',
+  1: 'Role',
+  2: 'AccessKey',
+  3: 'ServiceAccountKey',
+};
+
+export const KeyProviderCredentialFormDisplayName: ITypeNameInterface = {
+  0: 'Unknown',
+  1: 'Role',
+  2: 'Access Key',
+  3: 'Service Account Key',
+};
+
+export const KeyProviderCredentialFormNameEnum: INameEnumInterface = {
+  Unknown: 0,
+  Role: 1,
+  AccessKey: 2,
+  ServiceAccountKey: 3,
+};
+
+export const KeyProviderCredentialFormDisplayNameEnum: INameEnumInterface = {
+  Unknown: 0,
+  Role: 1,
+  'Access Key': 2,
+  'Service Account Key': 3,
+};
+
+export const KeyProviderCredentialFormGroupEnum: INameEnumInterface = {};
+
+export function getKeyProviderCredentialFormName(
+  opt: KeyProviderCredentialForm_Enum | string,
+): string {
+  return KeyProviderCredentialFormName[opt] || 'Unknown';
+}
+
+export function getKeyProviderCredentialFormDisplayName(
+  opt: KeyProviderCredentialForm_Enum | string,
+): string {
+  return KeyProviderCredentialFormDisplayName[opt] || 'Unknown';
+}
+
+export function parseKeyProviderCredentialForm(
+  val: string | KeyProviderCredentialForm_Enum,
+): KeyProviderCredentialForm_Enum {
+  if (typeof val === 'number') {
+    return val;
+  }
+  // Try to parse as number first (for string representations like "0", "2", etc.)
+  const numVal = parseInt(val, 10);
+  if (!isNaN(numVal) && KeyProviderCredentialFormName[numVal] !== undefined) {
+    return numVal;
+  }
+  return (
+    KeyProviderCredentialFormNameEnum[val] ||
+    KeyProviderCredentialFormDisplayNameEnum[val] ||
+    KeyProviderCredentialFormGroupEnum[val] ||
+    0
+  );
+}
+
+//
 // KeyProviderKind_Enum
 //
 
@@ -1153,6 +1219,8 @@ export const EventTypeName: ITypeNameInterface = {
   14: 'ProjectMemberRoleChanged',
   15: 'ProjectMemberInvited',
   16: 'ProjectMemberAccepted',
+  17: 'OrgMemberInviteDeleted',
+  18: 'ProjectMemberInviteDeleted',
   20: 'UserSignup',
   21: 'UserSignedOut',
   22: 'UserSignedIn',
@@ -1207,6 +1275,8 @@ export const EventTypeDisplayName: ITypeNameInterface = {
   14: 'Project Member Role Changed',
   15: 'Project Member Invited',
   16: 'Project Member Accepted',
+  17: 'Org Member Invite Deleted',
+  18: 'Project Member Invite Deleted',
   20: 'User Signup',
   21: 'User Signed Out',
   22: 'User Signed In',
@@ -1261,6 +1331,8 @@ export const EventTypeNameEnum: INameEnumInterface = {
   ProjectMemberRoleChanged: 14,
   ProjectMemberInvited: 15,
   ProjectMemberAccepted: 16,
+  OrgMemberInviteDeleted: 17,
+  ProjectMemberInviteDeleted: 18,
   UserSignup: 20,
   UserSignedOut: 21,
   UserSignedIn: 22,
@@ -1315,6 +1387,8 @@ export const EventTypeDisplayNameEnum: INameEnumInterface = {
   'Project Member Role Changed': 14,
   'Project Member Invited': 15,
   'Project Member Accepted': 16,
+  'Org Member Invite Deleted': 17,
+  'Project Member Invite Deleted': 18,
   'User Signup': 20,
   'User Signed Out': 21,
   'User Signed In': 22,

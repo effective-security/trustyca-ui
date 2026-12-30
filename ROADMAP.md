@@ -1,14 +1,12 @@
 # Trusty CA UI roadmap
 
 The [execution plan](Documentation/PLAN.md) tracks implementation and
-acceptance checks against `trustyca` at `0d62708`.
+acceptance checks against `trustyca` at `1218391`.
 
 ## [Organization key providers](Documentation/PLAN.md#phase-13--organization-key-providers)
 
 Check AWS trust policies, scheduled role checks and Google Cloud
 access separately on deployments with the required cloud accounts.
-Check the page where the deployment takes no providers and where it admits
-an AWS role. Show provider events in Audit while a project is selected.
 
 ## [Issuer renewal](Documentation/PLAN.md#phase-14--issuer-renewal-under-one-label)
 

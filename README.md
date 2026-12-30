@@ -230,8 +230,8 @@ open registration and `ca.org_key_providers.enabled`. Run
 access keys, verifies and replaces credentials, creates a root issuer in
 the provider, and checks that deletion is refused while the key is in use.
 It follows the provider's audit event back to the Key providers tab, and
-checks that the form offers the AWS role exactly where the provider gets a
-trust policy. It leaves a fresh organization, provider, project, profile and
+checks that the form marks the AWS role as not available exactly where the
+provider gets no trust policy. It leaves a fresh organization, provider, project, profile and
 issuer in the disposable environment. The emulator has no STS. AWS roles and Google Cloud
 are covered by component tests with fakes.
 

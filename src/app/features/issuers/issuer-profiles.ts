@@ -12,8 +12,8 @@ import { IssuerPage } from './issuer-page';
 
 /**
  * The Profiles tab, both ways with the profile pages: the profiles bound to
- * the issuer by their issuer label (ListProfiles, since the server does not
- * fill Issuer.Profiles) and the ones of any issuer that its configuration
+ * the issuer by their issuer label (ListProfiles, since an Issuer does not
+ * have them) and the ones of any issuer that its configuration
  * allows; an allowed label no such profile answers is pointed out, since
  * signing with it fails.
  */

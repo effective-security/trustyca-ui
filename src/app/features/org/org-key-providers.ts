@@ -10,6 +10,8 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { firstValueFrom } from 'rxjs';
 import {
+  AuthorityType_Enum,
+  KeyProvider,
   KeyProviderCheck_Enum as Check,
   KeyProviderCloud_Enum as Cloud,
   KeyProviderStatus_Enum as Status,
@@ -17,6 +19,7 @@ import {
 } from 'src/services/trustyca/protogen/pkix';
 import {
   getAuthorityTypeDisplayName,
+  getKeyProviderKindDisplayName,
   getKeyProviderStatusDisplayName,
 } from 'src/services/trustyca/rpc/enums';
 import { CA_SERVICE } from '../../core/api/tokens';
@@ -30,6 +33,7 @@ import { NotifyService } from '../../shared/notify/notify';
 import { formatTime } from '../../shared/pipes/time';
 import { StatusChip } from '../../shared/status-chip/status-chip';
 import { KeyProviderDialog, KeyProviderDialogData } from './key-provider-dialog';
+import { cloudLabel, noCredentials, registrationChoices } from './key-provider.model';
 
 function roleCheck(p: OrgKeyProvider): string {
   switch (p.RoleCheck) {
@@ -44,14 +48,28 @@ function roleCheck(p: OrgKeyProvider): string {
   }
 }
 
+function authorityTypes(types: readonly AuthorityType_Enum[]): KvItem {
+  return {
+    key: 'Authority types',
+    value: types.map(getAuthorityTypeDisplayName).join(', '),
+    empty: 'All types',
+  };
+}
+
+/** A provider of the deployment: what the operator lets the organization use */
+function deploymentDetails(p: KeyProvider): KvItem[] {
+  return [
+    { key: 'Kind', value: getKeyProviderKindDisplayName(p.Kind) },
+    { key: 'Manufacturer', value: p.Manufacturer, mono: true },
+    authorityTypes(p.AuthorityTypes),
+  ];
+}
+
 function providerDetails(p: OrgKeyProvider): KvItem[] {
   const items: KvItem[] = [
     { key: 'Provider ID', value: p.ID, mono: true },
-    {
-      key: 'Authority types',
-      value: p.Types.map(getAuthorityTypeDisplayName).join(', '),
-      empty: 'All types',
-    },
+    { key: 'Manufacturer', value: p.Manufacturer, mono: true },
+    authorityTypes(p.AuthorityTypes),
     { key: 'Identity', value: p.Identity, mono: true, empty: 'No credentials yet' },
     { key: 'Last verified', value: formatTime(p.VerifiedAt), empty: 'Never' },
   ];
@@ -60,7 +78,6 @@ function providerDetails(p: OrgKeyProvider): KvItem[] {
     if (p.CheckedAt) items.push({ key: 'Last checked', value: formatTime(p.CheckedAt) });
     if (p.TrustPolicy) items.push({ key: 'External ID', value: p.ExternalID, mono: true });
   }
-  if (p.Manufacturer) items.push({ key: 'URI manufacturer', value: p.Manufacturer, mono: true });
   if (p.Model) items.push({ key: 'URI model', value: p.Model, mono: true });
   return items;
 }
@@ -100,6 +117,22 @@ function providerDetails(p: OrgKeyProvider): KvItem[] {
       white-space: pre-wrap;
       overflow-wrap: anywhere;
     }
+    .shared .panel-header {
+      padding-bottom: 18px;
+    }
+    .shared-provider {
+      border-top: 1px solid var(--border);
+    }
+    .shared-provider h3,
+    .shared-provider p {
+      margin: 0;
+      padding: 16px 24px 0;
+      font-size: 13px;
+    }
+    .shared-provider p {
+      padding-top: 4px;
+      color: var(--muted);
+    }
     .blocked {
       background: #fbf5e6;
       color: #7a5a16;
@@ -116,6 +149,7 @@ export class OrgKeyProviders {
   private readonly confirm = inject(ConfirmService);
   protected readonly aws = Cloud.AWS;
   protected readonly active = Status.Active;
+  protected readonly cloud = cloudLabel;
   protected readonly status = getKeyProviderStatusDisplayName;
   protected readonly canRead = computed(() => this.session.can('/pb.CA/GetOrgKeyProviders'));
   protected readonly canRegister = computed(() => this.session.can('/pb.CA/RegisterKeyProvider'));
@@ -130,6 +164,17 @@ export class OrgKeyProviders {
         provider,
         details: providerDetails(provider),
         blocked: provider.RoleCheck === Check.Open || provider.RoleCheck === Check.Denied,
+      })),
+  });
+  /** The providers of the deployment that the organization can use, tokens among them */
+  protected readonly shared = resource({
+    params: () =>
+      (this.canRead() && this.session.can('/pb.CA/GetKeyProviders') && this.session.orgId()) ||
+      undefined,
+    loader: async () =>
+      (await this.ca.getKeyProviders({})).Providers.filter((p) => !p.ID).map((provider) => ({
+        provider,
+        details: deploymentDetails(provider),
       })),
   });
   /**
@@ -151,16 +196,38 @@ export class OrgKeyProviders {
   private readonly takes = computed(() =>
     this.deployment.hasValue() ? this.deployment.value() : undefined,
   );
-  /** True when the server says that an organization registers no provider here */
-  protected readonly notTaken = computed(() => this.takes()?.Enabled === false);
+  /** What a registration offers; everything when the server did not say */
+  private readonly choices = computed(() => registrationChoices(this.takes()?.Providers));
+  /** The names of what can be registered, for the text of an empty list */
+  protected readonly offered = computed(() =>
+    this.choices()
+      .map((c) => c.label)
+      .join(' or '),
+  );
+  /**
+   * True when the server says that an organization registers no provider here:
+   * the operator took none, or the server was built without the clouds
+   */
+  protected readonly notTaken = computed(
+    () => this.takes()?.Enabled === false || !this.choices().length,
+  );
+  /** Why a provider can be given no credentials; '' when it can */
+  protected noCredentials(provider: OrgKeyProvider): string {
+    return noCredentials(provider, this.takes()?.Providers);
+  }
   private readonly action = new RowAction(this.notify, () => this.providers.reload());
   protected readonly busy = computed(
-    () => this.action.busy() || this.providers.isLoading() || this.deployment.isLoading(),
+    () =>
+      this.action.busy() ||
+      this.providers.isLoading() ||
+      this.shared.isLoading() ||
+      this.deployment.isLoading(),
   );
 
   /** Reads the providers and what the deployment takes again: a lookup that failed is asked once more */
   protected refresh(): void {
     this.providers.reload();
+    this.shared.reload();
     this.deployment.reload();
   }
 
@@ -169,7 +236,7 @@ export class OrgKeyProviders {
     const ref = this.dialog.open<KeyProviderDialog, KeyProviderDialogData, OrgKeyProvider>(
       KeyProviderDialog,
       {
-        data: { provider, awsRole: this.takes()?.AWSRole },
+        data: { provider, options: this.takes()?.Providers },
         viewContainerRef: this.view,
         width: '520px',
         maxWidth: 'calc(100vw - 32px)',

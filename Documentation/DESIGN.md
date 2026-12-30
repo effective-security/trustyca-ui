@@ -389,8 +389,7 @@ are asked for as ceremonies (section 8.10) and the page opens the ceremony.
     organization here, another project or instance with `trustyca ca issuer sign`,
     an offline CA with `xpkitui`).
   - Profiles: the profiles bound by their issuer label
-    (`ListProfiles{IssuerLabel}`; the server does not fill `Issuer.Profiles`,
-    BE-11) and `Config.AllowedProfiles` resolved with `ListProfiles{Labels}`,
+    (`ListProfiles{IssuerLabel}`; an `Issuer` has no profiles of its own) and `Config.AllowedProfiles` resolved with `ListProfiles{Labels}`,
     linking to the profile pages; an allowed label that no profile answers is
     pointed out, since signing with it fails.
   - Revocation: the CRL the deployment serves for the key of the issuer
@@ -910,7 +909,7 @@ Tabs under `/org`:
   `CA.GetOrgKeyProviders`, `RegisterKeyProvider`, `VerifyKeyProvider`,
   `UpdateKeyProvider` and `DeleteKeyProvider`. The session determines the
   organization. The project selector and ceremony policy do not apply.
-  Registration takes `Name`, `Description`, `Types` (empty allows all),
+  Registration takes `Name`, `Description`, `AuthorityTypes` (empty allows all),
   `Cloud`, AWS `Region` or Google Cloud `KeyRing`, and optional `Credentials`.
   Verify a Pending provider by ID after registering an AWS access key
   (`AccessKeyID`, `SecretAccessKey`) or Google JSON key (`ServiceAccountKey`).
@@ -921,20 +920,32 @@ Tabs under `/org`:
   (`OrgKeyProviders`). With `Enabled` false the page offers no
   registration, verification or new credentials, which the server refuses,
   and says so; providers registered before stay listed and can be deleted.
-  With `AWSRole` false the form offers no role and starts on the access
-  key. A server that does not report the entry, or does not answer, gets
-  the full form and refuses what it does not take. Refresh asks for the
-  providers and the entry again. Update verifies
+  The form offers the entries of `Providers` by name and, for each, the
+  credentials of its `Forms`, both in the order of the server, and starts on the
+  first. The fields of a form are required only while it is chosen. A form the
+  deployment does not take is listed as not available with the reason: an AWS
+  role needs a principal that the operator configures. A cloud the server does
+  not list is not offered, and with no entry at all the page says that none can be
+  registered. New credentials start on the form that the provider has. Where the
+  deployment takes none for the cloud of a provider, its row gives the reason in
+  place of the action. `key-provider.model.ts` has these rules. A server that does not
+  report the entry, or does not answer, gets the full form and refuses what it
+  does not take. Refresh asks for the providers and the entry again. Update verifies
   replacement credentials before storing them. Delete asks for confirmation
   and the server refuses while any issuer using the provider is still
   Active, Pending or Archived.
 
-  Each row shows identity and `VerifiedAt` separately from the scheduled
+  Below them the page lists the key providers of the deployment that the
+  organization can use (`GetKeyProviders`, the entries without an `ID`), with
+  their kind, manufacturer and authority types. A PKCS#11 token is one of these:
+  the operator configures it and an organization cannot register one.
+
+  Each row shows the manufacturer, the authority types, identity and `VerifiedAt` separately from the scheduled
   AWS `RoleCheck` and `CheckedAt`. Open and Denied block new keys, imports
   and renewals until verification or another check succeeds. Audit groups
   registration, verification, replacement, deletion and role check events
   under Key providers and links them to this tab. They belong to the
-  organization, so Audit lists them under All projects. A change of
+  organization, and Audit lists them unless it is limited to the selected project. A change of
   organization closes the credential form.
 - **Audit** lists events from `Orgs.ListEvents` (BE-3), newest first.
   The organization view includes events from all accessible projects.
@@ -1670,7 +1681,7 @@ which the copied folders already use.
 | BE-4 | Done in `trustyca`: `CA.GetSummary`, the issuers by status, the certificates by status and by expiry bucket (7, 30, 90 days), the CRLs by state (current, due, overdue, missing), for the org or a `ProjectID` | exact dashboard tiles |
 | BE-5 | Done in `trustyca` (2026-10-30, ROADMAP RM-004 closed): optional `ProjectID` on `UpdateIssuerRequest`, `ActivateIssuerRequest` and `DeleteProfileRequest`, so a project Admin acts on the rows of its project; the console sets it from the project selection as it does for `UpdateCertificateLabel` | done |
 | BE-10 | Closed without a change: there is no platform issuer any more (`trustyca` `authorities.md`). A parent is an issuer of the organization, or in another tier, which signs a request | nothing |
-| BE-11 | Open: `Issuer.Profiles` (field 22, "the list of profile labels the issuer supports") is filled by no code of the server, so it is always empty. The console does not read it: the Profiles tab asks `ListProfiles`. Wanted: the service fills it, or the field goes | nothing; the field misleads |
+| BE-11 | Done in `trustyca`: `Issuer.Profiles` (field 22), which no code filled, is removed and its number reserved. `ListProfiles` with the label of the issuer lists the profiles bound to it, as the Profiles tab does | done |
 | BE-6 | Done in `trustyca`: `ListIssuers{IDs, IKIDs}` and `ListProfiles{IDs, Labels}`, at most 500 each, resolve the issuers and profiles of a page of certificates in one call each | large tenants |
 | BE-7 | Done (verified 2026-10-30, no change): `timeout.request` is porto's shutdown drain timeout and the listeners set no write deadline; the gRPC server takes the console's `grpc-timeout` as the deadline the `ca` proxy forwards | done |
 | BE-8 | Done in `0c02438` (ROADMAP RM-006): `OrgID` dropped from the public `pb.CA` requests (field 1 reserved); the stubs are regenerated | done |
@@ -1679,7 +1690,7 @@ which the copied folders already use.
 | BE-13 | Done in `trustyca` (RM-011): `CA.DeleteIssuer` gives up a `Pending` issuer with its key and frees its label, and removes an upstream CA | done |
 | BE-14 | Done in `trustyca` (`authorities.md`, phases 11 to 18): ceremonies and the approval policy (`CreateCeremony`, `ApproveCeremony`, `RejectCeremony`, `CancelCeremony`, `ExecuteCeremony`, `GetCeremony`, `ListCeremonies`, `GetPolicy`, `SetPolicy`), the signing step of a tier (`SignIssuerCertificate`, `Issuer.CsrSha256`), the profile catalog (`GetProfileTemplates`, `RegisterProfile{Template}`, `CertProfile.Template`), and upstream CAs with their CRLs (the issuer status `External`, `ImportCrl`) | sections 8.1, 8.3, 8.7, 8.9, 8.10 |
 | BE-15 | Done in `trustyca` (RM-015): `CA.GetServerMetadata` returns `IssuerURLs`, the public addresses the operator configured (`ca.issuer_urls`) for `AiaURL`, `OcspURL` and `CrlURL`, each with a default template, the allowed list and a mode; a list is enforced where the settings of an issuer are written | section 8.1 |
-| BE-16 | Done in `trustyca` (RM-017): `ServerMetadata.OrgKeyProviders` (`Enabled`, `AWSRole`); `Issuer.CAProfile`, `KeySpec`, `KeySpecUnsupported` and `UninheritedURLs`; `CeremonyPreview.ActiveID` and `ActiveSha256` for the key of a Pending issuer | sections 8.1, 8.7 and 8.10 |
+| BE-16 | Done in `trustyca` (RM-017): `ServerMetadata.OrgKeyProviders` (`Enabled` and, since phase 22 of its plan, `Providers` with their credential `Forms`); `Issuer.CAProfile`, `KeySpec`, `KeySpecUnsupported` and `UninheritedURLs`; `CeremonyPreview.ActiveID` and `ActiveSha256` for the key of a Pending issuer | sections 8.1, 8.7 and 8.10 |
 
 The console does not need the JSON route of `pb.CA` on the `wfe` that the
 backend plan lists as a follow-up for the Web UI (section 2.1).

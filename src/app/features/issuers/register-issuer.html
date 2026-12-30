@@ -223,6 +223,7 @@
                     >{{ p.Name
                     }}<small class="option-sub"
                       >{{ p.ID ? 'Organization · ' : '' }}{{ p.Kind | enumName: 'KeyProviderKind'
+                      }}{{ p.Manufacturer ? ' · ' + p.Manufacturer : ''
                       }}{{ p.Description ? ' · ' + p.Description : '' }}</small
                     ></mat-option
                   >

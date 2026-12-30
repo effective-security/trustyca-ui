@@ -31,27 +31,49 @@
         before saving.
       </p>
     }
-    @if (!provider || provider.TrustPolicy) {
+    @if (!provider) {
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
-        <mat-label>Credentials</mat-label>
+        <mat-label>Key management service</mat-label>
         <mat-select
-          class="credential-method"
-          [value]="method()"
-          (selectionChange)="changeMethod($event.value)"
+          class="provider-cloud"
+          [value]="choice()?.cloud"
+          (selectionChange)="changeCloud($event.value)"
           [disabled]="op.busy()"
         >
-          <mat-option value="access">AWS access key</mat-option>
-          @if (awsRole !== false) {
-            <mat-option value="role">AWS IAM role</mat-option>
-          }
-          @if (!provider) {
-            <mat-option value="google">Google Cloud service account</mat-option>
+          @for (c of choices; track c.cloud) {
+            <mat-option [value]="c.cloud">{{ c.label }}</mat-option>
           }
         </mat-select>
       </mat-form-field>
     }
+    @if (choice(); as cloud) {
+      @if (cloud.credentials.length > 1) {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Credentials</mat-label>
+          <mat-select
+            class="credential-method"
+            [value]="method()"
+            (selectionChange)="changeMethod($event.value)"
+            [disabled]="op.busy()"
+          >
+            @for (c of cloud.credentials; track c.form) {
+              <mat-option [value]="c.form" [disabled]="!!c.unavailable"
+                >{{ c.label }}{{ c.unavailable ? ' (not available)' : '' }}</mat-option
+              >
+            }
+          </mat-select>
+          @if (unavailable().length) {
+            <mat-hint class="unavailable">
+              @for (c of unavailable(); track c.form) {
+                {{ c.label }} is not available. {{ c.unavailable }}
+              }
+            </mat-hint>
+          }
+        </mat-form-field>
+      }
+    }
     @if (!provider) {
-      @if (method() === 'google') {
+      @if (choice()?.cloud === clouds.GCP) {
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Key ring</mat-label>
           <input
@@ -71,7 +93,7 @@
       }
     }
     @switch (method()) {
-      @case ('role') {
+      @case (forms.Role) {
         @if (provider) {
           <p>Install the trust policy for this provider before entering the role ARN.</p>
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
@@ -82,13 +104,13 @@
         } @else {
           <p>
             Register first to obtain the external ID and trust policy.
-            @if (awsRole === undefined) {
+            @if (unconfirmed) {
               If this deployment has no AWS principal, you can add an access key instead.
             }
           </p>
         }
       }
-      @case ('access') {
+      @case (forms.AccessKey) {
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Access key ID</mat-label>
           <input matInput required formControlName="accessKeyId" spellcheck="false" />
@@ -107,7 +129,7 @@
           <mat-error>Enter the secret access key.</mat-error>
         </mat-form-field>
       }
-      @case ('google') {
+      @case (forms.ServiceAccountKey) {
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Service account key (JSON)</mat-label>
           <textarea
@@ -130,7 +152,7 @@
   </mat-dialog-content>
   <mat-dialog-actions align="end">
     <button mat-button type="button" mat-dialog-close [disabled]="op.busy()">Cancel</button>
-    <button mat-flat-button type="submit" [disabled]="op.busy()">
+    <button mat-flat-button type="submit" [disabled]="op.busy() || method() === forms.Unknown">
       {{ op.busy() ? 'Saving…' : provider ? 'Verify and save' : 'Register' }}
     </button>
   </mat-dialog-actions>

@@ -88,7 +88,10 @@ curl -sS -o /dev/null -w '%{http_code}\n' "$console/chunk-missing.js"
   and the same API origin in CSP `connect-src`. The missing script should
   return 404. A browser refresh on an authenticated route should keep the route.
 - Sign in with an authorized test account. Check the server version in the
-  footer and open **Issuers** to exercise the signing backend. If you have
+  footer: the console needs the baseline of the [plan](PLAN.md#server-baseline-and-client-update)
+  or a later server, so upgrade the server first. An earlier one does not
+  list the services of key providers, and the console then offers no
+  registration. Open **Issuers** to exercise the signing backend. If you have
   two organizations, switch between them and verify the selected organization
   and project after reload. Sign out and confirm that opening
   `/certificates` requires sign-in.

@@ -28,6 +28,7 @@ import { NextPage } from "./types";
 import { Issuer } from "./pkix";
 import { IssuerStatus_Enum } from "./pkix";
 import { Certificate } from "./pkix";
+import { KeyProviderCredentialForm_Enum } from "./pkix";
 import { IssuerURLs } from "./pkix";
 import { OrgKeyProvider } from "./pkix";
 import { KeyProviderCredentials } from "./pkix";
@@ -205,12 +206,12 @@ export interface RegisterKeyProviderRequest {
      */
     KeyRing: string;
     /**
-     * Types lists the authority types whose keys the provider takes; empty
-     * takes every type
+     * AuthorityTypes lists the authority types whose keys the provider
+     * takes; empty takes every type
      *
-     * @generated from protobuf field: repeated pb.AuthorityType.Enum Types = 7
+     * @generated from protobuf field: repeated pb.AuthorityType.Enum AuthorityTypes = 7
      */
-    Types: AuthorityType_Enum[];
+    AuthorityTypes: AuthorityType_Enum[];
     /**
      * Credentials of the account. They may be left out, to learn the
      * external ID and the trust policy before the role is made;
@@ -334,15 +335,45 @@ export interface OrgKeyProvidersMetadata {
      */
     Enabled: boolean;
     /**
-     * AWSRole says that the deployment admits an AWS role as the
-     * credentials of a provider (KeyProviderCredentials.RoleARN): its
-     * operator configured the principal that the trust policy of the role
-     * names (OrgKeyProvider.TrustPolicy). Without it an AWS provider takes
-     * an access key only. False when Enabled is false.
+     * Providers lists what an org can register, in the order to offer;
+     * empty when Enabled is false. A cloud that is not listed is refused.
      *
-     * @generated from protobuf field: bool AWSRole = 2
+     * @generated from protobuf field: repeated pb.OrgKeyProviderOption Providers = 3
      */
-    AWSRole: boolean;
+    Providers: OrgKeyProviderOption[];
+}
+/**
+ * OrgKeyProviderOption describes one cloud key management service that the
+ * deployment takes from an org, with the forms of the credentials it admits
+ * for it. It is the build of the server and its configuration, the same for
+ * every org.
+ *
+ * @generated from protobuf message pb.OrgKeyProviderOption
+ */
+export interface OrgKeyProviderOption {
+    /**
+     * Cloud of the account: the Cloud of a RegisterKeyProviderRequest
+     *
+     * @generated from protobuf field: pb.KeyProviderCloud.Enum Cloud = 1
+     */
+    Cloud: KeyProviderCloud_Enum;
+    /**
+     * Manufacturer of the providers of this cloud, as KeyProvider and
+     * OrgKeyProvider have it
+     *
+     * @generated from protobuf field: string Manufacturer = 2
+     */
+    Manufacturer: string;
+    /**
+     * Forms lists the forms of the credentials that the deployment admits
+     * for the cloud, the one to prefer first. An AWS role is one of them
+     * only when the operator configured the principal that the trust policy
+     * of the role names (OrgKeyProvider.TrustPolicy): without it an AWS
+     * provider takes an access key only.
+     *
+     * @generated from protobuf field: repeated pb.KeyProviderCredentialForm.Enum Forms = 3
+     */
+    Forms: KeyProviderCredentialForm_Enum[];
 }
 /**
  * ImportIssuerRequest specifies a request to import an existing issuer
@@ -2581,7 +2612,7 @@ class RegisterKeyProviderRequest$Type extends MessageType<RegisterKeyProviderReq
             { no: 4, name: "Cloud", kind: "enum", localName: "Cloud", jsonName: "Cloud", T: () => ["pb.KeyProviderCloud.Enum", KeyProviderCloud_Enum], options: { "es.api.required": true } },
             { no: 5, name: "Region", kind: "scalar", localName: "Region", jsonName: "Region", T: 9 /*ScalarType.STRING*/ },
             { no: 6, name: "KeyRing", kind: "scalar", localName: "KeyRing", jsonName: "KeyRing", T: 9 /*ScalarType.STRING*/ },
-            { no: 7, name: "Types", kind: "enum", localName: "Types", jsonName: "Types", repeat: 1 /*RepeatType.PACKED*/, T: () => ["pb.AuthorityType.Enum", AuthorityType_Enum] },
+            { no: 7, name: "AuthorityTypes", kind: "enum", localName: "AuthorityTypes", jsonName: "AuthorityTypes", repeat: 1 /*RepeatType.PACKED*/, T: () => ["pb.AuthorityType.Enum", AuthorityType_Enum] },
             { no: 8, name: "Credentials", kind: "message", localName: "Credentials", jsonName: "Credentials", T: () => KeyProviderCredentials }
         ]);
     }
@@ -2592,7 +2623,7 @@ class RegisterKeyProviderRequest$Type extends MessageType<RegisterKeyProviderReq
         message.Cloud = 0;
         message.Region = "";
         message.KeyRing = "";
-        message.Types = [];
+        message.AuthorityTypes = [];
         if (value !== undefined)
             reflectionMergePartial<RegisterKeyProviderRequest>(this, message, value);
         return message;
@@ -2617,12 +2648,12 @@ class RegisterKeyProviderRequest$Type extends MessageType<RegisterKeyProviderReq
                 case /* string KeyRing */ 6:
                     message.KeyRing = reader.string();
                     break;
-                case /* repeated pb.AuthorityType.Enum Types */ 7:
+                case /* repeated pb.AuthorityType.Enum AuthorityTypes */ 7:
                     if (wireType === WireType.LengthDelimited)
                         for (let e = reader.int32() + reader.pos; reader.pos < e;)
-                            message.Types.push(reader.int32());
+                            message.AuthorityTypes.push(reader.int32());
                     else
-                        message.Types.push(reader.int32());
+                        message.AuthorityTypes.push(reader.int32());
                     break;
                 case /* pb.KeyProviderCredentials Credentials */ 8:
                     message.Credentials = KeyProviderCredentials.internalBinaryRead(reader, reader.uint32(), options, message.Credentials);
@@ -2654,11 +2685,11 @@ class RegisterKeyProviderRequest$Type extends MessageType<RegisterKeyProviderReq
         /* string KeyRing = 6; */
         if (message.KeyRing !== "")
             writer.tag(6, WireType.LengthDelimited).string(message.KeyRing);
-        /* repeated pb.AuthorityType.Enum Types = 7; */
-        if (message.Types.length) {
+        /* repeated pb.AuthorityType.Enum AuthorityTypes = 7; */
+        if (message.AuthorityTypes.length) {
             writer.tag(7, WireType.LengthDelimited).fork();
-            for (let i = 0; i < message.Types.length; i++)
-                writer.int32(message.Types[i]);
+            for (let i = 0; i < message.AuthorityTypes.length; i++)
+                writer.int32(message.AuthorityTypes[i]);
             writer.join();
         }
         /* pb.KeyProviderCredentials Credentials = 8; */
@@ -3003,13 +3034,13 @@ class OrgKeyProvidersMetadata$Type extends MessageType<OrgKeyProvidersMetadata> 
     constructor() {
         super("pb.OrgKeyProvidersMetadata", [
             { no: 1, name: "Enabled", kind: "scalar", localName: "Enabled", jsonName: "Enabled", T: 8 /*ScalarType.BOOL*/ },
-            { no: 2, name: "AWSRole", kind: "scalar", localName: "AWSRole", jsonName: "AWSRole", T: 8 /*ScalarType.BOOL*/ }
+            { no: 3, name: "Providers", kind: "message", localName: "Providers", jsonName: "Providers", repeat: 2 /*RepeatType.UNPACKED*/, T: () => OrgKeyProviderOption }
         ]);
     }
     create(value?: PartialMessage<OrgKeyProvidersMetadata>): OrgKeyProvidersMetadata {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.Enabled = false;
-        message.AWSRole = false;
+        message.Providers = [];
         if (value !== undefined)
             reflectionMergePartial<OrgKeyProvidersMetadata>(this, message, value);
         return message;
@@ -3022,8 +3053,8 @@ class OrgKeyProvidersMetadata$Type extends MessageType<OrgKeyProvidersMetadata> 
                 case /* bool Enabled */ 1:
                     message.Enabled = reader.bool();
                     break;
-                case /* bool AWSRole */ 2:
-                    message.AWSRole = reader.bool();
+                case /* repeated pb.OrgKeyProviderOption Providers */ 3:
+                    message.Providers.push(OrgKeyProviderOption.internalBinaryRead(reader, reader.uint32(), options));
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -3040,9 +3071,9 @@ class OrgKeyProvidersMetadata$Type extends MessageType<OrgKeyProvidersMetadata> 
         /* bool Enabled = 1; */
         if (message.Enabled !== false)
             writer.tag(1, WireType.Varint).bool(message.Enabled);
-        /* bool AWSRole = 2; */
-        if (message.AWSRole !== false)
-            writer.tag(2, WireType.Varint).bool(message.AWSRole);
+        /* repeated pb.OrgKeyProviderOption Providers = 3; */
+        for (let i = 0; i < message.Providers.length; i++)
+            OrgKeyProviderOption.internalBinaryWrite(message.Providers[i], writer.tag(3, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -3053,6 +3084,77 @@ class OrgKeyProvidersMetadata$Type extends MessageType<OrgKeyProvidersMetadata> 
  * @generated MessageType for protobuf message pb.OrgKeyProvidersMetadata
  */
 export const OrgKeyProvidersMetadata = new OrgKeyProvidersMetadata$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class OrgKeyProviderOption$Type extends MessageType<OrgKeyProviderOption> {
+    constructor() {
+        super("pb.OrgKeyProviderOption", [
+            { no: 1, name: "Cloud", kind: "enum", localName: "Cloud", jsonName: "Cloud", T: () => ["pb.KeyProviderCloud.Enum", KeyProviderCloud_Enum] },
+            { no: 2, name: "Manufacturer", kind: "scalar", localName: "Manufacturer", jsonName: "Manufacturer", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "Forms", kind: "enum", localName: "Forms", jsonName: "Forms", repeat: 1 /*RepeatType.PACKED*/, T: () => ["pb.KeyProviderCredentialForm.Enum", KeyProviderCredentialForm_Enum] }
+        ]);
+    }
+    create(value?: PartialMessage<OrgKeyProviderOption>): OrgKeyProviderOption {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.Cloud = 0;
+        message.Manufacturer = "";
+        message.Forms = [];
+        if (value !== undefined)
+            reflectionMergePartial<OrgKeyProviderOption>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: OrgKeyProviderOption): OrgKeyProviderOption {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* pb.KeyProviderCloud.Enum Cloud */ 1:
+                    message.Cloud = reader.int32();
+                    break;
+                case /* string Manufacturer */ 2:
+                    message.Manufacturer = reader.string();
+                    break;
+                case /* repeated pb.KeyProviderCredentialForm.Enum Forms */ 3:
+                    if (wireType === WireType.LengthDelimited)
+                        for (let e = reader.int32() + reader.pos; reader.pos < e;)
+                            message.Forms.push(reader.int32());
+                    else
+                        message.Forms.push(reader.int32());
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: OrgKeyProviderOption, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* pb.KeyProviderCloud.Enum Cloud = 1; */
+        if (message.Cloud !== 0)
+            writer.tag(1, WireType.Varint).int32(message.Cloud);
+        /* string Manufacturer = 2; */
+        if (message.Manufacturer !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.Manufacturer);
+        /* repeated pb.KeyProviderCredentialForm.Enum Forms = 3; */
+        if (message.Forms.length) {
+            writer.tag(3, WireType.LengthDelimited).fork();
+            for (let i = 0; i < message.Forms.length; i++)
+                writer.int32(message.Forms[i]);
+            writer.join();
+        }
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message pb.OrgKeyProviderOption
+ */
+export const OrgKeyProviderOption = new OrgKeyProviderOption$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class ImportIssuerRequest$Type extends MessageType<ImportIssuerRequest> {
     constructor() {
