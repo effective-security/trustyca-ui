@@ -148,7 +148,7 @@ export class ProfileDetails {
         'The certificates already issued with it stay valid.',
         ...(served.length > 0
           ? [
-              `It is the delegated OCSP responder of ${served.join(', ')}. The server refuses to delete it while an issuer depends on it${
+              `It is set as the delegated OCSP responder of ${served.join(', ')}. The server refuses a deletion that leaves an issuer without a valid responder${
                 profile.ProjectID
                   ? ', unless a profile of the organization with this label takes its place'
                   : ''

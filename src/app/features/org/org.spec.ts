@@ -349,7 +349,12 @@ describe('Organization page', () => {
 
     it('offers an Admin no deletion of the invitation of an Owner', async () => {
       const invite = (ID: string, Role: Role_Enum) =>
-        Invite.create({ ID, Email: `${ID}@example.com`, Role, ExpiresAt: '2030-12-31T00:00:00Z' });
+        Invite.create({
+          ID,
+          Email: `${ID}@example.com`,
+          Role,
+          ExpiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+        });
       api.orgs.members.Invites = [
         invite('owner', Role_Enum.Owner),
         invite('viewer', Role_Enum.Viewer),

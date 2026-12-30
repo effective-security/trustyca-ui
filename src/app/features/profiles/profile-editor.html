@@ -333,15 +333,15 @@
           <p>{{ cacheNote }} Until then signing on another pod may use the previous definition.</p>
         </div>
       }
-      @if (dependents.error()) {
+      @if (dependentsError()) {
         <app-request-error
           class="dependents-error"
-          [error]="dependents.error()"
+          [error]="dependentsError()"
           context="Could not check which issuers depend on the profile"
           [allowRetry]="true"
-          (retry)="dependents.reload()"
+          (retry)="checkDependents()"
         />
-      } @else if (editing() && dependents.isLoading()) {
+      } @else if (editing() && dependentsLoading()) {
         <p class="dependents-loading" role="status">Checking which issuers depend on it…</p>
       } @else if (responderIssuers().length > 0) {
         <div class="sensitive-note responder-note" role="note">

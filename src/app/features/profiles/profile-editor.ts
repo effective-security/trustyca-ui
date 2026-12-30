@@ -30,7 +30,8 @@ import { ConfirmService } from '../../shared/confirm-dialog/confirm-dialog';
 import { Icon } from '../../shared/icon/icon';
 import { NotifyService } from '../../shared/notify/notify';
 import { PageHeading } from '../../shared/page-heading/page-heading';
-import { loadProfileDependents } from './profile-dependents';
+import { loadIssuers } from '../issuers/issuer-list';
+import { loadResponders } from './profile-dependents';
 import { readProfileFile } from './profile-file';
 import {
   ANY_ISSUER,
@@ -146,12 +147,23 @@ export class ProfileEditor {
   /** The values as signals, for what the template derives from them */
   private readonly values = signal<ProfileValues>(this.form.getRawValue());
 
-  protected readonly dependents = resource({
+  private readonly issuerRows = resource({
     params: () => this.session.orgId() || undefined,
-    loader: () => loadProfileDependents(this.ca),
+    loader: () => loadIssuers(this.ca),
   });
   private readonly issuers = computed(() =>
-    this.dependents.hasValue() ? this.dependents.value().issuers : [],
+    this.issuerRows.hasValue() ? this.issuerRows.value() : [],
+  );
+  /** Apart from the issuers, which suggest their labels when this fails */
+  private readonly responders = resource({
+    params: () => (this.issuerRows.hasValue() ? this.issuerRows.value() : undefined),
+    loader: ({ params }) => loadResponders(this.ca, params),
+  });
+  protected readonly dependentsError = computed(
+    () => this.issuerRows.error() ?? this.responders.error(),
+  );
+  protected readonly dependentsLoading = computed(
+    () => this.issuerRows.isLoading() || this.responders.isLoading(),
   );
   /** What the issuer label suggests: the issuers that can sign in the scope of the form */
   protected readonly issuerLabels = computed(() => {
@@ -171,7 +183,8 @@ export class ProfileEditor {
    */
   protected readonly responderIssuers = computed(() => {
     const { Label, ProjectID } = this.values();
-    const responders = this.dependents.hasValue() ? this.dependents.value().responders : [];
+    if (!this.responders.hasValue()) return [];
+    const responders = this.responders.value();
     return this.issuers().filter((i) =>
       respondsFor({ Label: Label.trim(), ProjectID }, i, responders),
     );
@@ -187,6 +200,14 @@ export class ProfileEditor {
   protected readonly jsonError = (name: 'Extensions' | 'Policies'): string =>
     (this.form.controls[name].getError('profileJson') as { message?: string } | null)?.message ??
     '';
+
+  protected checkDependents(): void {
+    if (this.issuerRows.error()) {
+      this.issuerRows.reload();
+    } else {
+      this.responders.reload();
+    }
+  }
 
   protected readonly title = computed(() => {
     const label = this.loaded()?.Label ?? '';

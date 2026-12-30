@@ -311,8 +311,10 @@ describe('Profiles', () => {
       click(page(h), '.delete-button');
       await flush(h);
       const text = confirmDialog()?.textContent;
-      expect(text).toContain('delegated OCSP responder of issuing (ID i1).');
-      expect(text).toContain('The server refuses to delete it while an issuer depends on it.');
+      expect(text).toContain('set as the delegated OCSP responder of issuing (ID i1).');
+      expect(text).toContain(
+        'The server refuses a deletion that leaves an issuer without a valid responder.',
+      );
       click(confirmDialog(), '.confirm-button');
       await flush(h);
       expect(page(h).querySelector('app-request-error')?.textContent).toContain(
@@ -642,6 +644,19 @@ describe('Profiles', () => {
       click(el, '.dependents-error .retry-button');
       await flush(h);
       expect(el.querySelector('.dependents-error')).toBeNull();
+      expect(el.querySelector('.responder-note')).not.toBeNull();
+    });
+
+    it('keeps the issuer suggestions when the responders cannot be read', async () => {
+      withResponder();
+      api.ca.listProfiles.mockRejectedValueOnce(unavailable());
+      const h = await open('/profiles/pf5/edit');
+      const el = page(h);
+      expect(el.querySelector('.dependents-error')).not.toBeNull();
+      expect(el.querySelector('datalist option[value="issuing"]')).not.toBeNull();
+      click(el, '.dependents-error .retry-button');
+      await flush(h);
+      expect(api.ca.listIssuers).toHaveBeenCalledTimes(1);
       expect(el.querySelector('.responder-note')).not.toBeNull();
     });
 
