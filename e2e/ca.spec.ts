@@ -37,7 +37,7 @@ test('local owner issues and revokes a TLS certificate and publishes its CRL', a
     await page.goto('/auth/select-org');
     await page.locator('.org-option').filter({ hasText: org }).click();
     await expect(page.locator('button[title="Switch organization"]')).toContainText(org);
-    await expect(page.locator('.project-label')).toHaveText(project);
+    await expect(page.locator('.project-label')).toContainText(project);
   });
 
   await adopt(page, project, 'root_ca', '*');

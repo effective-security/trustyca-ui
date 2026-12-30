@@ -41,6 +41,8 @@ import {
   SIGNING_CACHE_NOTE,
   profileForm,
   profileToValues,
+  RESPONDER_OVERRIDE,
+  respondsFor,
   valuesToProfile,
 } from './profile.model';
 import { profileInScope, replaceProfileConfirm } from './replace-profile';
@@ -161,6 +163,22 @@ export class ProfileEditor {
       .map((i) => i.Label);
     return [...new Set(labels)].sort((a, b) => a.localeCompare(b));
   });
+  /**
+   * The issuers that have the profile of the form as their delegated OCSP
+   * responder: the server refuses a definition that would leave one of them
+   * without it, and the form keeps the draft.
+   */
+  protected readonly responderIssuers = computed(() => {
+    const { Label, ProjectID } = this.values();
+    const rows = this.issuers.hasValue() ? this.issuers.value() : [];
+    return rows.filter((i) => respondsFor({ Label: Label.trim(), ProjectID }, i));
+  });
+  /** Set when an issuer of a project may have the profile of its project instead */
+  protected readonly responderOverride = computed(() =>
+    !this.values().ProjectID && this.responderIssuers().some((i) => i.ProjectID)
+      ? RESPONDER_OVERRIDE
+      : '',
+  );
   /** The usages of a profile that the pickers do not know: never lost by an edit */
   protected readonly otherUsages = computed(() =>
     this.values().Usages.filter((u) => !KEY_USAGES.includes(u) && !EXTENDED_KEY_USAGES.includes(u)),

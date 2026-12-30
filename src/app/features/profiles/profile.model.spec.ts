@@ -14,6 +14,7 @@ import {
   parsePolicies,
   profileForm,
   profileToValues,
+  respondsFor,
   scopesMeet,
   valuesToProfile,
 } from './profile.model';
@@ -226,6 +227,24 @@ describe('profile model', () => {
         'Allowed by its configuration',
         'Its delegated OCSP responder',
       ]);
+    });
+
+    it('resolves the delegated OCSP responder in the scope of the issuer', () => {
+      const orgWide = CertProfile.create({ Label: 'ocsp', IssuerLabel: '*' });
+      const inProject = CertProfile.create({ ...orgWide, ProjectID: 'p1' });
+      const responder = (over: Partial<Issuer> = {}) =>
+        issuer({ Config: config({ DelegatedOcspProfile: 'ocsp' }), ...over });
+      expect(respondsFor(orgWide, responder())).toBe(true);
+      expect(respondsFor(orgWide, responder({ ProjectID: 'p1' }))).toBe(true);
+      expect(respondsFor(inProject, responder({ ProjectID: 'p1' }))).toBe(true);
+      // an issuer of the organization does not see the profiles of a project
+      expect(respondsFor(inProject, responder())).toBe(false);
+      expect(respondsFor(inProject, responder({ ProjectID: 'p2' }))).toBe(false);
+      expect(respondsFor(orgWide, responder({ Status: IssuerStatus_Enum.Destroyed }))).toBe(false);
+      expect(respondsFor(orgWide, responder({ Status: IssuerStatus_Enum.External }))).toBe(false);
+      expect(respondsFor(orgWide, issuer({}))).toBe(false);
+      // no label in the form yet is not the issuer without a responder
+      expect(respondsFor(CertProfile.create(), issuer({ Config: config({}) }))).toBe(false);
     });
 
     it('leaves out a Destroyed issuer and the issuer of another project', () => {

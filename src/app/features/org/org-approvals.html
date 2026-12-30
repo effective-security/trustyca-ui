@@ -21,11 +21,11 @@
         <mat-label>Policy of</mat-label>
         <mat-select [value]="scope()" (valueChange)="scope.set($event)" class="scope-select">
           @if (tenant.hasOrgWideRole()) {
-            <mat-option value="">The organization</mat-option>
+            <mat-option value="">{{ tenant.scopeLabel('') }}</mat-option>
           }
           <mat-optgroup label="Projects">
             @for (p of tenant.selectableProjects(); track p.ID) {
-              <mat-option [value]="p.ID">{{ p.Name || p.Alias }}</mat-option>
+              <mat-option [value]="p.ID">{{ tenant.scopeLabel(p.ID) }}</mat-option>
             }
           </mat-optgroup>
         </mat-select>

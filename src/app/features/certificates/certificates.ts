@@ -184,7 +184,7 @@ export class Certificates {
   protected readonly scopeText = computed(() =>
     this.tenant.projectId()
       ? `the project ${this.tenant.selectionLabel()}`
-      : 'the whole organization, org-wide and per project',
+      : 'the organization and its projects',
   );
   protected readonly canIssue = computed(() => this.session.can('/pb.CA/SignCertificate'));
   protected readonly rowId = (c: Certificate): string => c.ID;

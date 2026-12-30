@@ -96,8 +96,8 @@ export class Profiles {
   protected readonly filtered = computed(() => this.issuerLabel() !== '');
   protected readonly scopeText = computed(() =>
     this.tenant.projectId()
-      ? `the project ${this.tenant.selectionLabel()}. The org-wide profiles it inherits are listed under All projects`
-      : 'the whole organization, org-wide and per project',
+      ? `the project ${this.tenant.selectionLabel()}. The profiles it inherits from the organization are listed under All projects`
+      : 'the organization and its projects',
   );
   protected readonly canRegister = computed(() => this.session.can('/pb.CA/RegisterProfile'));
   protected readonly rowId = (p: CertProfile): string => p.ID;

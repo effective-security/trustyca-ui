@@ -77,6 +77,22 @@ describe('Profiles', () => {
     await field.close();
     await flush(h);
   };
+  /** An Active profile that i1 has as its delegated OCSP responder */
+  const withResponder = () => {
+    api.ca.profiles = [
+      ...api.ca.profiles,
+      profile({ ID: 'pf5', Label: 'ocsp', IssuerLabel: '*', Usages: ['ocsp signing'] }),
+    ];
+    api.ca.issuers = api.ca.issuers.map((i) =>
+      Issuer.create({
+        ...i,
+        Config:
+          i.ID === 'i1'
+            ? IssuerConfig.create({ ...ISSUER_CONFIG, AllowedProfiles: ['ocsp'] })
+            : IssuerConfig.create(),
+      }),
+    );
+  };
   const confirmDialog = () => document.querySelector('app-confirm-dialog');
   const snackBar = () => document.querySelector('.mat-mdc-snack-bar-label')?.textContent ?? '';
 
@@ -107,7 +123,7 @@ describe('Profiles', () => {
       ]);
       expect(el.querySelector('tbody tr')?.textContent).toContain('signing, server auth');
       expect(el.querySelector('tbody tr')?.textContent).toContain('2160h');
-      expect(el.querySelector('tbody tr')?.textContent).toContain('Org-wide');
+      expect(el.querySelector('tbody tr')?.textContent).toContain('Organization');
       expect(el.querySelector('tbody tr')?.textContent).toContain('Active');
       expect(el.querySelectorAll('tbody tr')[2].textContent).toContain('Any allowed issuer');
       expect(el.querySelector('.register-link')).not.toBeNull();
@@ -194,22 +210,6 @@ describe('Profiles', () => {
   });
 
   describe('details', () => {
-    const withResponder = () => {
-      api.ca.profiles = [
-        ...api.ca.profiles,
-        profile({ ID: 'pf5', Label: 'ocsp', IssuerLabel: '*', Usages: ['ocsp signing'] }),
-      ];
-      api.ca.issuers = api.ca.issuers.map((i) =>
-        Issuer.create({
-          ...i,
-          Config:
-            i.ID === 'i1'
-              ? IssuerConfig.create({ ...ISSUER_CONFIG, AllowedProfiles: ['ocsp'] })
-              : IssuerConfig.create(),
-        }),
-      );
-    };
-
     it('shows the definition, with the issuers that use it linked', async () => {
       const h = await open('/profiles/pf1');
       const el = page(h);
@@ -302,7 +302,7 @@ describe('Profiles', () => {
       expect(tenant.hasProfileLabel('payments-ca')).toBe(false);
     });
 
-    it('warns that deleting a delegated OCSP responder stops its issuers', async () => {
+    it('says that the server keeps a delegated OCSP responder, and shows its refusal', async () => {
       withResponder();
       const h = await open('/profiles/pf5');
       expect(texts(page(h), '.issuer-uses')).toEqual([
@@ -310,7 +310,59 @@ describe('Profiles', () => {
       ]);
       click(page(h), '.delete-button');
       await flush(h);
-      expect(confirmDialog()?.textContent).toContain('delegated OCSP responder of issuing:');
+      const text = confirmDialog()?.textContent;
+      expect(text).toContain('delegated OCSP responder of issuing (ID i1).');
+      expect(text).toContain('The server refuses to delete it while an issuer depends on it.');
+      click(confirmDialog(), '.confirm-button');
+      await flush(h);
+      expect(page(h).querySelector('app-request-error')?.textContent).toContain(
+        'is the delegated OCSP responder of issuer issuing (i1)',
+      );
+      expect(url()).toBe('/profiles/pf5');
+      expect(api.ca.profiles.some((p) => p.ID === 'pf5')).toBe(true);
+    });
+
+    it('says that the issuer of a project may have the responder of its project', async () => {
+      withResponder();
+      const note = 'uses the profile of its project with this label instead';
+      api.ca.issuers = api.ca.issuers.map((i) =>
+        i.ID === 'i1' ? Issuer.create({ ...i, ProjectID: 'p1' }) : i,
+      );
+      const h = await open('/profiles/pf5');
+      click(page(h), '.delete-button');
+      await flush(h);
+      expect(confirmDialog()?.textContent).toContain(note);
+      click(confirmDialog(), 'mat-dialog-actions button:first-child');
+      await flush(h);
+      await h.navigateByUrl('/profiles/pf5/edit');
+      await flush(h);
+      expect(page(h).querySelector('.responder-note')?.textContent).toContain(note);
+    });
+
+    it('deletes the responder of a project when the one of the organization takes its place', async () => {
+      withResponder();
+      api.ca.profiles.push(
+        profile({
+          ID: 'pf6',
+          Label: 'ocsp',
+          IssuerLabel: '*',
+          Usages: ['ocsp signing'],
+          ProjectID: 'p1',
+        }),
+      );
+      api.ca.issuers = api.ca.issuers.map((i) =>
+        i.ID === 'i1' ? Issuer.create({ ...i, ProjectID: 'p1' }) : i,
+      );
+      const h = await open('/profiles/pf6');
+      click(page(h), '.delete-button');
+      await flush(h);
+      expect(confirmDialog()?.textContent).toContain(
+        'unless a profile of the organization with this label takes its place',
+      );
+      click(confirmDialog(), '.confirm-button');
+      await flush(h);
+      expect(url()).toBe('/profiles');
+      expect(api.ca.profiles.some((p) => p.ID === 'pf6')).toBe(false);
     });
 
     it('shows the refusal of a delete on the page', async () => {
@@ -379,7 +431,7 @@ describe('Profiles', () => {
       TestBed.inject(TenantStore).selectProject('p1');
       const h = await open('/profiles/register');
       const el = page(h);
-      expect(el.querySelector('.scope-select')?.textContent).toContain('Payments');
+      expect(el.querySelector('.scope-select')?.textContent).toContain('Payments (p1)');
       const options = Array.from(el.querySelectorAll('datalist option')).map((o) =>
         o.getAttribute('value'),
       );
@@ -491,7 +543,7 @@ describe('Profiles', () => {
       const el = page(h);
       expect(control(el, 'Label')?.value).toBe('');
       expect(control(el, 'IssuerLabel')?.value).toBe('payments-root');
-      expect(el.querySelector('.scope-select')?.textContent).toContain('Payments');
+      expect(el.querySelector('.scope-select')?.textContent).toContain('Payments (p1)');
       setValue(el, 'Label', 'payments-ca-2');
       await submit(h);
       const req = api.ca.registerProfile.mock.calls[0][0];
@@ -558,6 +610,30 @@ describe('Profiles', () => {
       expect(el.querySelector('.save-error')?.textContent).toContain('org is not active');
       expect(control(el, 'Description')?.value).toBe('Changed');
       expect(url()).toBe('/profiles/pf1/edit');
+    });
+
+    it('names the issuers a responder serves, and keeps the draft the server refuses', async () => {
+      withResponder();
+      const h = await open('/profiles/pf5/edit');
+      const el = page(h);
+      expect(el.querySelector('.responder-note')?.textContent).toContain('issuing (ID i1)');
+      expect(el.querySelector('.responder-note a')?.getAttribute('href')).toBe('/issuers/i1');
+      expect(el.querySelector('.responder-note')?.textContent).not.toContain('of its project');
+      setValue(el, 'Description', 'Changed');
+      await selectOption(h, '.usages-select', 'ocsp signing');
+      await selectOption(h, '.usages-select', 'signing');
+      await submit(h);
+      expect(el.querySelector('.save-error')?.textContent).toContain(
+        'is the delegated OCSP responder of issuer issuing (i1)',
+      );
+      expect(control(el, 'Description')?.value).toBe('Changed');
+      expect(url()).toBe('/profiles/pf5/edit');
+      expect(api.ca.profiles.find((p) => p.ID === 'pf5')?.Usages).toEqual(['ocsp signing']);
+    });
+
+    it('has no such note for a profile that is no responder', async () => {
+      withResponder();
+      expect(page(await open('/profiles/pf1/edit')).querySelector('.responder-note')).toBeNull();
     });
 
     it('offers no form to save over a row it could not read', async () => {
@@ -642,7 +718,7 @@ allowed_extensions:
       const el = page(h);
       await importFile(h, 'client.json', '{ "expiry": "24h", "usages": ["client auth"] }');
       expect(control(el, 'IssuerLabel')?.value).toBe('payments-root');
-      expect(el.querySelector('.scope-select')?.textContent).toContain('Payments');
+      expect(el.querySelector('.scope-select')?.textContent).toContain('Payments (p1)');
       expect(control(el, 'Label')?.value).toBe('client');
     });
 

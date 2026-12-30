@@ -76,8 +76,8 @@ describe('Settings page', () => {
     expect(await options(h, '.start-project')).toEqual([
       'The project I used last',
       'All projects',
-      'Payments',
-      'Web',
+      'Payments (p1)',
+      'Web (p2)',
     ]);
   });
 
@@ -144,7 +144,7 @@ describe('Settings page', () => {
 
   it('keeps the project a session starts in, for this organization', async () => {
     const h = await open();
-    await choose(h, '.start-project', 'Payments');
+    await choose(h, '.start-project', 'Payments (p1)');
     expect(api.user.getPreference(SCOPE_ORG, 'startProject')).toBe('p1');
     // the choice is for the next session: the selection of this one stays
     expect(api.user.projectId).toBe('');
@@ -161,7 +161,7 @@ describe('Settings page', () => {
     expect(await (await select(h, '.start-project')).getValueText()).toBe(
       'A project that is not available any more',
     );
-    await choose(h, '.start-project', 'Web');
+    await choose(h, '.start-project', 'Web (p2)');
     expect(api.user.getPreference(SCOPE_ORG, 'startProject')).toBe('p2');
     expect(await options(h, '.start-project')).not.toContain(
       'A project that is not available any more',

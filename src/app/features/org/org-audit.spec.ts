@@ -121,11 +121,11 @@ describe('Organization audit', () => {
     ]);
     expect(first[2]).toBe('Certificate Revoked');
     expect(first[3]).toBe('user1@trustyca.io');
-    expect(first[4]).toBe('Org-wide');
+    expect(first[4]).toBe('Organization');
     // what no person did is by the service; the project of an event is named
     const crl = cells(el, 1);
     expect(crl[3]).toBe('The service');
-    expect(crl[4]).toBe('Payments');
+    expect(crl[4]).toBe('Payments (p1)');
     expect(api.orgs.listEvents).toHaveBeenCalledExactlyOnceWith({
       ProjectID: '',
       Type: T.Unknown,
@@ -166,7 +166,7 @@ describe('Organization audit', () => {
     await flush(h);
     expect(lastRequest()).toMatchObject({ ProjectID: 'p1' });
     expect(el.querySelectorAll('tbody tr').length).toBe(1);
-    expect(texts(el, '.panel-header p')[0]).toContain('What was done in Payments');
+    expect(texts(el, '.panel-header p')[0]).toContain('What was done in Payments (p1)');
     el.querySelector<HTMLButtonElement>('.clear-filters')!.click();
     await flush(h);
     expect(texts(el, 'tbody .event-link')).toContain('Member invited');

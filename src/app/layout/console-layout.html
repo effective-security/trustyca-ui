@@ -118,7 +118,10 @@
         [matMenuTriggerFor]="projectMenu"
       >
         <span class="project-content"
-          ><app-icon name="folder" /><span class="project-label">{{ tenant.selectionLabel() }}</span
+          ><app-icon name="folder" /><span
+            class="project-label"
+            [title]="tenant.selectionLabel()"
+            >{{ tenant.selectionLabel() }}</span
           ><app-icon name="chevron"
         /></span>
       </button>
@@ -156,7 +159,7 @@
             (click)="selectProject(p.ID)"
           >
             <span class="switcher-text"
-              >{{ p.Name || p.Alias }}<small>{{ p.Alias }}</small></span
+              >{{ tenant.scopeLabel(p.ID) }}<small>{{ p.Alias }}</small></span
             >
             @if (p.ID === tenant.projectId()) {
               <app-icon name="check" class="switcher-check" />

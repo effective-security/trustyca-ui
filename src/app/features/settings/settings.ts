@@ -98,7 +98,7 @@ const DATE_FORMAT_NAMES: Record<DateFormat, string> = {
             @if (tenant.selectableProjects().length) {
               <mat-optgroup label="Projects">
                 @for (project of tenant.selectableProjects(); track project.ID) {
-                  <mat-option [value]="project.ID">{{ project.Name || project.Alias }}</mat-option>
+                  <mat-option [value]="project.ID">{{ tenant.scopeLabel(project.ID) }}</mat-option>
                 }
               </mat-optgroup>
             }

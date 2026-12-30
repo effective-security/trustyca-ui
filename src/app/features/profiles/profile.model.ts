@@ -443,6 +443,31 @@ export function scopesMeet(profile: CertProfile, issuer: Issuer): boolean {
   return !profile.ProjectID || !issuer.ProjectID || profile.ProjectID === issuer.ProjectID;
 }
 
+/** Said of a profile of the organization that is the responder of a project's issuer */
+export const RESPONDER_OVERRIDE =
+  'The issuer of a project uses the profile of its project with this label instead, when there is one.';
+
+/**
+ * True when the issuer has the profile as its delegated OCSP responder: it
+ * names the label, which the server resolves in the scope of the issuer, so a
+ * profile of a project is the responder of no issuer of the organization. A
+ * Destroyed issuer and the certificate of an upstream CA sign nothing. The
+ * issuer of a project uses the profile of the project with the label when there
+ * is one, which the issuer does not tell: the pages say so (RESPONDER_OVERRIDE).
+ */
+export function respondsFor(
+  profile: Pick<CertProfile, 'Label' | 'ProjectID'>,
+  issuer: Issuer,
+): boolean {
+  return (
+    !!profile.Label &&
+    issuer.Config?.DelegatedOcspProfile === profile.Label &&
+    issuer.Status !== IssuerStatus_Enum.Destroyed &&
+    issuer.Status !== IssuerStatus_Enum.External &&
+    (!profile.ProjectID || profile.ProjectID === issuer.ProjectID)
+  );
+}
+
 /**
  * How an issuer uses a profile, as the signing plane binds them
  * (`internal/ca/registry.go`): by the issuer label of the profile, by its
@@ -463,7 +488,7 @@ export function issuerUses(profile: CertProfile, issuer: Issuer): string[] {
   ) {
     uses.push('Allowed by its configuration');
   }
-  if (issuer.Config?.DelegatedOcspProfile === profile.Label) {
+  if (respondsFor(profile, issuer)) {
     uses.push('Its delegated OCSP responder');
   }
   return uses;

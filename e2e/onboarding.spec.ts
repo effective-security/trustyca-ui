@@ -22,7 +22,8 @@ const l1Project = 'offline-l1';
 async function selectProject(page: Page, name: string) {
   await page.locator('.project-button').click();
   await page.locator('.project-item').filter({ hasText: name }).click();
-  await expect(page.locator('.project-label')).toHaveText(name);
+  // a project has its ID after the name
+  await expect(page.locator('.project-label')).toContainText(name);
 }
 
 // Only compare fingerprints in memory. Never report the cookie values.
@@ -116,12 +117,14 @@ async function grantSecurity(alice: Page, bob: Page, org: string, email: string)
   await alice.locator('app-org-members .register-button').click();
   const dialog = alice.locator('app-add-member-dialog');
   await dialog.locator('input[type="email"]').fill(email);
-  await expect(dialog.locator('mat-select[formControlName="ProjectID"]')).toHaveText('Org-wide');
+  await expect(dialog.locator('mat-select[formControlName="ProjectID"]')).toHaveText(
+    'Organization',
+  );
   await choose(alice, 'app-add-member-dialog mat-select[formControlName="Role"]', /^Security$/);
   await dialog.locator('.save-button').click();
   const member = alice.locator('app-org-members tbody tr').filter({ hasText: email });
   await expect(member).toContainText('Security');
-  await expect(member).toContainText('Org-wide');
+  await expect(member).toContainText('Organization');
   await expect(member.locator('app-status-chip')).toHaveText('Member');
   await bob.locator('.check-again').click();
   await bob.locator('.org-option').filter({ hasText: org }).click();
@@ -130,7 +133,7 @@ async function grantSecurity(alice: Page, bob: Page, org: string, email: string)
 
 async function requireTwoApprovals(page: Page) {
   await page.goto('/org/approvals');
-  await expect(page.locator('.scope-select')).toHaveText('The organization');
+  await expect(page.locator('.scope-select')).toHaveText('Organization');
   await page.locator('app-org-approvals .edit-button').click();
   await expect(page.locator('.approvals-input')).toHaveValue('1');
   await page.locator('.approvals-input').fill('2');

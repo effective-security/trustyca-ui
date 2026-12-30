@@ -518,7 +518,7 @@ describe('Issuer revocation tab', () => {
         'old-webCN=server.acme.test, O=Acme',
       ]);
       expect(list.map((r) => r[3])).toEqual(['Superseded', 'Key Compromise laptop stolen']);
-      expect(list.map((r) => r[4])).toEqual(['Payments', 'Org-wide']);
+      expect(list.map((r) => r[4])).toEqual(['Payments (p1)', 'Organization']);
     });
 
     it('does not follow the project of the toolbar: the issuer signs for every project', async () => {

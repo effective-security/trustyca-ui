@@ -1,6 +1,11 @@
 import { CallerScope } from 'src/services/trustyca/protogen/auth';
-import { Membership, RoleSource_Enum, Role_Enum } from 'src/services/trustyca/protogen/orgs';
-import { canManage, grantableRoles, isInvite, isLastOwner } from './members.model';
+import {
+  Invite,
+  Membership,
+  RoleSource_Enum,
+  Role_Enum,
+} from 'src/services/trustyca/protogen/orgs';
+import { canManage, canWithdraw, grantableRoles, isInvite, isLastOwner } from './members.model';
 
 describe('members model', () => {
   const PROJECT = [
@@ -60,6 +65,23 @@ describe('members model', () => {
     expect(isLastOwner(admin, [owner, admin])).toBe(false);
     // a list narrowed to a project holds no Owner: nothing there is the last one
     expect(isLastOwner(member('4', Role_Enum.Admin, 'p1'), [])).toBe(false);
+  });
+
+  it('withdraws an invitation of a role the caller may grant, or one that has expired', () => {
+    const now = Date.parse('2026-12-30T12:00:00Z');
+    const invite = (role: Role_Enum, over: Partial<Invite> = {}) =>
+      Invite.create({ Role: role, ExpiresAt: '2027-01-05T12:00:00Z', ...over });
+    const admin = scope(Role_Enum.Admin);
+    expect(canWithdraw(invite(Role_Enum.Owner), scope(Role_Enum.Owner), now)).toBe(true);
+    expect(canWithdraw(invite(Role_Enum.Owner), admin, now)).toBe(false);
+    expect(canWithdraw(invite(Role_Enum.Admin), admin, now)).toBe(true);
+    const expired = invite(Role_Enum.Owner, { ExpiresAt: '2026-12-30T12:00:00Z' });
+    expect(canWithdraw(expired, admin, now)).toBe(true);
+    // an Admin of a project withdraws the invitations of that project
+    const projectAdmin = scope(Role_Enum.Viewer, { p1: 'Admin' });
+    expect(canWithdraw(invite(Role_Enum.User, { ProjectID: 'p1' }), projectAdmin, now)).toBe(true);
+    expect(canWithdraw(invite(Role_Enum.User, { ProjectID: 'p2' }), projectAdmin, now)).toBe(false);
+    expect(canWithdraw(invite(Role_Enum.User), projectAdmin, now)).toBe(false);
   });
 
   it('manages a grant the caller may grant, but not its own nor the last Owner', () => {

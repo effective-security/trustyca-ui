@@ -88,12 +88,12 @@ const futureDay: ValidatorFn = (control) =>
           <mat-label>Scope</mat-label>
           <mat-select formControlName="ProjectID" class="scope-select">
             @if (tenant.hasOrgWideRole()) {
-              <mat-option value="">Org-wide</mat-option>
+              <mat-option value="">{{ tenant.scopeLabel('') }}</mat-option>
             }
             @if (tenant.selectableProjects().length) {
               <mat-optgroup label="Projects">
                 @for (project of tenant.selectableProjects(); track project.ID) {
-                  <mat-option [value]="project.ID">{{ project.Name || project.Alias }}</mat-option>
+                  <mat-option [value]="project.ID">{{ tenant.scopeLabel(project.ID) }}</mat-option>
                 }
               </mat-optgroup>
             }

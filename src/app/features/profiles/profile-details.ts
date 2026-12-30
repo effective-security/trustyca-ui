@@ -21,7 +21,13 @@ import { EnumNamePipe } from '../../shared/pipes/enum-name.pipe';
 import { ScopeNamePipe } from '../../shared/pipes/scope-name.pipe';
 import { StatusChip, itemStatusTone } from '../../shared/status-chip/status-chip';
 import { loadIssuers } from '../issuers/issuer-list';
-import { SIGNING_CACHE_NOTE, describeProfile, issuerUses } from './profile.model';
+import {
+  RESPONDER_OVERRIDE,
+  SIGNING_CACHE_NOTE,
+  describeProfile,
+  issuerUses,
+  respondsFor,
+} from './profile.model';
 
 /**
  * One profile (DESIGN.md section 8.3): its definition, the issuers that use
@@ -138,9 +144,11 @@ export class ProfileDetails {
 
   protected async remove(profile: CertProfile): Promise<void> {
     if (!this.issuers.hasValue() || this.issuers.isLoading()) return;
-    const responders = this.usedBy()
-      .filter((row) => row.issuer.Config?.DelegatedOcspProfile === profile.Label)
-      .map((row) => row.issuer.Label);
+    const dependents = this.usedBy()
+      .map((row) => row.issuer)
+      .filter((issuer) => respondsFor(profile, issuer));
+    const responders = dependents.map((issuer) => `${issuer.Label} (ID ${issuer.ID})`);
+    const overridden = !profile.ProjectID && dependents.some((issuer) => issuer.ProjectID);
     const confirmed = await this.confirm.confirm({
       title: `Delete the profile ${profile.Label}?`,
       message: 'No certificate can be issued with it afterwards.',
@@ -148,9 +156,14 @@ export class ProfileDetails {
         'The certificates already issued with it stay valid.',
         ...(responders.length > 0
           ? [
-              `It is the delegated OCSP responder of ${responders.join(', ')}: an issuer that names it cannot load, and so cannot sign, until a profile with this label exists again.`,
+              `It is the delegated OCSP responder of ${responders.join(', ')}. The server refuses to delete it while an issuer depends on it${
+                profile.ProjectID
+                  ? ', unless a profile of the organization with this label takes its place'
+                  : ''
+              }.`,
             ]
           : []),
+        ...(overridden ? [RESPONDER_OVERRIDE] : []),
         SIGNING_CACHE_NOTE,
       ],
       confirmLabel: 'Delete profile',

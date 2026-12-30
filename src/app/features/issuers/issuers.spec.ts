@@ -221,7 +221,9 @@ describe('Issuers', () => {
         expect.objectContaining({ ProjectID: 'p1' }),
       );
       expect(texts(el, 'td.primary')).toEqual(['payments-rootCN=Payments Root CA, O=Acme']);
-      expect(el.querySelector('.panel-header p')?.textContent).toContain('the project Payments');
+      expect(el.querySelector('.panel-header p')?.textContent).toContain(
+        'the project Payments (p1)',
+      );
     });
 
     it('opens an issuer from its row and hides the actions from a Viewer', async () => {
@@ -261,7 +263,11 @@ describe('Issuers', () => {
       expect(el.querySelector('h1')?.textContent).toBe('issuing');
       expect(el.querySelector('.eyebrow')?.textContent).toContain('Issuing authority');
       expect(texts(el, '.issuer-chips app-status-chip')).toEqual(['Active']);
-      expect(texts(el, '.issuer-chips .subtle-tag')).toEqual(['ID i1', 'Org-wide', 'Key in inmem']);
+      expect(texts(el, '.issuer-chips .subtle-tag')).toEqual([
+        'ID i1',
+        'Organization',
+        'Key in inmem',
+      ]);
       expect(texts(el, 'a[mat-tab-link]')).toEqual([
         'Overview',
         'Chain',
@@ -773,7 +779,7 @@ describe('Issuers', () => {
     it('names the project of a project issuer in the change (BE-5)', async () => {
       const h = await open('/issuers/i2');
       const el = page(h);
-      expect(texts(el, '.issuer-chips .subtle-tag')).toContain('Payments');
+      expect(texts(el, '.issuer-chips .subtle-tag')).toContain('Payments (p1)');
       click(el, '.archive-button');
       await flush(h);
       click(document, '.confirm-button');

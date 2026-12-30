@@ -232,7 +232,7 @@ export class Dashboard {
   protected readonly scopeText = computed(() =>
     this.tenant.projectId()
       ? `the project ${this.tenant.selectionLabel()}`
-      : 'the organization, org-wide and in every project you read',
+      : 'the organization and every project you read',
   );
 
   protected readonly trust = computed(() => {

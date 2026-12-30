@@ -221,7 +221,7 @@ describe('Organization approvals', () => {
   it('shows a project that inherits, and gives it a policy of its own', async () => {
     const h = await open('/org/approvals?return=setup');
     const el = page(h);
-    await select(h, 'Payments');
+    await select(h, 'Payments (p1)');
     expect(api.ca.getPolicy).toHaveBeenLastCalledWith({ ProjectID: 'p1' });
     expect(texts(el, '.kv-list dd')[2]).toBe(
       'The organization: this project has no policy of its own',
@@ -244,7 +244,7 @@ describe('Organization approvals', () => {
     await flush(h);
     await h.navigateByUrl('/org/approvals');
     await flush(h);
-    await select(h, 'Payments');
+    await select(h, 'Payments (p1)');
     expect(texts(el, '.kv-list dd')[2]).toBe('This project');
   });
 

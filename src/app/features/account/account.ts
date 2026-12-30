@@ -6,6 +6,7 @@ import { Membership } from 'src/services/trustyca/protogen/orgs';
 import { toUiError } from '../../core/api/errors';
 import { ORGS_SERVICE } from '../../core/api/tokens';
 import { AuthStore } from '../../core/auth/auth.store';
+import { ORGANIZATION_SCOPE, projectLabel } from '../../core/tenant/tenant.store';
 import { PageHeading } from '../../shared/page-heading/page-heading';
 import { Rfc3339DatePipe } from '../../shared/pipes/date.pipes';
 import { enumName } from '../../shared/pipes/enum-name.pipe';
@@ -151,8 +152,8 @@ export class Account {
 
   protected scopeName(g: Membership): string {
     if (g.Scope === Scope_Enum.Project || g.ProjectID) {
-      return `Project ${g.ProjectName || g.ProjectAlias || g.ProjectID}`;
+      return projectLabel({ ID: g.ProjectID, Name: g.ProjectName, Alias: g.ProjectAlias });
     }
-    return 'Organization-wide';
+    return ORGANIZATION_SCOPE;
   }
 }
