@@ -20,14 +20,8 @@ import { NotifyService } from '../../shared/notify/notify';
 import { EnumNamePipe } from '../../shared/pipes/enum-name.pipe';
 import { ScopeNamePipe } from '../../shared/pipes/scope-name.pipe';
 import { StatusChip, itemStatusTone } from '../../shared/status-chip/status-chip';
-import { loadIssuers } from '../issuers/issuer-list';
-import {
-  RESPONDER_OVERRIDE,
-  SIGNING_CACHE_NOTE,
-  describeProfile,
-  issuerUses,
-  respondsFor,
-} from './profile.model';
+import { loadProfileDependents } from './profile-dependents';
+import { SIGNING_CACHE_NOTE, describeProfile, issuerUses, respondsFor } from './profile.model';
 
 /**
  * One profile (DESIGN.md section 8.3): its definition, the issuers that use
@@ -112,19 +106,18 @@ export class ProfileDetails {
     return err === undefined ? undefined : toUiError(err);
   });
 
-  protected readonly issuers = resource({
+  protected readonly dependents = resource({
     params: () => this.session.orgId() || undefined,
-    loader: () => loadIssuers(this.ca),
+    loader: () => loadProfileDependents(this.ca),
   });
   /** The issuers that use the profile, each with how */
   protected readonly usedBy = computed(() => {
     const profile = this.profile();
-    const rows = this.issuers.hasValue() ? this.issuers.value() : [];
-    return profile
-      ? rows
-          .map((issuer) => ({ issuer, uses: issuerUses(profile, issuer) }))
-          .filter((row) => row.uses.length > 0)
-      : [];
+    if (!profile || !this.dependents.hasValue()) return [];
+    const { issuers, responders } = this.dependents.value();
+    return issuers
+      .map((issuer) => ({ issuer, uses: issuerUses(profile, issuer, responders) }))
+      .filter((row) => row.uses.length > 0);
   });
 
   protected readonly items = computed(() => {
@@ -139,31 +132,29 @@ export class ProfileDetails {
 
   protected reload(): void {
     this.row.reload();
-    this.issuers.reload();
+    this.dependents.reload();
   }
 
   protected async remove(profile: CertProfile): Promise<void> {
-    if (!this.issuers.hasValue() || this.issuers.isLoading()) return;
-    const dependents = this.usedBy()
-      .map((row) => row.issuer)
-      .filter((issuer) => respondsFor(profile, issuer));
-    const responders = dependents.map((issuer) => `${issuer.Label} (ID ${issuer.ID})`);
-    const overridden = !profile.ProjectID && dependents.some((issuer) => issuer.ProjectID);
+    if (!this.dependents.hasValue() || this.dependents.isLoading()) return;
+    const { responders } = this.dependents.value();
+    const served = this.usedBy()
+      .filter((row) => respondsFor(profile, row.issuer, responders))
+      .map((row) => `${row.issuer.Label} (ID ${row.issuer.ID})`);
     const confirmed = await this.confirm.confirm({
       title: `Delete the profile ${profile.Label}?`,
       message: 'No certificate can be issued with it afterwards.',
       details: [
         'The certificates already issued with it stay valid.',
-        ...(responders.length > 0
+        ...(served.length > 0
           ? [
-              `It is the delegated OCSP responder of ${responders.join(', ')}. The server refuses to delete it while an issuer depends on it${
+              `It is the delegated OCSP responder of ${served.join(', ')}. The server refuses to delete it while an issuer depends on it${
                 profile.ProjectID
                   ? ', unless a profile of the organization with this label takes its place'
                   : ''
               }.`,
             ]
           : []),
-        ...(overridden ? [RESPONDER_OVERRIDE] : []),
         SIGNING_CACHE_NOTE,
       ],
       confirmLabel: 'Delete profile',

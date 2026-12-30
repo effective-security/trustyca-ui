@@ -200,22 +200,22 @@ describe('profile model', () => {
 
     it('binds by the issuer label', () => {
       const p = CertProfile.create({ Label: 'server', IssuerLabel: 'issuing' });
-      expect(issuerUses(p, issuer({}))).toEqual(['Bound by its issuer label']);
-      expect(issuerUses(p, issuer({ Label: 'other' }))).toEqual([]);
+      expect(issuerUses(p, issuer({}), [])).toEqual(['Bound by its issuer label']);
+      expect(issuerUses(p, issuer({ Label: 'other' }), [])).toEqual([]);
     });
 
     it('binds a profile of any issuer through the allowed profiles only', () => {
       const p = CertProfile.create({ Label: 'ocsp', IssuerLabel: '*' });
-      expect(issuerUses(p, issuer({}))).toEqual([]);
+      expect(issuerUses(p, issuer({}), [])).toEqual([]);
       const allowed = issuer({ Config: config({ AllowedProfiles: ['ocsp'] }) });
-      expect(issuerUses(p, allowed)).toEqual(['Allowed by its configuration']);
+      expect(issuerUses(p, allowed, [])).toEqual(['Allowed by its configuration']);
     });
 
     it('does not let the allowed profiles bind a profile of another issuer', () => {
       const p = CertProfile.create({ Label: 'server', IssuerLabel: 'other' });
-      expect(issuerUses(p, issuer({ Config: config({ AllowedProfiles: ['server'] }) }))).toEqual(
-        [],
-      );
+      expect(
+        issuerUses(p, issuer({ Config: config({ AllowedProfiles: ['server'] }) }), []),
+      ).toEqual([]);
     });
 
     it('names the delegated OCSP responder', () => {
@@ -223,7 +223,7 @@ describe('profile model', () => {
       const responder = issuer({
         Config: config({ AllowedProfiles: ['ocsp'], DelegatedOcspProfile: 'ocsp' }),
       });
-      expect(issuerUses(p, responder)).toEqual([
+      expect(issuerUses(p, responder, [])).toEqual([
         'Allowed by its configuration',
         'Its delegated OCSP responder',
       ]);
@@ -234,24 +234,36 @@ describe('profile model', () => {
       const inProject = CertProfile.create({ ...orgWide, ProjectID: 'p1' });
       const responder = (over: Partial<Issuer> = {}) =>
         issuer({ Config: config({ DelegatedOcspProfile: 'ocsp' }), ...over });
-      expect(respondsFor(orgWide, responder())).toBe(true);
-      expect(respondsFor(orgWide, responder({ ProjectID: 'p1' }))).toBe(true);
-      expect(respondsFor(inProject, responder({ ProjectID: 'p1' }))).toBe(true);
+      expect(respondsFor(orgWide, responder(), [orgWide])).toBe(true);
+      expect(respondsFor(orgWide, responder({ ProjectID: 'p1' }), [orgWide])).toBe(true);
+      expect(respondsFor(inProject, responder({ ProjectID: 'p1' }), [orgWide])).toBe(true);
+      // the profile of the project takes the place of the one of the organization
+      const both = [orgWide, inProject];
+      expect(respondsFor(orgWide, responder({ ProjectID: 'p1' }), both)).toBe(false);
+      expect(respondsFor(orgWide, responder({ ProjectID: 'p2' }), both)).toBe(true);
+      expect(respondsFor(orgWide, responder(), both)).toBe(true);
+      expect(respondsFor(inProject, responder({ ProjectID: 'p1' }), both)).toBe(true);
       // an issuer of the organization does not see the profiles of a project
-      expect(respondsFor(inProject, responder())).toBe(false);
-      expect(respondsFor(inProject, responder({ ProjectID: 'p2' }))).toBe(false);
-      expect(respondsFor(orgWide, responder({ Status: IssuerStatus_Enum.Destroyed }))).toBe(false);
-      expect(respondsFor(orgWide, responder({ Status: IssuerStatus_Enum.External }))).toBe(false);
-      expect(respondsFor(orgWide, issuer({}))).toBe(false);
+      expect(respondsFor(inProject, responder(), [orgWide])).toBe(false);
+      expect(respondsFor(inProject, responder({ ProjectID: 'p2' }), [orgWide])).toBe(false);
+      expect(
+        respondsFor(orgWide, responder({ Status: IssuerStatus_Enum.Destroyed }), [orgWide]),
+      ).toBe(false);
+      expect(
+        respondsFor(orgWide, responder({ Status: IssuerStatus_Enum.External }), [orgWide]),
+      ).toBe(false);
+      expect(respondsFor(orgWide, issuer({}), [orgWide])).toBe(false);
       // no label in the form yet is not the issuer without a responder
-      expect(respondsFor(CertProfile.create(), issuer({ Config: config({}) }))).toBe(false);
+      expect(respondsFor(CertProfile.create(), issuer({ Config: config({}) }), [orgWide])).toBe(
+        false,
+      );
     });
 
     it('leaves out a Destroyed issuer and the issuer of another project', () => {
       const p = CertProfile.create({ Label: 'server', IssuerLabel: 'issuing', ProjectID: 'p1' });
-      expect(issuerUses(p, issuer({ Status: IssuerStatus_Enum.Destroyed }))).toEqual([]);
-      expect(issuerUses(p, issuer({ ProjectID: 'p2' }))).toEqual([]);
-      expect(issuerUses(p, issuer({ ProjectID: 'p1' })).length).toBe(1);
+      expect(issuerUses(p, issuer({ Status: IssuerStatus_Enum.Destroyed }), [])).toEqual([]);
+      expect(issuerUses(p, issuer({ ProjectID: 'p2' }), [])).toEqual([]);
+      expect(issuerUses(p, issuer({ ProjectID: 'p1' }), []).length).toBe(1);
       expect(scopesMeet(p, issuer({}))).toBe(true);
       expect(scopesMeet(CertProfile.create(), issuer({ ProjectID: 'p2' }))).toBe(true);
     });

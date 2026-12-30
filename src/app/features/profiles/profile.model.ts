@@ -443,28 +443,34 @@ export function scopesMeet(profile: CertProfile, issuer: Issuer): boolean {
   return !profile.ProjectID || !issuer.ProjectID || profile.ProjectID === issuer.ProjectID;
 }
 
-/** Said of a profile of the organization that is the responder of a project's issuer */
-export const RESPONDER_OVERRIDE =
-  'The issuer of a project uses the profile of its project with this label instead, when there is one.';
-
 /**
  * True when the issuer has the profile as its delegated OCSP responder: it
- * names the label, which the server resolves in the scope of the issuer, so a
- * profile of a project is the responder of no issuer of the organization. A
- * Destroyed issuer and the certificate of an upstream CA sign nothing. The
- * issuer of a project uses the profile of the project with the label when there
- * is one, which the issuer does not tell: the pages say so (RESPONDER_OVERRIDE).
+ * names the label, which the server resolves in the scope of the issuer. So a
+ * profile of a project is the responder of no issuer of the organization, and
+ * one of the organization is not the responder of a project's issuer when the
+ * project has a profile with the label: responders are the profiles of every
+ * scope with it (loadProfileDependents). A Destroyed issuer and the certificate
+ * of an upstream CA sign nothing.
  */
 export function respondsFor(
   profile: Pick<CertProfile, 'Label' | 'ProjectID'>,
   issuer: Issuer,
+  responders: readonly Pick<CertProfile, 'Label' | 'ProjectID'>[],
 ): boolean {
+  if (
+    !profile.Label ||
+    issuer.Config?.DelegatedOcspProfile !== profile.Label ||
+    issuer.Status === IssuerStatus_Enum.Destroyed ||
+    issuer.Status === IssuerStatus_Enum.External
+  ) {
+    return false;
+  }
+  if (profile.ProjectID === issuer.ProjectID) {
+    return true;
+  }
   return (
-    !!profile.Label &&
-    issuer.Config?.DelegatedOcspProfile === profile.Label &&
-    issuer.Status !== IssuerStatus_Enum.Destroyed &&
-    issuer.Status !== IssuerStatus_Enum.External &&
-    (!profile.ProjectID || profile.ProjectID === issuer.ProjectID)
+    !profile.ProjectID &&
+    !responders.some((p) => p.Label === profile.Label && p.ProjectID === issuer.ProjectID)
   );
 }
 
@@ -474,7 +480,11 @@ export function respondsFor(
  * allowed profiles for a profile of any issuer, and as the responder that
  * signs its OCSP answers. Empty when it does not, and for a Destroyed issuer.
  */
-export function issuerUses(profile: CertProfile, issuer: Issuer): string[] {
+export function issuerUses(
+  profile: CertProfile,
+  issuer: Issuer,
+  responders: readonly CertProfile[],
+): string[] {
   if (issuer.Status === IssuerStatus_Enum.Destroyed || !scopesMeet(profile, issuer)) {
     return [];
   }
@@ -488,7 +498,7 @@ export function issuerUses(profile: CertProfile, issuer: Issuer): string[] {
   ) {
     uses.push('Allowed by its configuration');
   }
-  if (respondsFor(profile, issuer)) {
+  if (respondsFor(profile, issuer, responders)) {
     uses.push('Its delegated OCSP responder');
   }
   return uses;

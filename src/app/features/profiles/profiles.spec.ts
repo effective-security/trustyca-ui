@@ -322,21 +322,22 @@ describe('Profiles', () => {
       expect(api.ca.profiles.some((p) => p.ID === 'pf5')).toBe(true);
     });
 
-    it('says that the issuer of a project may have the responder of its project', async () => {
+    it('names no issuer that has the responder of its project, in the page and the editor', async () => {
       withResponder();
-      const note = 'uses the profile of its project with this label instead';
+      api.ca.profiles.push(
+        profile({ ID: 'pf6', Label: 'ocsp', Usages: ['ocsp signing'], ProjectID: 'p1' }),
+      );
       api.ca.issuers = api.ca.issuers.map((i) =>
         i.ID === 'i1' ? Issuer.create({ ...i, ProjectID: 'p1' }) : i,
       );
       const h = await open('/profiles/pf5');
-      click(page(h), '.delete-button');
-      await flush(h);
-      expect(confirmDialog()?.textContent).toContain(note);
-      click(confirmDialog(), 'mat-dialog-actions button:first-child');
-      await flush(h);
+      expect(texts(page(h), '.issuer-uses')).toEqual(['Allowed by its configuration']);
       await h.navigateByUrl('/profiles/pf5/edit');
       await flush(h);
-      expect(page(h).querySelector('.responder-note')?.textContent).toContain(note);
+      expect(page(h).querySelector('.responder-note')).toBeNull();
+      await h.navigateByUrl('/profiles/pf6/edit');
+      await flush(h);
+      expect(page(h).querySelector('.responder-note')?.textContent).toContain('issuing (ID i1)');
     });
 
     it('deletes the responder of a project when the one of the organization takes its place', async () => {
@@ -617,8 +618,6 @@ describe('Profiles', () => {
       const h = await open('/profiles/pf5/edit');
       const el = page(h);
       expect(el.querySelector('.responder-note')?.textContent).toContain('issuing (ID i1)');
-      expect(el.querySelector('.responder-note a')?.getAttribute('href')).toBe('/issuers/i1');
-      expect(el.querySelector('.responder-note')?.textContent).not.toContain('of its project');
       setValue(el, 'Description', 'Changed');
       await selectOption(h, '.usages-select', 'ocsp signing');
       await selectOption(h, '.usages-select', 'signing');
@@ -629,6 +628,21 @@ describe('Profiles', () => {
       expect(control(el, 'Description')?.value).toBe('Changed');
       expect(url()).toBe('/profiles/pf5/edit');
       expect(api.ca.profiles.find((p) => p.ID === 'pf5')?.Usages).toEqual(['ocsp signing']);
+    });
+
+    it('says when it could not check the dependent issuers, and checks again', async () => {
+      withResponder();
+      api.ca.listIssuers.mockRejectedValueOnce(unavailable());
+      const h = await open('/profiles/pf5/edit');
+      const el = page(h);
+      expect(el.querySelector('.dependents-error')?.textContent).toContain(
+        'Could not check which issuers depend on the profile',
+      );
+      expect(el.querySelector('.responder-note')).toBeNull();
+      click(el, '.dependents-error .retry-button');
+      await flush(h);
+      expect(el.querySelector('.dependents-error')).toBeNull();
+      expect(el.querySelector('.responder-note')).not.toBeNull();
     });
 
     it('has no such note for a profile that is no responder', async () => {

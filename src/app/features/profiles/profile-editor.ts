@@ -30,7 +30,7 @@ import { ConfirmService } from '../../shared/confirm-dialog/confirm-dialog';
 import { Icon } from '../../shared/icon/icon';
 import { NotifyService } from '../../shared/notify/notify';
 import { PageHeading } from '../../shared/page-heading/page-heading';
-import { loadIssuers } from '../issuers/issuer-list';
+import { loadProfileDependents } from './profile-dependents';
 import { readProfileFile } from './profile-file';
 import {
   ANY_ISSUER,
@@ -41,7 +41,6 @@ import {
   SIGNING_CACHE_NOTE,
   profileForm,
   profileToValues,
-  RESPONDER_OVERRIDE,
   respondsFor,
   valuesToProfile,
 } from './profile.model';
@@ -147,15 +146,17 @@ export class ProfileEditor {
   /** The values as signals, for what the template derives from them */
   private readonly values = signal<ProfileValues>(this.form.getRawValue());
 
-  private readonly issuers = resource({
+  protected readonly dependents = resource({
     params: () => this.session.orgId() || undefined,
-    loader: () => loadIssuers(this.ca),
+    loader: () => loadProfileDependents(this.ca),
   });
+  private readonly issuers = computed(() =>
+    this.dependents.hasValue() ? this.dependents.value().issuers : [],
+  );
   /** What the issuer label suggests: the issuers that can sign in the scope of the form */
   protected readonly issuerLabels = computed(() => {
     const projectId = this.values().ProjectID;
-    const rows = this.issuers.hasValue() ? this.issuers.value() : [];
-    const labels = rows
+    const labels = this.issuers()
       .filter(
         (i) =>
           i.Status !== IssuerStatus_Enum.Destroyed && (!i.ProjectID || i.ProjectID === projectId),
@@ -170,15 +171,11 @@ export class ProfileEditor {
    */
   protected readonly responderIssuers = computed(() => {
     const { Label, ProjectID } = this.values();
-    const rows = this.issuers.hasValue() ? this.issuers.value() : [];
-    return rows.filter((i) => respondsFor({ Label: Label.trim(), ProjectID }, i));
+    const responders = this.dependents.hasValue() ? this.dependents.value().responders : [];
+    return this.issuers().filter((i) =>
+      respondsFor({ Label: Label.trim(), ProjectID }, i, responders),
+    );
   });
-  /** Set when an issuer of a project may have the profile of its project instead */
-  protected readonly responderOverride = computed(() =>
-    !this.values().ProjectID && this.responderIssuers().some((i) => i.ProjectID)
-      ? RESPONDER_OVERRIDE
-      : '',
-  );
   /** The usages of a profile that the pickers do not know: never lost by an edit */
   protected readonly otherUsages = computed(() =>
     this.values().Usages.filter((u) => !KEY_USAGES.includes(u) && !EXTENDED_KEY_USAGES.includes(u)),

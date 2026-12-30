@@ -647,10 +647,12 @@ PEM download. `RegisterRoot{Pem, Trust}` for an external anchor.
   ID. The server refuses the deletion while one of them depends on it, and the
   page shows its answer; a profile of a project may go when the one of the
   organization with the label takes its place.
-- **Responders**: the editor names, with links, the issuers that have the
-  profile of the form as their delegated OCSP responder (`respondsFor`: an
-  issuer resolves the label in its own scope, and a Destroyed or External one
-  signs nothing). The server refuses a definition that would leave one of them
+- **Responders**: the editor names the issuers that have the profile of the form
+  as their delegated OCSP responder (`respondsFor`: an issuer resolves the label
+  in its own scope, so the profile of a project takes the place of the one of
+  the organization, and a Destroyed or External issuer signs nothing). It names
+  them without links, which would leave the draft or open a tab without the
+  session, and says when it could not check them, with a retry. The server refuses a definition that would leave one of them
   without a responder. The form keeps the draft and shows the refusal.
 
 ### 8.4 Certificates

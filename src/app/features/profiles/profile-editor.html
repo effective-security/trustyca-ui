@@ -333,17 +333,24 @@
           <p>{{ cacheNote }} Until then signing on another pod may use the previous definition.</p>
         </div>
       }
-      @if (responderIssuers().length > 0) {
+      @if (dependents.error()) {
+        <app-request-error
+          class="dependents-error"
+          [error]="dependents.error()"
+          context="Could not check which issuers depend on the profile"
+          [allowRetry]="true"
+          (retry)="dependents.reload()"
+        />
+      } @else if (editing() && dependents.isLoading()) {
+        <p class="dependents-loading" role="status">Checking which issuers depend on it…</p>
+      } @else if (responderIssuers().length > 0) {
         <div class="sensitive-note responder-note" role="note">
           <app-icon name="info" />
           <p>
             Delegated OCSP responder of
             @for (i of responderIssuers(); track i.ID; let last = $last) {
-              <a [routerLink]="['/issuers', i.ID]" target="_blank" rel="noopener"
-                >{{ i.Label }} (ID {{ i.ID }})</a
-              >{{ last ? '.' : ', ' }}
+              {{ i.Label }} (ID {{ i.ID }}){{ last ? '.' : ', ' }}
             }
-            {{ responderOverride() }}
             The server refuses a change that would leave an issuer without a valid responder. The
             form keeps your changes when it does.
           </p>
