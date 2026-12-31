@@ -19,14 +19,3 @@ the current issuer, and an address list without the old address.
 Validate warnings for existing issuer addresses across a live change to
 `ca.issuer_urls`. Check that unrelated edits preserve the address and that
 selecting an allowed template clears its warning.
-
-## [Scope names](Documentation/PLAN.md#phase-16--scope-names)
-
-Show a project by its name and ID together, and tell the organization
-choice apart from a project, wherever a scope is chosen or shown.
-
-## [Delegated OCSP responders](Documentation/PLAN.md#other-open-work)
-
-Cover the server's protection of delegated responders when a profile is
-replaced or deleted. Keep the draft available and identify the issuer
-that depends on the profile.

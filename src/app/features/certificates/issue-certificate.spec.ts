@@ -92,7 +92,7 @@ describe('Issue certificate', () => {
     const h = await open();
     const el = page(h);
     expect(el.querySelector('h1')?.textContent).toBe('Issue certificate');
-    expect(await (await select(h, '.project-select')).getValueText()).toBe('Org-wide');
+    expect(await (await select(h, '.project-select')).getValueText()).toBe('Organization');
     // the CA profile is not offered, nor the profile of a project
     expect(await options(h, '.profile-select')).toEqual([
       ['clientTLS client certificate', false],
@@ -139,7 +139,7 @@ describe('Issue certificate', () => {
     expect(facts).toContain('CN=server.acme.test, O=Acme');
     expect(facts).toContain('CN=Acme Issuing CA, O=Acme');
     expect(facts).toContain('server');
-    expect(facts).toContain('Org-wide');
+    expect(facts).toContain('Organization');
     expect(facts).toContain('77001');
     expect(el.querySelector('.issued-certificate pre')?.textContent).toBe(LEAF_PEM);
     expect(el.querySelector('.issued-chain pre')?.textContent).toBe(CERT_PEM);
@@ -209,7 +209,7 @@ describe('Issue certificate', () => {
     expect(await (await select(h, '.profile-select')).getValueText()).toContain('device');
     expect(await (await select(h, '.issuer-select')).getValueText()).toContain('issuing');
 
-    await choose(h, '.project-select', 'Payments');
+    await choose(h, '.project-select', 'Payments (p1)');
     expect((await options(h, '.profile-select')).map(([text]) => text)).toEqual([
       'deviceDevice identity',
       'old-serverIts issuer legacy is not active',
@@ -229,7 +229,7 @@ describe('Issue certificate', () => {
       Profile: 'device',
       IssuerLabel: 'pay-issuing',
     });
-    expect(texts(el, '.issued-panel .kv-list dd')).toContain('Payments');
+    expect(texts(el, '.issued-panel .kv-list dd')).toContain('Payments (p1)');
     expect(texts(el, '.issued-panel .kv-list dd')).toContain('CN=Payments Issuing CA, O=Acme');
   });
 
@@ -244,7 +244,7 @@ describe('Issue certificate', () => {
     ];
     const h = await open('/certificates/issue?project=p1&profile=device&issuer=devices');
     const el = page(h);
-    expect(await (await select(h, '.project-select')).getValueText()).toBe('Payments');
+    expect(await (await select(h, '.project-select')).getValueText()).toBe('Payments (p1)');
     expect(await (await select(h, '.profile-select')).getValueText()).toContain('device');
     expect(await (await select(h, '.issuer-select')).getValueText()).toContain('devices');
 

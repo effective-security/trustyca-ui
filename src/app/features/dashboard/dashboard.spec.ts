@@ -156,7 +156,7 @@ describe('Dashboard', () => {
       expect(tile(el, 'certificates')?.getAttribute('href')).toBe('/certificates');
       expect(tile(el, 'crls')?.getAttribute('href')).toBe('/revocation');
       expect(text(el, '.counts-note')).toMatch(
-        /^Counted by the server at .+\. They are of the organization, org-wide and in every project you read\.$/,
+        /^Counted by the server at .+\. They are of the organization and every project you read\.$/,
       );
       expect(api.ca.getSummary).toHaveBeenCalledExactlyOnceWith({ ProjectID: '' });
       // the counts are the server's: the two lists of the charts are read, none to count

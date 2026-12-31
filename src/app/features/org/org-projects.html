@@ -4,7 +4,7 @@
       <h2 id="projects-title">Projects</h2>
       <p>
         Projects scope issuers, profiles, certificates, members and API keys inside the
-        organization. Resources outside a project are org-wide.
+        organization. Resources outside a project belong to the organization.
       </p>
     </div>
     @if (canRegister()) {
@@ -21,7 +21,7 @@
     [rowId]="rowId"
     emptyIcon="folder"
     emptyTitle="No projects yet"
-    emptyDescription="Register a project to scope issuers, certificates and members. Until then everything is org-wide."
+    emptyDescription="Register a project to scope issuers, certificates and members. Until then everything belongs to the organization."
     (retry)="tenant.invalidateProjects()"
   >
     <ng-container *appColumn="'Name' of rows(); header: 'Project'; primary: true; let p"

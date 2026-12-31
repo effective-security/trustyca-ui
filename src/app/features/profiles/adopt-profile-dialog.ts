@@ -78,17 +78,17 @@ const MAX_LABEL = 64;
           <mat-label>Scope</mat-label>
           <mat-select formControlName="projectId" class="scope-select">
             @if (tenant.hasOrgWideRole()) {
-              <mat-option value="">Org-wide</mat-option>
+              <mat-option value="">{{ tenant.scopeLabel('') }}</mat-option>
             }
             @if (tenant.selectableProjects().length) {
               <mat-optgroup label="Projects">
                 @for (p of tenant.selectableProjects(); track p.ID) {
-                  <mat-option [value]="p.ID">{{ p.Name || p.Alias }}</mat-option>
+                  <mat-option [value]="p.ID">{{ tenant.scopeLabel(p.ID) }}</mat-option>
                 }
               </mat-optgroup>
             }
           </mat-select>
-          <mat-hint>An org-wide profile is inherited by every project.</mat-hint>
+          <mat-hint>A profile of the organization is inherited by every project.</mat-hint>
         </mat-form-field>
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Label</mat-label>

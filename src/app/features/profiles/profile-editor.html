@@ -54,7 +54,8 @@
           @if (editing()) {
             The label and the scope name this profile: a duplicate takes others.
           } @else {
-            The label is unique in its scope. An org-wide profile is inherited by every project.
+            The label is unique in its scope. A profile of the organization is inherited by every
+            project.
           }
         </p>
       </div>
@@ -65,12 +66,12 @@
           <mat-label>Scope</mat-label>
           <mat-select formControlName="ProjectID" class="scope-select">
             @if (tenant.hasOrgWideRole() || form.controls.ProjectID.disabled) {
-              <mat-option value="">Org-wide</mat-option>
+              <mat-option value="">{{ tenant.scopeLabel('') }}</mat-option>
             }
             @if (tenant.selectableProjects().length) {
               <mat-optgroup label="Projects">
                 @for (p of tenant.selectableProjects(); track p.ID) {
-                  <mat-option [value]="p.ID">{{ p.Name || p.Alias }}</mat-option>
+                  <mat-option [value]="p.ID">{{ tenant.scopeLabel(p.ID) }}</mat-option>
                 }
               </mat-optgroup>
             }
@@ -330,6 +331,29 @@
         <div class="sensitive-note" role="note">
           <app-icon name="info" />
           <p>{{ cacheNote }} Until then signing on another pod may use the previous definition.</p>
+        </div>
+      }
+      @if (dependentsError()) {
+        <app-request-error
+          class="dependents-error"
+          [error]="dependentsError()"
+          context="Could not check which issuers depend on the profile"
+          [allowRetry]="true"
+          (retry)="checkDependents()"
+        />
+      } @else if (editing() && dependentsLoading()) {
+        <p class="dependents-loading" role="status">Checking which issuers depend on it…</p>
+      } @else if (responderIssuers().length > 0) {
+        <div class="sensitive-note responder-note" role="note">
+          <app-icon name="info" />
+          <p>
+            Delegated OCSP responder of
+            @for (i of responderIssuers(); track i.ID; let last = $last) {
+              {{ i.Label }} (ID {{ i.ID }}){{ last ? '.' : ', ' }}
+            }
+            The server refuses a change that would leave an issuer without a valid responder. The
+            form keeps your changes when it does.
+          </p>
         </div>
       }
       <app-request-error

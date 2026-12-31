@@ -45,17 +45,17 @@ import { grantableRoles } from './members.model';
           <mat-label>Scope</mat-label>
           <mat-select formControlName="ProjectID">
             @if (tenant.hasOrgWideRole()) {
-              <mat-option value="">Org-wide</mat-option>
+              <mat-option value="">{{ tenant.scopeLabel('') }}</mat-option>
             }
             @if (tenant.selectableProjects().length) {
               <mat-optgroup label="Projects">
                 @for (project of tenant.selectableProjects(); track project.ID) {
-                  <mat-option [value]="project.ID">{{ project.Name || project.Alias }}</mat-option>
+                  <mat-option [value]="project.ID">{{ tenant.scopeLabel(project.ID) }}</mat-option>
                 }
               </mat-optgroup>
             }
           </mat-select>
-          <mat-hint>Org-wide access applies to every project.</mat-hint>
+          <mat-hint>A role in the organization applies to every project.</mat-hint>
         </mat-form-field>
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Role</mat-label>

@@ -310,10 +310,17 @@ shows the server's error when a hidden action is reached by URL.
   for people with an organization role. They can limit either list to
   the toolbar project without changing the selection for other pages.
   Project-only readers stay within the selected project. Scope dropdowns
-  group project names under a non-selectable Projects heading.
-- Resources show their scope: an issuer or profile with an empty `ProjectID`
-  is "Org-wide" and inherited by every project; a project one shows the
-  project name resolved from the project list.
+  group the projects under a non-selectable Projects heading.
+- A scope has one text wherever it is chosen or shown
+  (`TenantStore.scopeLabel`, and the `scopeName` pipe over it): an empty
+  `ProjectID` is **Organization**, and a project is its name with its ID,
+  `Default (123412341)`. The ID tells a project from the organization, whatever
+  its name is, and from another project with a like name. A project without a
+  name has its alias, and one that the project list does not hold has the ID
+  alone. The toolbar, the scope selectors of the forms, the scope columns, the
+  dialogs, the account page and the notes of the setup guide use this text; the
+  Projects tab has a name and an ID of its own.
+- An issuer or profile of the organization is inherited by every project.
 
 ## 7. Navigation
 
@@ -636,7 +643,17 @@ PEM download. `RegisterRoot{Pem, Trust}` for an external anchor.
   rather than dropped; the form then shows what the file left out (a shipped
   template names no issuer) and nothing is sent until the user registers it.
 - **Delete** (`DeleteProfile{ID, ProjectID}`) with a confirm dialog that names the
-  issuers using the profile as their OCSP responder, which cannot load without it.
+  issuers that have the profile as their delegated OCSP responder, each with its
+  ID. The server refuses the deletion while one of them depends on it, and the
+  page shows its answer; a profile of a project may go when the one of the
+  organization with the label takes its place.
+- **Responders**: the editor names the issuers that have the profile of the form
+  as their delegated OCSP responder (`respondsFor`: an issuer resolves the label
+  in its own scope, so the profile of a project takes the place of the one of
+  the organization, and a Destroyed or External issuer signs nothing). It names
+  them without links, which would leave the draft or open a tab without the
+  session, and says when it could not check them, with a retry. The server refuses a definition that would leave one of them
+  without a responder. The form keeps the draft and shows the refusal.
 
 ### 8.4 Certificates
 
@@ -851,7 +868,9 @@ Tabs under `/org`:
   clears that filter so the new row is visible.
   `AddMember{Email, Role, ProjectID}` returns a membership or an invitation.
   Only an Owner can grant Owner. Projects exclude Owner
-  and Billing. The last org Owner cannot be removed or demoted. An invite
+  and Billing. The last org Owner cannot be removed or demoted. An invitation
+  is deleted only by a person who may grant its role, so an Admin has no
+  delete button on the one of an Owner until it expires. An invite
   does not count towards the approval threshold until accepted at login.
 
   A row is changed at its own scope, the `ProjectID` of the grant, never the
@@ -1494,8 +1513,8 @@ See [API clients](../README.md#api-clients) for regeneration.
   as a snackbar with Retry when trying again may help.
 - **Pipes**: `enumName` (a number or a name the server hands out, such as
   the `OrgRole` of the token), `relativeTime`, `rfc3339Date`, `expiresIn`,
-  `fingerprint` (groups hex pairs), `scopeName` (the project name of a
-  `ProjectID`, "Org-wide" when empty).
+  `fingerprint` (groups hex pairs), `scopeName` (the scope text of a
+  `ProjectID`, section 6).
 - **Forms**: typed reactive forms; durations validated as Go durations
   (`168h`, `30m`); OIDs as dotted numbers; PEM blocks by header
   (`parsePemBlocks` also feeds the PEM viewer). `app-pem-input` is the PEM

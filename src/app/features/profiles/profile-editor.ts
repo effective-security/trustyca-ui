@@ -31,6 +31,7 @@ import { Icon } from '../../shared/icon/icon';
 import { NotifyService } from '../../shared/notify/notify';
 import { PageHeading } from '../../shared/page-heading/page-heading';
 import { loadIssuers } from '../issuers/issuer-list';
+import { loadResponders } from './profile-dependents';
 import { readProfileFile } from './profile-file';
 import {
   ANY_ISSUER,
@@ -41,6 +42,7 @@ import {
   SIGNING_CACHE_NOTE,
   profileForm,
   profileToValues,
+  respondsFor,
   valuesToProfile,
 } from './profile.model';
 import { profileInScope, replaceProfileConfirm } from './replace-profile';
@@ -145,21 +147,47 @@ export class ProfileEditor {
   /** The values as signals, for what the template derives from them */
   private readonly values = signal<ProfileValues>(this.form.getRawValue());
 
-  private readonly issuers = resource({
+  private readonly issuerRows = resource({
     params: () => this.session.orgId() || undefined,
     loader: () => loadIssuers(this.ca),
   });
+  private readonly issuers = computed(() =>
+    this.issuerRows.hasValue() ? this.issuerRows.value() : [],
+  );
+  /** Apart from the issuers, which suggest their labels when this fails */
+  private readonly responders = resource({
+    params: () => (this.issuerRows.hasValue() ? this.issuerRows.value() : undefined),
+    loader: ({ params }) => loadResponders(this.ca, params),
+  });
+  protected readonly dependentsError = computed(
+    () => this.issuerRows.error() ?? this.responders.error(),
+  );
+  protected readonly dependentsLoading = computed(
+    () => this.issuerRows.isLoading() || this.responders.isLoading(),
+  );
   /** What the issuer label suggests: the issuers that can sign in the scope of the form */
   protected readonly issuerLabels = computed(() => {
     const projectId = this.values().ProjectID;
-    const rows = this.issuers.hasValue() ? this.issuers.value() : [];
-    const labels = rows
+    const labels = this.issuers()
       .filter(
         (i) =>
           i.Status !== IssuerStatus_Enum.Destroyed && (!i.ProjectID || i.ProjectID === projectId),
       )
       .map((i) => i.Label);
     return [...new Set(labels)].sort((a, b) => a.localeCompare(b));
+  });
+  /**
+   * The issuers that have the profile of the form as their delegated OCSP
+   * responder: the server refuses a definition that would leave one of them
+   * without it, and the form keeps the draft.
+   */
+  protected readonly responderIssuers = computed(() => {
+    const { Label, ProjectID } = this.values();
+    if (!this.responders.hasValue()) return [];
+    const responders = this.responders.value();
+    return this.issuers().filter((i) =>
+      respondsFor({ Label: Label.trim(), ProjectID }, i, responders),
+    );
   });
   /** The usages of a profile that the pickers do not know: never lost by an edit */
   protected readonly otherUsages = computed(() =>
@@ -172,6 +200,14 @@ export class ProfileEditor {
   protected readonly jsonError = (name: 'Extensions' | 'Policies'): string =>
     (this.form.controls[name].getError('profileJson') as { message?: string } | null)?.message ??
     '';
+
+  protected checkDependents(): void {
+    if (this.issuerRows.error()) {
+      this.issuerRows.reload();
+    } else {
+      this.responders.reload();
+    }
+  }
 
   protected readonly title = computed(() => {
     const label = this.loaded()?.Label ?? '';

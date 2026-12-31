@@ -39,6 +39,11 @@
 - Destroy an issuer and leave its key with the key provider, when the provider
   refuses to remove it or is gone. The review and the execution of the ceremony
   say that the key is left.
+- Tell projects and the organization apart: every scope selector, list, dialog
+  and setup note shows a project as its name with its ID, such as
+  `Default (123412341)`, and the organization as **Organization**.
+- See which issuers depend on a delegated OCSP responder profile before you
+  edit or delete it. The editor keeps your changes when the server refuses them.
 
 ### For operators and developers
 
@@ -56,6 +61,12 @@
 
 ### Fixes
 
+- Deleting a delegated OCSP responder profile no longer warns that its issuers
+  will stop: the server refuses the deletion while an issuer depends on it.
+- A profile of a project is no longer named as the OCSP responder of an issuer
+  of the organization.
+- An Admin is no longer offered to delete the invitation of an Owner, which
+  the server refuses.
 - Page Down preserves the focused row's offset when fetching another page
   and stops at the last available row on a short page.
 - The image rejects API ports outside 1–65535 before writing configuration.

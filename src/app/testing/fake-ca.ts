@@ -868,6 +868,38 @@ export class FakeCaService implements ICaService {
     ProfileTemplatesResponse.create({ Templates: this.templates }),
   );
 
+  /**
+   * Refuses a change of the profile of a scope and label that takes the
+   * delegated OCSP responder of an issuer, as the server does
+   * (checkResponderIssuers): next is what the label resolves to after it
+   */
+  private checkResponders(changed: CertProfile, next: CertProfile | undefined): void {
+    const resolves = (label: string, projectId: string) =>
+      this.profiles.find((p) => p.Label === label && p.ProjectID === projectId);
+    const serves = (p: CertProfile | undefined, i: Issuer) =>
+      !!p &&
+      p.Status === ItemStatus_Enum.Active &&
+      p.Usages.includes('ocsp signing') &&
+      (p.IssuerLabel === i.Label ||
+        (p.IssuerLabel === '*' && !!i.Config?.AllowedProfiles.includes(p.Label)));
+    for (const i of this.issuers) {
+      const depends =
+        i.Config?.DelegatedOcspProfile === changed.Label &&
+        i.Status !== IssuerStatus_Enum.Destroyed &&
+        i.Status !== IssuerStatus_Enum.External &&
+        (changed.ProjectID
+          ? i.ProjectID === changed.ProjectID
+          : !i.ProjectID || !resolves(changed.Label, i.ProjectID));
+      const current = resolves(changed.Label, i.ProjectID) ?? resolves(changed.Label, '');
+      if (depends && serves(current, i) && !serves(next, i)) {
+        throw new RpcError(
+          `profile "${changed.Label}" is the delegated OCSP responder of issuer ${i.Label} (${i.ID}), which would sign nothing: delegated OCSP profile "${changed.Label}" is not found`,
+          'FAILED_PRECONDITION',
+        );
+      }
+    }
+  }
+
   registerProfile = vi.fn(async (req: PartialMessage<RegisterProfileRequest>) => {
     const def = this.definition(req);
     const projectId = req.ProjectID ?? '';
@@ -881,6 +913,7 @@ export class FakeCaService implements ICaService {
       CreatedAt: current?.CreatedAt ?? new Date().toISOString(),
       UpdatedAt: new Date().toISOString(),
     });
+    this.checkResponders(saved, saved);
     this.profiles = current
       ? this.profiles.map((p) => (p === current ? saved : p))
       : [...this.profiles, saved];
@@ -915,6 +948,12 @@ export class FakeCaService implements ICaService {
     if (!found || (req.ProjectID && found.ProjectID !== req.ProjectID)) {
       throw new RpcError('profile not found', 'NOT_FOUND');
     }
+    this.checkResponders(
+      found,
+      found.ProjectID
+        ? this.profiles.find((p) => p.Label === found.Label && !p.ProjectID)
+        : undefined,
+    );
     this.profiles = this.profiles.filter((p) => p !== found);
   });
   /** The certificates of the org, newest first: the ones a spec gives and the ones it signs */

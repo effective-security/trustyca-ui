@@ -58,29 +58,8 @@ See `trustyca/Documentation/design/DESIGN.md` §5.6 (RM-015) and the
       warnings survive an unrelated edit, then select a listed template
       and verify the warnings clear. Check both Active and Pending issuers.
 
-## Phase 16 — Scope names
-
-`Org-wide` next to a project named `Default` in one list does not say
-which is the organization and which is a project. The console shows a
-project by its name alone, and the setup guide prints its ID alone.
-
-- [ ] Agree one format that shows the name and the ID of a project
-      together, such as `Default (123412341)`, and that marks the
-      organization choice as the organization. Record it in the
-      [navigation design](DESIGN.md#8-pages) first.
-- [ ] Apply it in `TenantStore.scopeLabel` and the `scopeName` pipe, so
-      the project menu of the toolbar, the scope selectors of the issuer,
-      profile, certificate, member and API key forms, and the scope columns
-      and filters all read the same.
-- [ ] Give the setup guide the project names. Its notes on issuers that
-      share a label print `ProjectID` (`setup.model.ts`).
-
 ## Other open work
 
-- [ ] Cover delegated OCSP responder validation in the profile editor.
-      Preserve drafts and show the affected issuer when a profile
-      replacement or deletion would remove its responder. Test rejected
-      issuer settings and a valid project-to-org profile fallback.
 - [ ] Check generated clients in CI with the pinned server checkout and
       Docker enum generator.
 - [ ] Replace `any` in `src/libts` with typed inputs or `unknown` and remove

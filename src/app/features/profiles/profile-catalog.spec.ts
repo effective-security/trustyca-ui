@@ -149,7 +149,7 @@ describe('Profile catalog', () => {
       'signing, server auth',
     ]);
     // the copies the organization already has, each in its scope
-    expect(texts(el, '.template-adopted')).toEqual(['Copied as server-eu (Payments)']);
+    expect(texts(el, '.template-adopted')).toEqual(['Copied as server-eu (Payments (p1))']);
     expect(rows[1].querySelector('.template-adopted a')?.getAttribute('href')).toBe(
       '/profiles/pf8',
     );
@@ -331,7 +331,7 @@ describe('Profile catalog', () => {
     await flush(h);
     click(el, '.adopt-button');
     await flush(h);
-    expect(dialog()?.querySelector('.scope-select')?.textContent).toContain('Payments');
+    expect(dialog()?.querySelector('.scope-select')?.textContent).toContain('Payments (p1)');
     // the issuers of the project and the org-wide ones
     expect(
       Array.from(dialog()?.querySelectorAll('datalist option') ?? []).map((o) =>

@@ -20,6 +20,7 @@ import { SetupInput, SetupStepKey, recordKind, setupComplete, setupSteps } from 
 
 const input = (over: Partial<SetupInput> = {}): SetupInput => ({
   orgName: 'Acme',
+  scopeName: (projectId) => (projectId ? `Payments (${projectId})` : 'Organization'),
   projectId: '',
   projects: 0,
   approvals: 1,
@@ -116,7 +117,7 @@ describe('setup guide model', () => {
       { label: 'Members', commands: ['/org', 'members'], requires: ['/pb.Orgs/GetMembers'] },
     ]);
     expect(step({}, 'projects').summary).toBe(
-      'No project: every issuer and every profile is org-wide.',
+      'No project: every issuer and every profile belongs to the organization.',
     );
     expect(step({ projects: 1 }, 'projects').summary).toBe('1 project.');
     expect(step({ projects: 2 }, 'projects').summary).toBe('2 projects.');
@@ -189,8 +190,8 @@ describe('setup guide model', () => {
     expect(authority.summary).toBe('2 issuers sign: issuing, second.');
     expect(authority.notes).toEqual([
       'issuing has its key and waits for its certificate.',
-      'issuing · Org-wide · Active · ID i1',
-      'issuing · Org-wide · Pending · ID i3',
+      'issuing · Organization · Active · ID i1',
+      'issuing · Organization · Pending · ID i3',
     ]);
     // a renewed label: the retired generation holds it no more, and is not told apart
     const retired = issuer({ ID: 'i0', Status: IssuerStatus_Enum.Archived });

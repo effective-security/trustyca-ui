@@ -18,7 +18,14 @@ import { EnumNamePipe, enumName } from '../../shared/pipes/enum-name.pipe';
 import { StatusChip } from '../../shared/status-chip/status-chip';
 import { AddMemberDialog } from './add-member-dialog';
 import { ChangeRoleDialog } from './change-role-dialog';
-import { MemberRow, canManage, grantableRoles, isInvite, isLastOwner } from './members.model';
+import {
+  MemberRow,
+  canManage,
+  canWithdraw,
+  grantableRoles,
+  isInvite,
+  isLastOwner,
+} from './members.model';
 import { OrgListScope } from './org-list-scope';
 
 /**
@@ -112,6 +119,10 @@ export class OrgMembers {
       this.manages(member) &&
       grantableRoles(this.session.callerScope(), member.ProjectID).length > 1
     );
+  }
+
+  protected withdraws(invite: Invite): boolean {
+    return this.canDeleteInvite() && canWithdraw(invite, this.session.callerScope());
   }
 
   protected removes(member: Membership): boolean {

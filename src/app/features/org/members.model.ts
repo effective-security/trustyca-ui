@@ -58,6 +58,20 @@ export function isLastOwner(member: Membership, memberships: readonly Membership
 }
 
 /**
+ * True when the caller may withdraw the invitation, as the server decides it:
+ * its role is one the caller grants at its scope, or it has expired and grants
+ * nothing any more.
+ */
+export function canWithdraw(
+  invite: Invite,
+  scope: CallerScope | undefined,
+  now = Date.now(),
+): boolean {
+  const expiresAt = Date.parse(invite.ExpiresAt);
+  return expiresAt <= now || grantableRoles(scope, invite.ProjectID).includes(invite.Role);
+}
+
+/**
  * True when the caller may change or remove the grant: its role is one the
  * caller grants at its scope, it is not the last Owner, and it is not the
  * caller's own, which another Admin changes.

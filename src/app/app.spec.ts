@@ -210,19 +210,19 @@ describe('Console navigation', () => {
     shell.querySelector<HTMLButtonElement>('.project-button')?.click();
     await flush(harness);
     const items = menuItems('.project-item');
-    expect(items.map(itemLabel)).toEqual(['All projects', 'Payments', 'Web']);
+    expect(items.map(itemLabel)).toEqual(['All projects', 'Payments (p1)', 'Web (p2)']);
     expect(items[0].classList.contains('current')).toBe(true);
     items[1].click();
     await flush(harness);
     expect(api.user.projectId).toBe('p1');
-    expect(label()).toBe('Payments');
+    expect(label()).toBe('Payments (p1)');
 
     signIn(api.user, 'org2');
     await flush(harness);
     expect(label()).toBe('All projects');
     signIn(api.user, 'org1');
     await flush(harness);
-    expect(label()).toBe('Payments');
+    expect(label()).toBe('Payments (p1)');
   });
 
   it('offers a member with project grants only its projects', async () => {
@@ -238,10 +238,10 @@ describe('Console navigation', () => {
     await flush(harness);
     expect(api.user.projectId).toBe('p2');
     const shell = harness.fixture.nativeElement as HTMLElement;
-    expect(shell.querySelector('.project-label')?.textContent?.trim()).toBe('Web');
+    expect(shell.querySelector('.project-label')?.textContent?.trim()).toBe('Web (p2)');
     shell.querySelector<HTMLButtonElement>('.project-button')?.click();
     await flush(harness);
-    expect(menuItems('.project-item').map(itemLabel)).toEqual(['Web']);
+    expect(menuItems('.project-item').map(itemLabel)).toEqual(['Web (p2)']);
   });
 
   it('signs out: revokes the token, forgets the user and protects the next navigation', async () => {

@@ -225,6 +225,7 @@ export class SetupGuide {
     return setupSteps({
       ...this.state.value(),
       orgName: org ? org.Name || org.Alias : '',
+      scopeName: (projectId) => this.tenant.scopeLabel(projectId),
       projects: projects.filter((p) => p.Status !== ItemStatus_Enum.Inactive).length,
     });
   });

@@ -129,7 +129,7 @@ describe('API keys tab', () => {
     ]);
     const first = rowOf(el, 'issuance-pipeline');
     expect(first?.querySelector('.key-name')?.textContent).toBe('sk_org1_k2');
-    expect(texts(first, 'td')[1]).toBe('Payments');
+    expect(texts(first, 'td')[1]).toBe('Payments (p1)');
     expect(texts(first, '.scope-chip')).toEqual(['certs:*', 'ca:read']);
     expect(first?.querySelector('.scope-chip')?.getAttribute('title')).toBe(
       'Certificates: every scope, also the ones added later',
@@ -140,7 +140,7 @@ describe('API keys tab', () => {
     expect(texts(first, 'td')[5]).toContain(USER_ONE.email);
 
     const second = rowOf(el, 'inventory');
-    expect(texts(second, 'td')[1]).toBe('Org-wide');
+    expect(texts(second, 'td')[1]).toBe('Organization');
     // the status of the server stays Active: the expiry is what refuses the key
     expect(second?.querySelector('app-status-chip')?.textContent?.trim()).toBe('Expired');
     expect(second?.querySelector('.key-expiry')?.textContent).toContain('expired');
@@ -163,7 +163,7 @@ describe('API keys tab', () => {
     });
     expect(el.querySelectorAll('tbody tr')).toHaveLength(25);
     expect(el.querySelector('.panel-header p')?.textContent).toContain(
-      'Showing the keys of Payments',
+      'Showing the keys of Payments (p1)',
     );
     el.querySelector<HTMLButtonElement>('.load-more')?.click();
     await flush(h);
@@ -196,7 +196,7 @@ describe('API keys tab', () => {
     expect(await issue.isChecked()).toBe(true);
     expect(await issue.isDisabled()).toBe(true);
     await (await f.scope('project:read')).uncheck();
-    await (await f.project()).clickOptions({ text: 'Payments' });
+    await (await f.project()).clickOptions({ text: 'Payments (p1)' });
     await flush(h);
     expect(texts(createDialog(), '.scopes-request code')).toEqual([
       'org:read',
@@ -328,7 +328,7 @@ describe('API keys tab', () => {
 
     await remove('issuance-pipeline');
     expect(confirmDialog()?.textContent).toContain('Delete the API key issuance-pipeline?');
-    expect(confirmDialog()?.textContent).toContain('issuance-pipeline · Payments');
+    expect(confirmDialog()?.textContent).toContain('issuance-pipeline · Payments (p1)');
     expect(confirmDialog()?.textContent).toContain('The key signed in 3 times');
     await answer('mat-dialog-actions button:not(.confirm-button)');
     expect(api.orgs.deleteAPIKey).not.toHaveBeenCalled();

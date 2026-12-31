@@ -72,6 +72,8 @@ export type IssuedRecord = Pick<Certificate, 'ID' | 'Label' | 'Subject' | 'Pem'>
 /** What the guide reads of the organization */
 export interface SetupInput {
   readonly orgName: string;
+  /** The text of the scope of a record: TenantStore.scopeLabel */
+  readonly scopeName: (projectId: string) => string;
   /** Empty for the organization overview. */
   readonly projectId: string;
   /** The projects of the organization that are in use */
@@ -165,7 +167,7 @@ function projectsStep(input: SetupInput): SetupStep {
     optional: true,
     summary:
       input.projects === 0
-        ? 'No project: every issuer and every profile is org-wide.'
+        ? 'No project: every issuer and every profile belongs to the organization.'
         : `${plural(input.projects, 'project', 'projects')}.`,
     notes: [
       'A project keeps the issuers, the profiles and the members of one tier or of one use apart: root-certs and l1-certs for the tiers the organization keeps here, one per product for the certificates.',
@@ -207,7 +209,7 @@ function authorityStep(input: SetupInput, parentTier: boolean): SetupStep {
           .filter((i) => (counts.get(i.Label) ?? 0) > 1)
           .map(
             (i) =>
-              `${i.Label} · ${i.ProjectID || 'Org-wide'} · ${IssuerStatus_Enum[i.Status]} · ID ${i.ID}`,
+              `${i.Label} · ${input.scopeName(i.ProjectID)} · ${IssuerStatus_Enum[i.Status]} · ID ${i.ID}`,
           ),
       ],
       actions: [

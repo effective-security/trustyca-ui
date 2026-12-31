@@ -9,10 +9,24 @@ import { AuthStore } from '../auth/auth.store';
 /** The page size of ListProjects; the store follows the cursors to the end */
 export const PROJECT_PAGE_SIZE = 200;
 
-/** The label of an empty ProjectID: the resource belongs to the org itself */
-export const ORG_WIDE = 'Org-wide';
+/**
+ * The label of an empty ProjectID: the resource belongs to the organization
+ * itself. No project reads like it, since a project is shown with its ID.
+ */
+export const ORGANIZATION_SCOPE = 'Organization';
 /** The label of an empty project selection */
 export const ALL_PROJECTS = 'All projects';
+
+/**
+ * How a project is shown wherever a scope is chosen or read: its name with its
+ * ID, `Default (123412341)`, so a name of one word is told apart from the
+ * organization and from a project with a like name. A project the list does not
+ * hold has its ID alone.
+ */
+export function projectLabel(project: Pick<Project, 'ID' | 'Name' | 'Alias'>): string {
+  const name = project.Name || project.Alias;
+  return name && name !== project.ID ? `${name} (${project.ID})` : project.ID;
+}
 
 /**
  * What every page of the org needs and what is costly to re-fetch: the
@@ -114,15 +128,15 @@ export class TenantStore {
     this.projects.reload();
   }
 
-  /** The name of a project, or its ID while the list does not know it */
+  /** A project as projectLabel shows it, or its ID while the list does not know it */
   projectName(projectId: string): string {
     const p = this.byId().get(projectId);
-    return p ? p.Name || p.Alias : projectId;
+    return p ? projectLabel(p) : projectId;
   }
 
-  /** 'Org-wide' for an empty ProjectID, else the project name */
+  /** The one text of a scope: ORGANIZATION_SCOPE for an empty ProjectID, else projectName */
   scopeLabel(projectId: string): string {
-    return projectId ? this.projectName(projectId) : ORG_WIDE;
+    return projectId ? this.projectName(projectId) : ORGANIZATION_SCOPE;
   }
 
   /** Keeps the labels of the issuers a CA page received, by their SKID (the IKID of the certificates they issue) */

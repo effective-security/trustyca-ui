@@ -151,12 +151,12 @@ describe('Revocation', () => {
       const issuing = cells(crlRow(el, 'issuing'));
       expect(issuing[0]).toBe('issuingCN=Acme Issuing CA, O=Acme');
       expect(issuing[2]).toBe('3');
-      expect(issuing[5]).toBe('Org-wide');
+      expect(issuing[5]).toBe('Organization');
       const payments = cells(crlRow(el, 'payments-root'));
       expect(payments.slice(2, 5)).toEqual(['—', '—', '—']);
       // the one without a CRL is due; the issuer that ended publishes none
       expect(text(el, '.crl-summary')).toBe(
-        'The current CRL of each issuer of the whole organization, org-wide and per project. 1 of 3 is due.',
+        'The current CRL of each issuer of the organization and its projects. 1 of 3 is due.',
       );
       // one request for each issuer that publishes: none for the Pending one
       expect(api.ca.getCRL.mock.calls.map(([req]) => req?.IKID).sort()).toEqual(
@@ -454,7 +454,7 @@ describe('Revocation', () => {
         'Key Compromise laptop stolen',
         'Cessation of Operation',
       ]);
-      expect(list.map((r) => r[5])).toEqual(['Org-wide', 'Org-wide', 'Payments']);
+      expect(list.map((r) => r[5])).toEqual(['Organization', 'Organization', 'Payments (p1)']);
     });
 
     it('filters by issuer and follows the project selection', async () => {
@@ -470,9 +470,9 @@ describe('Revocation', () => {
         (await Promise.all(options.map((o) => o.getText()))).map((t) => t.replace(/\s+/g, ' ')),
       ).toEqual([
         'All issuers',
-        'issuing Org-wide · Active · a1b2c3d4e5f6',
-        'legacy Org-wide · Archived · skid-old',
-        'payments-root Payments · Active · root-p1',
+        'issuing Organization · Active · a1b2c3d4e5f6',
+        'legacy Organization · Archived · skid-old',
+        'payments-root Payments (p1) · Active · root-p1',
       ]);
       await filter.clickOptions({ text: /^issuing / });
       await flush(h);

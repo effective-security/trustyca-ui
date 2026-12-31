@@ -5,7 +5,7 @@ import { CallerScope } from 'src/services/trustyca/protogen/auth';
 import { ProjectsResponse, Role_Enum, RoleSource_Enum } from 'src/services/trustyca/protogen/orgs';
 import { clearStorage, createTestApi, project, signIn, TestApi } from '../../testing/test-api';
 import { AuthStore } from '../auth/auth.store';
-import { TenantStore } from './tenant.store';
+import { TenantStore, ORGANIZATION_SCOPE, projectLabel } from './tenant.store';
 
 describe('TenantStore', () => {
   let api: TestApi;
@@ -39,9 +39,19 @@ describe('TenantStore', () => {
     expect(store.hasOrgWideRole()).toBe(true);
     expect(store.projectId()).toBe('');
     expect(store.selectionLabel()).toBe('All projects');
-    expect(store.scopeLabel('')).toBe('Org-wide');
-    expect(store.scopeLabel('p2')).toBe('Web');
+    expect(store.scopeLabel('')).toBe('Organization');
+    expect(store.scopeLabel('p2')).toBe('Web (p2)');
     expect(store.scopeLabel('p9')).toBe('p9');
+  });
+
+  it('shows a project as its name with its ID, never like the organization', () => {
+    const label = (Name: string, Alias = '') => projectLabel({ ID: '123412341', Name, Alias });
+    expect(label('Default')).toBe('Default (123412341)');
+    expect(label('', 'default')).toBe('default (123412341)');
+    expect(label(ORGANIZATION_SCOPE)).not.toBe(ORGANIZATION_SCOPE);
+    // a project the list could not name has its ID once
+    expect(label('')).toBe('123412341');
+    expect(label('123412341')).toBe('123412341');
   });
 
   it('follows the cursors of ListProjects', async () => {
@@ -66,7 +76,7 @@ describe('TenantStore', () => {
     store.selectProject('p1');
     expect(store.projectId()).toBe('p1');
     expect(api.user.projectId).toBe('p1');
-    expect(store.selectionLabel()).toBe('Payments');
+    expect(store.selectionLabel()).toBe('Payments (p1)');
     expect(store.selectedProject()?.Alias).toBe('payments');
     expect(store.issuerLabel('k1')).toBe('Issuing CA');
 

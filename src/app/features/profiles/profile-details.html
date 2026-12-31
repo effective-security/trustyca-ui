@@ -35,7 +35,7 @@
             mat-stroked-button
             type="button"
             class="destroy-button delete-button"
-            [disabled]="op.busy() || !issuers.hasValue() || issuers.isLoading()"
+            [disabled]="op.busy() || !dependents.hasValue() || dependents.isLoading()"
             (click)="remove(p)"
           >
             <app-icon name="trash" />Delete
@@ -60,14 +60,14 @@
           <p>The issuers that sign with this profile, in the scopes it reaches.</p>
         </div>
       </header>
-      @if (issuers.error()) {
+      @if (dependents.error()) {
         <app-request-error
-          [error]="issuers.error()"
+          [error]="dependents.error()"
           context="Could not check issuer dependencies"
           [allowRetry]="true"
-          (retry)="issuers.reload()"
+          (retry)="dependents.reload()"
         />
-      } @else if (!issuers.hasValue() || issuers.isLoading()) {
+      } @else if (!dependents.hasValue() || dependents.isLoading()) {
         <p>Checking issuer dependencies…</p>
       } @else if (usedBy().length > 0) {
         <ul class="issuer-list">

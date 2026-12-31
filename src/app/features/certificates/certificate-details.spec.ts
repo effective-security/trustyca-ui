@@ -117,7 +117,7 @@ describe('CertificateDetails', () => {
     expect(text(el, '.issuer-subject')).toContain('CN=server.acme.test');
     expect(text(el, 'app-status-chip')).toBe('Active');
     expect(Array.from(el.querySelectorAll('.subtle-tag'), (e) => e.textContent)).toEqual([
-      'Org-wide',
+      'Organization',
       'server',
     ]);
     // the issuer of the organization with that key, linked
@@ -133,7 +133,7 @@ describe('CertificateDetails', () => {
     expect(record['Status']).toBe('Active');
     expect(record['Valid until']).toMatch(/\(expires in /);
     expect(record['Profile']).toBe('server');
-    expect(record['Project']).toBe('Org-wide');
+    expect(record['Project']).toBe('Organization');
     expect(record['SHA-256']).toMatch(/^CD:34:EF/);
     expect(record['Subject key ID']).toBe(
       'F6:2A:75:7E:D5:17:19:95:08:0D:1D:46:B1:80:68:6B:B0:C7:7E:77',

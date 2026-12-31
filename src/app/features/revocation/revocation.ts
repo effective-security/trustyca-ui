@@ -158,7 +158,7 @@ export class Revocation {
   protected readonly scopeText = computed(() =>
     this.tenant.projectId()
       ? `the project ${this.tenant.selectionLabel()}`
-      : 'the whole organization, org-wide and per project',
+      : 'the organization and its projects',
   );
   protected readonly canPublish = computed(() => this.session.can('/pb.CA/PublishCrls'));
   private readonly action = new RowAction(this.notify, () => this.data.reload());

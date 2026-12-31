@@ -154,8 +154,16 @@ describe('Certificates', () => {
     ]);
     expect(column(el, 3)).toEqual(['server', 'client', 'server', 'payments-ca', 'server']);
     expect(column(el, 4)).toEqual(['77005', '77004', '77003', '77002', '77001']);
-    expect(column(el, 7)).toEqual(['Org-wide', 'Org-wide', 'Org-wide', 'Payments', 'Org-wide']);
-    expect(el.querySelector('.panel-header')?.textContent).toContain('the whole organization');
+    expect(column(el, 7)).toEqual([
+      'Organization',
+      'Organization',
+      'Organization',
+      'Payments (p1)',
+      'Organization',
+    ]);
+    expect(el.querySelector('.panel-header')?.textContent).toContain(
+      'the organization and its projects',
+    );
   });
 
   it('gives a clipped cell its own text as the hover title', async () => {
@@ -193,9 +201,9 @@ describe('Certificates', () => {
     // an issuer that never signed, pending or upstream, is no choice; a retired one says so
     expect(await optionTexts(h, '.issuer-filter')).toEqual([
       'All issuers',
-      'issuing Org-wide · Active · a1b2c3d4e5f6',
-      'legacy Org-wide · Archived · skid-old',
-      'payments-root Payments · Active · root-p1',
+      'issuing Organization · Active · a1b2c3d4e5f6',
+      'legacy Organization · Archived · skid-old',
+      'payments-root Payments (p1) · Active · root-p1',
     ]);
     expect(await optionTexts(h, '.profile-filter')).toEqual([
       'All profiles',
@@ -286,7 +294,7 @@ describe('Certificates', () => {
     click(el, '.clear-filters');
     await flush(h);
     expect(column(el, 4)).toEqual(['77002']);
-    expect(el.querySelector('.panel-header')?.textContent).toContain('the project Payments');
+    expect(el.querySelector('.panel-header')?.textContent).toContain('the project Payments (p1)');
     expect(await optionTexts(h, '.profile-filter')).toEqual([
       'All profiles',
       'client',

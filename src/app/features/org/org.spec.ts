@@ -174,7 +174,7 @@ describe('Organization page', () => {
       expect(texts(page(h), 'td')).toEqual([
         USER_TWO.email + ' ' + USER_TWO.name,
         'Security',
-        'Org-wide',
+        'Organization',
         'Member',
         '',
       ]);
@@ -189,7 +189,7 @@ describe('Organization page', () => {
       await role.open();
       await role.clickOptions({ text: 'Owner' });
       await scope.open();
-      await scope.clickOptions({ text: 'Payments' });
+      await scope.clickOptions({ text: 'Payments (p1)' });
       await save(h);
       expect(api.orgs.addMember).not.toHaveBeenCalled();
       await role.open();
@@ -210,7 +210,7 @@ describe('Organization page', () => {
       expect(texts(page(h), 'td')).toEqual([
         'invite@example.com',
         'Security',
-        'Payments',
+        'Payments (p1)',
         expect.stringContaining('Invited'),
         '',
       ]);
@@ -253,7 +253,7 @@ describe('Organization page', () => {
       const { scope, role } = await form(h, THIRD.email);
       await scope.open();
       expect(await (await scope.getOptionGroups())[0].getLabelText()).toBe('Projects');
-      await scope.clickOptions({ text: 'Org-wide' });
+      await scope.clickOptions({ text: 'Organization' });
       await role.open();
       await role.clickOptions({ text: 'Owner' });
       await save(h);
@@ -297,7 +297,7 @@ describe('Organization page', () => {
 
       const role = await changeRole(h, USER_TWO.email);
       const dialog = () => document.querySelector('app-change-role-dialog');
-      expect(dialog()?.textContent).toContain(`${USER_TWO.email} is Security · Org-wide`);
+      expect(dialog()?.textContent).toContain(`${USER_TWO.email} is Security · Organization`);
       const saveButton = () => dialog()?.querySelector<HTMLButtonElement>('.save-button');
       expect(saveButton()?.disabled).toBe(true);
       await role.open();
@@ -330,7 +330,7 @@ describe('Organization page', () => {
 
       // a grant in a project takes the roles of a project, and is changed there
       const projectRole = await changeRole(h, THIRD.email);
-      expect(dialog()?.textContent).toContain(`${THIRD.email} is Viewer · Payments`);
+      expect(dialog()?.textContent).toContain(`${THIRD.email} is Viewer · Payments (p1)`);
       await projectRole.open();
       expect(await projectRole.getOptions({ text: /Owner|Billing/ })).toHaveLength(0);
       await projectRole.clickOptions({ text: 'Security' });
@@ -343,8 +343,26 @@ describe('Organization page', () => {
       });
       expect(texts(rowOf(el, THIRD.email) as Element, 'td').slice(1, 3)).toEqual([
         'Security',
-        'Payments',
+        'Payments (p1)',
       ]);
+    });
+
+    it('offers an Admin no deletion of the invitation of an Owner', async () => {
+      const invite = (ID: string, Role: Role_Enum) =>
+        Invite.create({
+          ID,
+          Email: `${ID}@example.com`,
+          Role,
+          ExpiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+        });
+      api.orgs.members.Invites = [
+        invite('owner', Role_Enum.Owner),
+        invite('viewer', Role_Enum.Viewer),
+      ];
+      api.auth.scope = callerScope(Role_Enum.Admin, OWNER_METHODS);
+      const el = page(await open('/org/members'));
+      expect(rowOf(el, 'owner@example.com')?.querySelector('.delete-invite')).toBeNull();
+      expect(rowOf(el, 'viewer@example.com')?.querySelector('.delete-invite')).not.toBeNull();
     });
 
     it('removes a grant and deletes an invitation after a confirmation, each at its scope', async () => {
@@ -376,7 +394,7 @@ describe('Organization page', () => {
         confirmDialog()?.querySelector('mat-dialog-actions button'),
       );
       expect(confirmDialog()?.textContent).toContain(`Remove ${USER_TWO.email}?`);
-      expect(confirmDialog()?.textContent).toContain('loses the Security role · Org-wide');
+      expect(confirmDialog()?.textContent).toContain('loses the Security role · Organization');
       expect(confirmDialog()?.textContent).toContain('A role in a project is a grant of its own');
       await answer('mat-dialog-actions button:not(.confirm-button)');
       expect(api.orgs.deleteMember).not.toHaveBeenCalled();
@@ -393,12 +411,12 @@ describe('Organization page', () => {
       ]);
       expect(texts(rowOf(el, USER_TWO.email) as Element, 'td').slice(1, 3)).toEqual([
         'Admin',
-        'Payments',
+        'Payments (p1)',
       ]);
 
       el.querySelector<HTMLButtonElement>('.delete-invite')?.click();
       await flush(h);
-      expect(confirmDialog()?.textContent).toContain('invited as Viewer · Web');
+      expect(confirmDialog()?.textContent).toContain('invited as Viewer · Web (p2)');
       await answer('.confirm-button');
       expect(api.orgs.deleteInvite).toHaveBeenCalledWith({
         Email: 'new@example.com',
