@@ -6,7 +6,9 @@ for delivered features and the [deployment guide](DEPLOYMENT.md) for setup.
 
 ## Server baseline and client update
 
-Use `../trustyca` at `52b6faa` (2026-12-30) as the tenant API baseline.
+Use `../trustyca` with its pull request 99 (2027-01-02) as the tenant API
+baseline: it adds `CertProfile.MinExpiry` and removes
+`IssuerConfig.OmitDisabledExtensions`.
 The contract is in `api/pb/protos/{ca,pkix,types}.proto`. The console calls
 `pb.CA` over gRPC-Web with the organization from the session.
 

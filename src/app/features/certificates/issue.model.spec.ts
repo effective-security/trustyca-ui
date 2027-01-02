@@ -7,7 +7,6 @@ import {
   certificateFileStem,
   dayProblem,
   firstDay,
-  goDurationMs,
   issueOptions,
   lastDay,
   parseMetadata,
@@ -187,16 +186,10 @@ describe('issue model', () => {
   });
 
   it('keeps the validity within what the profile gives', () => {
-    expect(goDurationMs('2160h')).toBe(2160 * 3_600_000);
-    expect(goDurationMs('1h30m')).toBe(5_400_000);
-    expect(goDurationMs('1.5h')).toBe(5_400_000);
-    expect(goDurationMs('')).toBe(0);
-    expect(goDurationMs('90 days')).toBe(0);
-
     const now = Date.parse('2026-12-18T12:00:00Z');
-    expect(firstDay(now)).toBe('2026-12-18');
+    expect(firstDay(undefined, now)).toBe('2026-12-18');
     // 90 days from now less the backdate ends on 2027-03-18 at 11:30: the last whole day is the 17th
-    const server = { Expiry: '2160h', Backdate: '30m' };
+    const server = { Expiry: '2160h', Backdate: '30m', MinExpiry: '' };
     expect(lastDay(server, now)).toBe('2027-03-17');
     // without a backdate of its own the profile has the five minutes of the signer:
     // 36 hours end on the 19th at 23:55, before the end of that day
@@ -215,7 +208,45 @@ describe('issue model', () => {
     expect(dayProblem('tomorrow', server, now)).toBe('Choose a day.');
     // without a profile, or with an expiry this console cannot read, the server decides
     expect(dayProblem('2031-01-01', undefined, now)).toBe('');
-    expect(dayProblem('2031-01-01', { Expiry: 'P90D', Backdate: '' }, now)).toBe('');
+    expect(dayProblem('2031-01-01', { Expiry: 'P90D', Backdate: '', MinExpiry: '' }, now)).toBe('');
+  });
+
+  it('keeps the validity as long as the profile asks for', () => {
+    const now = Date.parse('2026-12-18T12:00:00Z');
+    // the validity starts at 11:30: 36h29m59s later is the end of the 19th
+    const day = (MinExpiry: string) => ({ Expiry: '2160h', Backdate: '30m', MinExpiry });
+    expect(firstDay(day(''), now)).toBe('2026-12-18');
+    expect(firstDay(day('1h'), now)).toBe('2026-12-18');
+    expect(firstDay(day('36h'), now)).toBe('2026-12-19');
+    expect(firstDay(day('36h30m'), now)).toBe('2026-12-20');
+    expect(firstDay(day('a day'), now)).toBe('2026-12-18');
+    // the signer rounds now to the minute: 00:04:45 is 00:05, and the validity starts at 00:00
+    const night = { Expiry: '2160h', Backdate: '', MinExpiry: '24h' };
+    expect(firstDay(night, Date.parse('2026-12-18T00:04:29Z'))).toBe('2026-12-18');
+    expect(firstDay(night, Date.parse('2026-12-18T00:04:45Z'))).toBe('2026-12-19');
+    // a backdate below zero starts the validity later
+    const later = { Expiry: '2160h', Backdate: '-12h', MinExpiry: '12h' };
+    expect(firstDay(later, now)).toBe('2026-12-19');
+    // and a certificate ends after it starts, also without a minimum
+    expect(firstDay({ ...later, MinExpiry: '' }, now)).toBe('2026-12-19');
+    // the server decides on a backdate this console cannot read
+    const unread = { Expiry: '36h', Backdate: '.5h', MinExpiry: '36h' };
+    expect(firstDay(unread, now)).toBe('2026-12-18');
+    expect(lastDay(unread, now)).toBe('');
+    expect(dayProblem('2026-12-25', unread, now)).toBe('');
+
+    expect(dayProblem('2026-12-18', day('36h'), now)).toBe(
+      'The profile asks for at least until 2026-12-19.',
+    );
+    expect(dayProblem('2026-12-19', day('36h'), now)).toBe('');
+    expect(dayProblem('2026-12-17', day('36h'), now)).toBe('The day is over.');
+    // the shortest validity is the one of the profile: it ends within a day
+    const one = day('2160h');
+    for (const d of ['2027-03-17', '2027-03-18', '2027-03-19']) {
+      expect(dayProblem(d, one, now)).toBe(
+        'No day fits the validity of the profile. Leave this empty.',
+      );
+    }
   });
 
   it('names the files after the label, the common name or the ID', () => {

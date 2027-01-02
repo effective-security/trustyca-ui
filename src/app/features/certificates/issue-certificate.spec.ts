@@ -145,6 +145,56 @@ describe('Issue certificate', () => {
     expect(el.querySelector('.issued-chain pre')?.textContent).toBe(CERT_PEM);
   });
 
+  it('offers the days that the shortest validity of the profile allows', async () => {
+    api.ca.profiles = [
+      profile({ MinExpiry: '720h' }),
+      profile({ ID: 'pf2', Label: 'client', Description: 'TLS client certificate' }),
+    ];
+    const h = await open();
+    const el = page(h);
+    const utcDay = (days: number) =>
+      new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+    const first = () => el.querySelector<HTMLInputElement>('.not-after')?.min ?? '';
+    await choose(h, '.profile-select', /^server/);
+    expect(el.querySelector('.profile-facts')?.textContent).toContain('at least 720h');
+    expect(first() >= utcDay(29)).toBe(true);
+    setValue(el.querySelector('.request-input textarea'), CSR_PEM);
+    setValue(el.querySelector('.not-after'), utcDay(10));
+    await flush(h);
+    await submit(h);
+    expect(api.ca.signCertificate).not.toHaveBeenCalled();
+    expect(el.textContent).toContain(`The profile asks for at least until ${first()}.`);
+
+    // the other profile has no minimum: the same day is fine
+    await choose(h, '.profile-select', /^client/);
+    expect(first()).toBe(utcDay(0));
+    await submit(h);
+    expect(request()).toMatchObject({ Profile: 'client', NotAfter: `${utcDay(10)}T23:59:59Z` });
+  });
+
+  it('checks the day again when the form is sent', async () => {
+    api.ca.profiles = [profile({ MinExpiry: '12h', Backdate: '30m' })];
+    const now = vi.spyOn(Date, 'now');
+    try {
+      now.mockReturnValue(Date.parse('2026-12-18T12:28:00Z'));
+      const h = await open();
+      const el = page(h);
+      await choose(h, '.profile-select', /^server/);
+      setValue(el.querySelector('.request-input textarea'), CSR_PEM);
+      setValue(el.querySelector('.not-after'), '2026-12-18');
+      await flush(h);
+      // the page stays open until 12 hours do not end today any more
+      now.mockReturnValue(Date.parse('2026-12-18T12:31:00Z'));
+      await submit(h);
+      expect(api.ca.signCertificate).not.toHaveBeenCalled();
+      expect(el.textContent).toContain('The profile asks for at least until 2026-12-19.');
+      // and the picker offers the day it asks for
+      expect(el.querySelector<HTMLInputElement>('.not-after')?.min).toBe('2026-12-19');
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it('sends the names, the subject, the validity, the label and the metadata that were added', async () => {
     const h = await open();
     const el = page(h);

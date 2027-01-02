@@ -223,16 +223,19 @@ export class IssueCertificate {
     }
     return [
       p.Expiry ? `Valid for ${p.Expiry}` : '',
+      p.MinExpiry ? `at least ${p.MinExpiry}` : '',
       p.Usages.join(', '),
       `From the request: ${allowedFieldsText(p.AllowedFields).toLowerCase()}`,
     ]
       .filter(Boolean)
       .join(' · ');
   });
-  protected readonly firstDay = firstDay();
+  /** The time the days of the form are counted from: set again when it is sent */
+  private readonly now = signal(Date.now());
+  protected readonly firstDay = computed(() => firstDay(this.option()?.profile, this.now()));
   protected readonly lastDay = computed(() => {
     const p = this.option()?.profile;
-    return p ? lastDay(p) : '';
+    return p ? lastDay(p, this.now()) : '';
   });
 
   /** The SHA-256 of the pasted request, '' until it is one PEM block */
@@ -305,6 +308,9 @@ export class IssueCertificate {
 
   protected async issue(): Promise<void> {
     const option = this.option();
+    // the days the profile allows move on while the page is open
+    this.now.set(Date.now());
+    this.form.controls.notAfter.updateValueAndValidity();
     if (this.form.invalid || !option || !this.signer()) {
       this.form.markAllAsTouched();
       return;

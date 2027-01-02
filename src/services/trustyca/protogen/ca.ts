@@ -118,7 +118,13 @@ export interface RegisterIssuerRequest {
      */
     SAN: string[];
     /**
-     * Extensions specifies additional extensions for the issuer certificate
+     * Extensions specifies additional extensions for the issuer certificate.
+     * The CA profile that signs it has to list them in its AllowedExtensions.
+     * A root takes no key usage, extended key usage, subject alternative name
+     * or OCSP no-check as an extension, listed or not: the profile and SAN set
+     * them. Those of a Pending issuer are in its certificate request, and the
+     * CA that signs it decides on them. Basic constraints and the key
+     * identifiers are refused: the CA sets them.
      *
      * @generated from protobuf field: repeated pb.X509Extension Extensions = 12
      */
@@ -1056,7 +1062,8 @@ export interface SignCertificateRequest {
      */
     Request: Uint8Array;
     /**
-     * SAN specifies Subject Alternative Names to add or override
+     * SAN specifies the Subject Alternative Names that take the place of those
+     * of the request; the name patterns of the profile hold for them too
      *
      * @generated from protobuf field: repeated string SAN = 7
      */
@@ -1083,7 +1090,8 @@ export interface SignCertificateRequest {
     NotAfter: string;
     /**
      * Extensions specifies additional extensions to include, subject to the
-     * profile's AllowedExtensions
+     * profile's AllowedExtensions. Basic constraints and the key identifiers
+     * are refused: the CA sets them.
      *
      * @generated from protobuf field: repeated pb.X509Extension Extensions = 11
      */

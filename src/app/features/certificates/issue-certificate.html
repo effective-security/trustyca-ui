@@ -212,7 +212,7 @@
             type="date"
             class="not-after"
             formControlName="notAfter"
-            [min]="firstDay"
+            [min]="firstDay()"
             [max]="lastDay()"
           />
           <mat-hint

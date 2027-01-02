@@ -23,7 +23,6 @@ export interface IssuerConfigValues {
   readonly OcspExpiry: string;
   readonly DelegatedOcspProfile: string;
   readonly AllowedProfiles: string[];
-  readonly OmitDisabledExtensions: boolean;
 }
 
 export type IssuerConfigForm = FormGroup<{
@@ -35,7 +34,6 @@ export type IssuerConfigForm = FormGroup<{
   OcspExpiry: FormControl<string>;
   DelegatedOcspProfile: FormControl<string>;
   AllowedProfiles: FormControl<string[]>;
-  OmitDisabledExtensions: FormControl<boolean>;
 }>;
 
 /** Valid when empty or an http(s) URL template; error `urlTemplate` */
@@ -81,7 +79,6 @@ export function configToValues(config: IssuerConfig | undefined): IssuerConfigVa
     OcspExpiry: config?.OcspExpiry ?? '',
     DelegatedOcspProfile: config?.DelegatedOcspProfile ?? '',
     AllowedProfiles: [...(config?.AllowedProfiles ?? [])],
-    OmitDisabledExtensions: config?.OmitDisabledExtensions ?? false,
   };
 }
 
@@ -96,7 +93,6 @@ export function valuesToConfig(values: IssuerConfigValues): IssuerConfig {
     OcspExpiry: values.OcspExpiry.trim(),
     DelegatedOcspProfile: values.DelegatedOcspProfile.trim(),
     AllowedProfiles: [...new Set(values.AllowedProfiles)],
-    OmitDisabledExtensions: values.OmitDisabledExtensions,
   });
 }
 
@@ -110,8 +106,7 @@ export function isEmptyConfig(config: IssuerConfig): boolean {
     !config.CrlRenewal &&
     !config.OcspExpiry &&
     !config.DelegatedOcspProfile &&
-    config.AllowedProfiles.length === 0 &&
-    !config.OmitDisabledExtensions
+    config.AllowedProfiles.length === 0
   );
 }
 
@@ -127,7 +122,6 @@ export function issuerConfigForm(config?: IssuerConfig): IssuerConfigForm {
     OcspExpiry: textControl(v.OcspExpiry, [goDuration()]),
     DelegatedOcspProfile: textControl(v.DelegatedOcspProfile, [ocspResponder()]),
     AllowedProfiles: new FormControl(v.AllowedProfiles, { nonNullable: true }),
-    OmitDisabledExtensions: new FormControl(v.OmitDisabledExtensions, { nonNullable: true }),
   });
   // the profile validates against the URL: first now that it has its parent,
   // and again with each URL, showing what the URL now requires
@@ -164,10 +158,6 @@ export function describeConfig(config: IssuerConfig | undefined): KvItem[] {
       key: 'Allowed profiles',
       value: c.AllowedProfiles.join(', '),
       empty: 'None: only the profiles bound to the issuer',
-    },
-    {
-      key: 'Disabled extensions',
-      value: c.OmitDisabledExtensions ? 'Dropped from the request' : 'Refused',
     },
   ];
 }

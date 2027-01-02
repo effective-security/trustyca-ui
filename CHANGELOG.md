@@ -44,6 +44,8 @@
   `Default (123412341)`, and the organization as **Organization**.
 - See which issuers depend on a delegated OCSP responder profile before you
   edit or delete it. The editor keeps your changes when the server refuses them.
+- Set the shortest validity of a profile, in the editor or in an imported file.
+  Issue a certificate offers the days that the profile allows.
 
 ### For operators and developers
 
@@ -61,6 +63,10 @@
 
 ### Fixes
 
+- The issuer configuration no longer has the choice to drop the extensions that a
+  profile does not allow: the server refuses a request with one.
+- The profile editor says when the expiry is not a minute longer than the
+  backdate, which the server refuses.
 - Deleting a delegated OCSP responder profile no longer warns that its issuers
   will stop: the server refuses the deletion while an issuer depends on it.
 - A profile of a project is no longer named as the OCSP responder of an issuer

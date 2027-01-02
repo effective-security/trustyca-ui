@@ -425,7 +425,7 @@ are asked for as ceremonies (section 8.10) and the page opens the ceremony.
   - Configuration: `IssuerConfig` form (AIA, OCSP and CRL URL templates with
     `:ISSUER_ID` or `${ISSUER_ID}`, CRL expiry and renewal, OCSP expiry, delegated OCSP
     profile, required with an OCSP URL since the issuer key signs no OCSP
-    response, allowed profiles, omit disabled extensions), saved with
+    response, allowed profiles), saved with
     `UpdateIssuer{Config}`. The URL fields follow the public addresses of
     the server (below); an address the issuer has stays until the person
     changes it. An empty URL reads "None: the certificates carry no
@@ -625,11 +625,12 @@ PEM download. `RegisterRoot{Pem, Trust}` for an external anchor.
 - **Edit and create** (`/profiles/:id/edit`, `/profiles/register`): `CertProfile`
   is the YAML profile shape of the CA configuration. The editor is a form for the
   common fields (scope, label, issuer label with the labels of the scope
-  suggested, description, expiry and backdate, usages, CA constraint, allowed
+  suggested, description, expiry, shortest validity and backdate, usages, CA constraint, allowed
   names, DNS, email and URI patterns, allowed key algorithms, allowed CSR
   extensions and fields, OCSP no-check, allowed and denied roles) and a JSON
   editor for extensions and policies, with client-side validation of durations,
-  OIDs and the JSON; the patterns are Go regular expressions, which only the
+  OIDs and the JSON, and of what the server compares (the expiry is a minute or
+  more over the backdate, and the shortest validity not over the expiry); the patterns are Go regular expressions, which only the
   server can judge. `RegisterProfile` creates or replaces by the label in the
   scope, so an edit keeps both fixed, keeps the status of the row, and a new
   profile whose label exists in the same scope (`GetProfile{ProjectID, Label}`
@@ -752,7 +753,7 @@ PEM download. `RegisterRoot{Pem, Trust}` for an external anchor.
   - Optional: SAN (when given, they replace the names of the request),
     subject fields (a filled field replaces the one of the request), "Valid
     until" (end of that day in UTC, checked against now − backdate + the
-    profile `Expiry`; an expiry the console cannot read is left to the
+    profile `Expiry`, and `MinExpiry` for the first day; a duration the console cannot read is left to the
     server), label (260 bytes) and metadata as `key=value` lines.
   - A refusal stays with the form (`app-request-error`), which keeps its
     values. The result replaces the form: subject, issuer, serial, validity,

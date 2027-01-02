@@ -20,13 +20,11 @@ describe('issuer configuration model', () => {
     OcspExpiry: '1h',
     DelegatedOcspProfile: 'ocsp',
     AllowedProfiles: ['tenant_ca', 'server'],
-    OmitDisabledExtensions: true,
   });
 
   it('round-trips a configuration through the form values', () => {
     const values = configToValues(config);
     expect(values.AllowedProfiles).toEqual(['tenant_ca', 'server']);
-    expect(values.OmitDisabledExtensions).toBe(true);
     expect(valuesToConfig(values)).toEqual(config);
   });
 
@@ -102,16 +100,13 @@ describe('issuer configuration model', () => {
       'OCSP expiry',
       'Delegated OCSP profile',
       'Allowed profiles',
-      'Disabled extensions',
     ]);
     // the server applies no address in place of one left out
     expect(items.slice(0, 3).map((i) => i.empty)).toEqual(
       Array(3).fill('None: the certificates carry no address'),
     );
     expect(items[3].empty).toBe('Server default');
-    expect(items[8].value).toBe('Refused');
     const full = describeConfig(config);
     expect(full[7].value).toBe('tenant_ca, server');
-    expect(full[8].value).toBe('Dropped from the request');
   });
 });
