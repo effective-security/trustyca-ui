@@ -68,6 +68,12 @@ export const KEY_ALGORITHMS: readonly { readonly value: string; readonly label: 
 
 const MINUTE_MS = 60_000;
 
+/**
+ * Half a nanosecond, the precision of a duration of the server: what two
+ * durations may differ by in floating point (4.1m is 245999.99999999997 ms)
+ */
+const TOLERANCE_MS = 5e-7;
+
 /** The backdate of the signer for a profile that sets none */
 export const DEFAULT_BACKDATE_MS = 5 * MINUTE_MS;
 
@@ -371,7 +377,7 @@ function beyondBackdate(): ValidatorFn {
     const backdate = String(field?.value ?? '').trim() ? durationOf(field) : DEFAULT_BACKDATE_MS;
     return expiry === undefined ||
       backdate === undefined ||
-      Math.round(expiry - (backdate || DEFAULT_BACKDATE_MS)) >= MINUTE_MS
+      expiry - (backdate || DEFAULT_BACKDATE_MS) >= MINUTE_MS - TOLERANCE_MS
       ? null
       : { withinBackdate: true };
   };
@@ -391,8 +397,8 @@ function withinExpiry(): ValidatorFn {
     if (shortest < 0) {
       return { negative: true };
     }
-    // rounded: 4.1m is 245999.99999999997 in floating point
-    return expiry === undefined || shortest <= Math.floor(Math.round(expiry) / 1000) * 1000
+    return expiry === undefined ||
+      shortest <= Math.floor((expiry + TOLERANCE_MS) / 1000) * 1000 + TOLERANCE_MS
       ? null
       : { overExpiry: true };
   };

@@ -166,6 +166,21 @@ describe('profile model', () => {
     expect(Expiry.valid).toBe(true);
     MinExpiry.setValue('246s');
     expect(MinExpiry.valid).toBe(true);
+    // 966000.0000000001 in floating point
+    Expiry.setValue('966s');
+    MinExpiry.setValue('16.1m');
+    expect(MinExpiry.valid).toBe(true);
+    MinExpiry.setValue('');
+    // what is short by less than a millisecond is short all the same
+    Expiry.setValue('31m');
+    Backdate.setValue('30m0.0005s');
+    expect(Expiry.hasError('withinBackdate')).toBe(true);
+    Backdate.setValue('30m');
+    Expiry.setValue('1h0.9995s');
+    MinExpiry.setValue('1h1s');
+    expect(MinExpiry.hasError('overExpiry')).toBe(true);
+    MinExpiry.setValue('1h');
+    expect(MinExpiry.valid).toBe(true);
     MinExpiry.setValue('');
     // a mistake in one field is not repeated in the other
     Backdate.setValue('soon');
