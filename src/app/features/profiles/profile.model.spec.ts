@@ -25,6 +25,7 @@ const FULL = CertProfile.create({
   IssuerLabel: 'issuing',
   Description: 'Every field',
   Expiry: '2160h',
+  MinExpiry: '24h',
   Backdate: '30m',
   Usages: ['signing', 'server auth'],
   CAConstraint: { IsCA: true, MaxPathLen: 1 },
@@ -118,6 +119,82 @@ describe('profile model', () => {
     expect(form.controls.Label.hasError('pattern')).toBe(true);
     form.controls.AllowedExtensions.setValue('2.5.29.17\nnot-an-oid');
     expect(form.controls.AllowedExtensions.getError('oidList')).toEqual({ value: 'not-an-oid' });
+  });
+
+  it('compares the durations as the server does', () => {
+    const form = profileForm(profileToValues(FULL));
+    const { Expiry, MinExpiry, Backdate } = form.controls;
+    MinExpiry.setValue('a day');
+    expect(MinExpiry.hasError('goDuration')).toBe(true);
+    expect(MinExpiry.hasError('overExpiry')).toBe(false);
+    MinExpiry.setValue('2160h1s');
+    expect(MinExpiry.hasError('overExpiry')).toBe(true);
+    MinExpiry.setValue('2160h');
+    expect(form.valid).toBe(true);
+    // the server counts the expiry in whole seconds, and takes no minimum below zero
+    MinExpiry.setValue('-1h');
+    expect(MinExpiry.hasError('negative')).toBe(true);
+    Expiry.setValue('1h0.5s');
+    MinExpiry.setValue('1h0.5s');
+    expect(MinExpiry.hasError('overExpiry')).toBe(true);
+    MinExpiry.setValue('1h');
+    expect(MinExpiry.valid).toBe(true);
+    Expiry.setValue('2160h');
+    MinExpiry.setValue('2160h');
+    // a change of the other field is checked too
+    Expiry.setValue('720h');
+    expect(MinExpiry.hasError('overExpiry')).toBe(true);
+    expect(MinExpiry.touched).toBe(true);
+    MinExpiry.setValue('');
+    expect(form.valid).toBe(true);
+
+    Expiry.setValue('30m59s');
+    expect(Expiry.hasError('withinBackdate')).toBe(true);
+    Expiry.setValue('31m');
+    expect(Expiry.valid).toBe(true);
+    Backdate.setValue('31m');
+    expect(Expiry.hasError('withinBackdate')).toBe(true);
+    // the signer backdates by five minutes when the profile says nothing
+    Backdate.setValue('');
+    expect(Expiry.valid).toBe(true);
+    Expiry.setValue('5m');
+    expect(Expiry.hasError('withinBackdate')).toBe(true);
+    Expiry.setValue('6m');
+    expect(Expiry.valid).toBe(true);
+    Expiry.setValue('4.1m');
+    Backdate.setValue('3.1m');
+    expect(Expiry.valid).toBe(true);
+    MinExpiry.setValue('246s');
+    expect(MinExpiry.valid).toBe(true);
+    // 966000.0000000001 in floating point
+    Expiry.setValue('966s');
+    MinExpiry.setValue('16.1m');
+    expect(MinExpiry.valid).toBe(true);
+    Expiry.setValue('8760.05h');
+    MinExpiry.setValue('8760.05h');
+    expect(MinExpiry.valid).toBe(true);
+    MinExpiry.setValue('');
+    // what is short by less than a millisecond is short all the same
+    Expiry.setValue('31m');
+    Backdate.setValue('30m0.0005s');
+    expect(Expiry.hasError('withinBackdate')).toBe(true);
+    Backdate.setValue('30m');
+    Expiry.setValue('1h0.9995s');
+    MinExpiry.setValue('1h1s');
+    expect(MinExpiry.hasError('overExpiry')).toBe(true);
+    MinExpiry.setValue('1h');
+    expect(MinExpiry.valid).toBe(true);
+    MinExpiry.setValue('');
+    // a mistake in one field is not repeated in the other
+    Backdate.setValue('soon');
+    expect(Expiry.valid).toBe(true);
+  });
+
+  it('checks the durations of a profile that the form is filled with', () => {
+    const wrong = { ...profileToValues(FULL), Expiry: '10m', MinExpiry: '1h' };
+    const { Expiry, MinExpiry } = profileForm(wrong).controls;
+    expect(Expiry.hasError('withinBackdate')).toBe(true);
+    expect(MinExpiry.hasError('overExpiry')).toBe(true);
   });
 
   it('checks the OIDs of a list as text', () => {
@@ -285,8 +362,10 @@ describe('profile model', () => {
       )?.value,
     ).toBe('issuing_ca');
     expect(value('CA certificate')?.value).toBe('No');
+    expect(value('Shortest validity')).toMatchObject({ value: '', empty: 'None' });
     expect(value('CSR fields copied')?.value).toBe('Every field');
     const full = describeProfile(FULL);
+    expect(full.find((i) => i.key === 'Shortest validity')?.value).toBe('24h');
     expect(full.find((i) => i.key === 'CA certificate')?.value).toBe('Yes, path length 1');
     expect(full.find((i) => i.key === 'CSR fields copied')?.value).toBe('Subject, IP, URI');
     const unlimited = describeProfile(
@@ -336,6 +415,7 @@ ca_constraint:
   max_path_len: 1
 ocsp_no_check: true
 expiry: 2160h
+min_expiry: 24h
 backdate: 30m
 extensions:
   - id: 1.2.3.4

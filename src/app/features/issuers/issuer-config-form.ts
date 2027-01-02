@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
-import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -16,8 +15,8 @@ import { IssuerUrlOptions } from './issuer-url-options';
 /**
  * The fields of an IssuerConfig (DESIGN.md section 8.1): the URL templates
  * of AIA, OCSP and CRL under what the server offers and accepts for them,
- * the CRL and OCSP timings, the delegated OCSP profile, the allowed profiles
- * and the extension policy. The register stepper, the import form and the
+ * the CRL and OCSP timings, the delegated OCSP profile and the allowed
+ * profiles. The register stepper, the import form and the
  * Configuration tab share it; each provides IssuerProfileOptions and
  * IssuerUrlOptions and attaches its form to the latter.
  */
@@ -25,7 +24,6 @@ import { IssuerUrlOptions } from './issuer-url-options';
   selector: 'app-issuer-config-form',
   imports: [
     ReactiveFormsModule,
-    MatCheckboxModule,
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
@@ -139,9 +137,6 @@ import { IssuerUrlOptions } from './issuer-url-options';
         (retry)="profiles.reload()"
       />
     }
-    <mat-checkbox formControlName="OmitDisabledExtensions" class="wide"
-      >Drop the extensions a profile does not allow instead of refusing the request</mat-checkbox
-    >
   </div>`,
   styles: `
     .config-form {
@@ -164,10 +159,6 @@ import { IssuerUrlOptions } from './issuer-url-options';
       background: #f1f4ee;
       padding: 1px 6px;
       border-radius: 4px;
-    }
-    mat-checkbox {
-      margin-top: 4px;
-      font-size: 12px;
     }
     @media (max-width: 700px) {
       .config-form {

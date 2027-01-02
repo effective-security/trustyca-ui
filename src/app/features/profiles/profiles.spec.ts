@@ -406,12 +406,29 @@ describe('Profiles', () => {
       );
     });
 
+    it('says what is wrong with the durations', async () => {
+      const h = await open('/profiles/register');
+      const el = page(h);
+      fill(el);
+      setValue(el, 'Expiry', '30m');
+      setValue(el, 'MinExpiry', '1h');
+      await submit(h);
+      expect(api.ca.registerProfile).not.toHaveBeenCalled();
+      expect(texts(el, 'mat-error')).toEqual(
+        expect.arrayContaining([
+          'At least a minute longer than the backdate.',
+          'No longer than the expiry.',
+        ]),
+      );
+    });
+
     it('registers a new profile in the scope of the form and opens it', async () => {
       const h = await open('/profiles/register');
       const el = page(h);
       fill(el);
       await selectOption(h, '.usages-select', 'server auth');
       setValue(el, 'AllowedExtensions', '2.5.29.17');
+      setValue(el, 'MinExpiry', '24h');
       await submit(h);
       expect(api.ca.getProfile).toHaveBeenCalledWith({ ProjectID: '', Label: 'web' });
       expect(api.ca.registerProfile).toHaveBeenCalledTimes(1);
@@ -421,6 +438,7 @@ describe('Profiles', () => {
         Label: 'web',
         IssuerLabel: 'issuing',
         Expiry: '720h',
+        MinExpiry: '24h',
         Backdate: '30m',
         Usages: ['server auth'],
         AllowedExtensions: ['2.5.29.17'],

@@ -116,7 +116,9 @@ export interface IOrgsClient {
     getMembers(input: GetMembersRequest, options?: RpcOptions): UnaryCall<GetMembersRequest, MembersResponse>;
     /**
      * AddMember grants a role to a user at org scope (empty ProjectID) or in
-     * a project. If the user does not exist yet, an invite is created.
+     * a project. If the user does not exist yet, an invite is created. It
+     * replaces the pending invite of the address at that scope, whose role the
+     * caller must be allowed to grant too.
      *
      * @generated from protobuf rpc: AddMember
      */
@@ -134,7 +136,8 @@ export interface IOrgsClient {
      */
     deleteMember(input: DeleteMemberRequest, options?: RpcOptions): UnaryCall<DeleteMemberRequest, Empty>;
     /**
-     * DeleteInvite removes the invite at the given scope
+     * DeleteInvite removes the invite at the given scope. The caller must be
+     * allowed to grant its role: only an Owner removes the invite of an Owner.
      *
      * @generated from protobuf rpc: DeleteInvite
      */
@@ -319,7 +322,9 @@ export class OrgsClient implements IOrgsClient, ServiceInfo {
     }
     /**
      * AddMember grants a role to a user at org scope (empty ProjectID) or in
-     * a project. If the user does not exist yet, an invite is created.
+     * a project. If the user does not exist yet, an invite is created. It
+     * replaces the pending invite of the address at that scope, whose role the
+     * caller must be allowed to grant too.
      *
      * @generated from protobuf rpc: AddMember
      */
@@ -346,7 +351,8 @@ export class OrgsClient implements IOrgsClient, ServiceInfo {
         return stackIntercept<DeleteMemberRequest, Empty>("unary", this._transport, method, opt, input);
     }
     /**
-     * DeleteInvite removes the invite at the given scope
+     * DeleteInvite removes the invite at the given scope. The caller must be
+     * allowed to grant its role: only an Owner removes the invite of an Owner.
      *
      * @generated from protobuf rpc: DeleteInvite
      */

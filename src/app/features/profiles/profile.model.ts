@@ -14,6 +14,7 @@ import { ItemStatus_Enum } from 'src/services/trustyca/protogen/types';
 import { ICaService } from 'src/services/trustyca/rpc/CaService';
 import { loadAllPages } from '../../core/api/paged-resource';
 import { textControl } from '../../shared/forms/controls';
+import { goDurationNs } from '../../shared/forms/duration';
 import { OID_PATTERN, goDuration, maxBytes } from '../../shared/forms/validators';
 import { KvItem } from '../../shared/kv-list/kv-list';
 import { formatTime } from '../../shared/pipes/time';
@@ -65,6 +66,12 @@ export const KEY_ALGORITHMS: readonly { readonly value: string; readonly label: 
   { value: 'ml-dsa', label: 'ML-DSA' },
 ];
 
+const SECOND_NS = 1_000_000_000n;
+const MINUTE_NS = 60n * SECOND_NS;
+
+/** The backdate of the signer for a profile that sets none, in nanoseconds */
+export const DEFAULT_BACKDATE_NS = 5n * MINUTE_NS;
+
 const POLICY_QUALIFIERS: readonly string[] = ['', 'id-qt-unotice', 'id-qt-cps'];
 
 /** The form values of a profile: a list that has no picker is a text, one entry per line */
@@ -74,6 +81,7 @@ export interface ProfileValues {
   readonly IssuerLabel: string;
   readonly Description: string;
   readonly Expiry: string;
+  readonly MinExpiry: string;
   readonly Backdate: string;
   readonly Usages: string[];
   readonly IsCA: boolean;
@@ -260,6 +268,7 @@ export function profileToValues(profile?: CertProfile): ProfileValues {
     IssuerLabel: p.IssuerLabel,
     Description: p.Description,
     Expiry: p.Expiry,
+    MinExpiry: p.MinExpiry,
     Backdate: p.Backdate,
     Usages: [...p.Usages],
     IsCA: p.CAConstraint?.IsCA ?? false,
@@ -304,6 +313,7 @@ export function valuesToProfile(v: ProfileValues, replaced?: CertProfile): CertP
     IssuerLabel: v.IssuerLabel.trim(),
     Description: v.Description.trim(),
     Expiry: v.Expiry.trim(),
+    MinExpiry: v.MinExpiry.trim(),
     Backdate: v.Backdate.trim(),
     Usages: v.Usages,
     CAConstraint:
@@ -343,6 +353,51 @@ function usagesRequired(): ValidatorFn {
   };
 }
 
+/** The duration of a field of the form, or of the control itself; undefined for none the server takes */
+function durationOf(control: AbstractControl | null | undefined): bigint | undefined {
+  const value = control?.value as unknown;
+  return typeof value === 'string' ? goDurationNs(value) : undefined;
+}
+
+/**
+ * The expiry counts from the backdated start, in minutes: with less than a
+ * minute after the backdate a certificate could be over when it is signed, so
+ * the server refuses the profile; error `withinBackdate`. A field that is not a
+ * duration has its own error.
+ */
+function beyondBackdate(): ValidatorFn {
+  return (control: AbstractControl) => {
+    const expiry = durationOf(control);
+    const field = control.parent?.get('Backdate');
+    const backdate = String(field?.value ?? '').trim() ? durationOf(field) : DEFAULT_BACKDATE_NS;
+    return expiry === undefined ||
+      backdate === undefined ||
+      expiry - (backdate || DEFAULT_BACKDATE_NS) >= MINUTE_NS
+      ? null
+      : { withinBackdate: true };
+  };
+}
+
+/**
+ * The shortest validity is not below zero, error `negative`, and not longer than
+ * the expiry in whole seconds, as a certificate has it; error `overExpiry`
+ */
+function withinExpiry(): ValidatorFn {
+  return (control: AbstractControl) => {
+    const shortest = durationOf(control);
+    const expiry = durationOf(control.parent?.get('Expiry'));
+    if (shortest === undefined) {
+      return null;
+    }
+    if (shortest < 0n) {
+      return { negative: true };
+    }
+    return expiry === undefined || shortest <= (expiry / SECOND_NS) * SECOND_NS
+      ? null
+      : { overExpiry: true };
+  };
+}
+
 /** A form for a profile, with what the server refuses checked in the fields */
 export function profileForm(values: ProfileValues = profileToValues()): ProfileForm {
   const flag = (value: boolean) => new FormControl(value, { nonNullable: true });
@@ -355,7 +410,8 @@ export function profileForm(values: ProfileValues = profileToValues()): ProfileF
     ]),
     IssuerLabel: textControl(values.IssuerLabel, [Validators.required, Validators.maxLength(64)]),
     Description: textControl(values.Description),
-    Expiry: textControl(values.Expiry, [Validators.required, goDuration()]),
+    Expiry: textControl(values.Expiry, [Validators.required, goDuration(), beyondBackdate()]),
+    MinExpiry: textControl(values.MinExpiry, [goDuration(), withinExpiry()]),
     Backdate: textControl(values.Backdate, [goDuration()]),
     Usages: new FormControl(values.Usages, {
       nonNullable: true,
@@ -385,11 +441,26 @@ export function profileForm(values: ProfileValues = profileToValues()): ProfileF
     Policies: textControl(values.Policies, [jsonOf(parsePolicies)]),
     PoliciesCritical: flag(values.PoliciesCritical),
   });
-  const { Usages, Extensions, IsCA, MaxPathLen } = form.controls;
+  const { Usages, Extensions, IsCA, MaxPathLen, Expiry, MinExpiry, Backdate } = form.controls;
   // the usages validate against the extensions: first now that they have their
   // parent, and again with each change of the extensions
   Usages.updateValueAndValidity();
   Extensions.valueChanges.subscribe(() => Usages.updateValueAndValidity());
+  // the expiry validates against the backdate, and the shortest validity against
+  // the expiry: first now that they have their parent, and again with each change
+  Expiry.valueChanges.subscribe(() => {
+    MinExpiry.updateValueAndValidity();
+    if (MinExpiry.invalid) {
+      MinExpiry.markAsTouched();
+    }
+  });
+  Expiry.updateValueAndValidity();
+  Backdate.valueChanges.subscribe(() => {
+    Expiry.updateValueAndValidity();
+    if (Expiry.value.trim() && Expiry.invalid) {
+      Expiry.markAsTouched();
+    }
+  });
   // the path length means nothing without a CA, and a hidden mistake blocks nothing
   const followIsCA = (isCA: boolean) => {
     if (isCA) {
@@ -542,6 +613,7 @@ export function describeProfile(p: CertProfile): KvItem[] {
       empty: 'None: written for the organization',
     },
     { key: 'Expiry', value: p.Expiry, mono: true },
+    { key: 'Shortest validity', value: p.MinExpiry, mono: true, empty: 'None' },
     { key: 'Backdate', value: p.Backdate, mono: true, empty: 'None' },
     { key: 'Usages', value: list(p.Usages), empty: 'From the key usage extension' },
     { key: 'CA certificate', value: caText(p.CAConstraint) },

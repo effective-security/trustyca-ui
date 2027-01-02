@@ -1222,7 +1222,9 @@ export interface CertProfile {
      */
     OcspNoCheck: boolean;
     /**
-     * Expiry specifies the validity duration, e.g. 168h
+     * Expiry specifies the validity duration, e.g. 168h: the one of a request
+     * that asks for none, and the longest one a request may ask for. It must
+     * exceed Backdate by a minute or more
      *
      * @generated from protobuf field: string Expiry = 10
      */
@@ -1240,7 +1242,10 @@ export interface CertProfile {
      */
     Extensions: X509Extension[];
     /**
-     * AllowedExtensions specifies OIDs of extensions allowed from the request
+     * AllowedExtensions specifies OIDs of extensions allowed from the request.
+     * A request with an extension that is not listed is refused, and an empty
+     * list allows none. The names of SAN are not extensions of a request and
+     * need no entry.
      *
      * @generated from protobuf field: repeated string AllowedExtensions = 13
      */
@@ -1329,6 +1334,16 @@ export interface CertProfile {
      * @generated from protobuf field: string Template = 27
      */
     Template: string;
+    /**
+     * MinExpiry specifies the shortest validity of a certificate, from its
+     * NotBefore to its NotAfter, e.g. 24h. A request for a shorter one is
+     * refused, and so is every request once the issuer ends too soon for it.
+     * Empty is no minimum. It must not exceed Expiry, and the profile of a
+     * delegated OCSP responder must not have it.
+     *
+     * @generated from protobuf field: string MinExpiry = 28
+     */
+    MinExpiry: string;
     /**
      * Status of the profile
      *
@@ -1454,13 +1469,6 @@ export interface IssuerConfig {
      * @generated from protobuf field: repeated string AllowedProfiles = 8
      */
     AllowedProfiles: string[];
-    /**
-     * OmitDisabledExtensions specifies to drop not allowed extensions
-     * instead of failing the request
-     *
-     * @generated from protobuf field: bool OmitDisabledExtensions = 9
-     */
-    OmitDisabledExtensions: boolean;
 }
 /**
  * IssuerURLTemplates describes one of the public addresses of an issuer
@@ -3596,6 +3604,7 @@ class CertProfile$Type extends MessageType<CertProfile> {
             { no: 22, name: "DeniedRoles", kind: "scalar", localName: "DeniedRoles", jsonName: "DeniedRoles", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
             { no: 26, name: "AllowedKeyAlgorithms", kind: "scalar", localName: "AllowedKeyAlgorithms", jsonName: "AllowedKeyAlgorithms", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
             { no: 27, name: "Template", kind: "scalar", localName: "Template", jsonName: "Template", T: 9 /*ScalarType.STRING*/ },
+            { no: 28, name: "MinExpiry", kind: "scalar", localName: "MinExpiry", jsonName: "MinExpiry", T: 9 /*ScalarType.STRING*/ },
             { no: 23, name: "Status", kind: "enum", localName: "Status", jsonName: "Status", T: () => ["pb.ItemStatus.Enum", ItemStatus_Enum] },
             { no: 24, name: "CreatedAt", kind: "scalar", localName: "CreatedAt", jsonName: "CreatedAt", T: 9 /*ScalarType.STRING*/ },
             { no: 25, name: "UpdatedAt", kind: "scalar", localName: "UpdatedAt", jsonName: "UpdatedAt", T: 9 /*ScalarType.STRING*/ }
@@ -3625,6 +3634,7 @@ class CertProfile$Type extends MessageType<CertProfile> {
         message.DeniedRoles = [];
         message.AllowedKeyAlgorithms = [];
         message.Template = "";
+        message.MinExpiry = "";
         message.Status = 0;
         message.CreatedAt = "";
         message.UpdatedAt = "";
@@ -3708,6 +3718,9 @@ class CertProfile$Type extends MessageType<CertProfile> {
                     break;
                 case /* string Template */ 27:
                     message.Template = reader.string();
+                    break;
+                case /* string MinExpiry */ 28:
+                    message.MinExpiry = reader.string();
                     break;
                 case /* pb.ItemStatus.Enum Status */ 23:
                     message.Status = reader.int32();
@@ -3811,6 +3824,9 @@ class CertProfile$Type extends MessageType<CertProfile> {
         /* string Template = 27; */
         if (message.Template !== "")
             writer.tag(27, WireType.LengthDelimited).string(message.Template);
+        /* string MinExpiry = 28; */
+        if (message.MinExpiry !== "")
+            writer.tag(28, WireType.LengthDelimited).string(message.MinExpiry);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -3942,8 +3958,7 @@ class IssuerConfig$Type extends MessageType<IssuerConfig> {
             { no: 5, name: "CrlRenewal", kind: "scalar", localName: "CrlRenewal", jsonName: "CrlRenewal", T: 9 /*ScalarType.STRING*/ },
             { no: 6, name: "OcspExpiry", kind: "scalar", localName: "OcspExpiry", jsonName: "OcspExpiry", T: 9 /*ScalarType.STRING*/ },
             { no: 7, name: "DelegatedOcspProfile", kind: "scalar", localName: "DelegatedOcspProfile", jsonName: "DelegatedOcspProfile", T: 9 /*ScalarType.STRING*/ },
-            { no: 8, name: "AllowedProfiles", kind: "scalar", localName: "AllowedProfiles", jsonName: "AllowedProfiles", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 9, name: "OmitDisabledExtensions", kind: "scalar", localName: "OmitDisabledExtensions", jsonName: "OmitDisabledExtensions", T: 8 /*ScalarType.BOOL*/ }
+            { no: 8, name: "AllowedProfiles", kind: "scalar", localName: "AllowedProfiles", jsonName: "AllowedProfiles", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<IssuerConfig>): IssuerConfig {
@@ -3956,7 +3971,6 @@ class IssuerConfig$Type extends MessageType<IssuerConfig> {
         message.OcspExpiry = "";
         message.DelegatedOcspProfile = "";
         message.AllowedProfiles = [];
-        message.OmitDisabledExtensions = false;
         if (value !== undefined)
             reflectionMergePartial<IssuerConfig>(this, message, value);
         return message;
@@ -3989,9 +4003,6 @@ class IssuerConfig$Type extends MessageType<IssuerConfig> {
                     break;
                 case /* repeated string AllowedProfiles */ 8:
                     message.AllowedProfiles.push(reader.string());
-                    break;
-                case /* bool OmitDisabledExtensions */ 9:
-                    message.OmitDisabledExtensions = reader.bool();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -4029,9 +4040,6 @@ class IssuerConfig$Type extends MessageType<IssuerConfig> {
         /* repeated string AllowedProfiles = 8; */
         for (let i = 0; i < message.AllowedProfiles.length; i++)
             writer.tag(8, WireType.LengthDelimited).string(message.AllowedProfiles[i]);
-        /* bool OmitDisabledExtensions = 9; */
-        if (message.OmitDisabledExtensions !== false)
-            writer.tag(9, WireType.Varint).bool(message.OmitDisabledExtensions);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

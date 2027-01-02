@@ -129,7 +129,6 @@ export const ISSUER_CONFIG = IssuerConfig.create({
   OcspExpiry: '1h',
   DelegatedOcspProfile: 'ocsp',
   AllowedProfiles: ['tenant_ca'],
-  OmitDisabledExtensions: false,
 });
 
 /**

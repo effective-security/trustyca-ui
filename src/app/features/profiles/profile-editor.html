@@ -149,6 +149,22 @@
             <mat-error>An expiry is required.</mat-error>
           } @else if (form.controls.Expiry.hasError('goDuration')) {
             <mat-error>A duration such as 2160h or 1h30m.</mat-error>
+          } @else if (form.controls.Expiry.hasError('withinBackdate')) {
+            <mat-error>At least a minute longer than the backdate.</mat-error>
+          }
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Shortest validity</mat-label>
+          <input matInput formControlName="MinExpiry" autocomplete="off" spellcheck="false" />
+          <mat-hint>
+            Optional: a request for less is refused. Leave it empty for an OCSP responder.
+          </mat-hint>
+          @if (form.controls.MinExpiry.hasError('goDuration')) {
+            <mat-error>A duration such as 24h.</mat-error>
+          } @else if (form.controls.MinExpiry.hasError('negative')) {
+            <mat-error>Not below zero.</mat-error>
+          } @else if (form.controls.MinExpiry.hasError('overExpiry')) {
+            <mat-error>No longer than the expiry.</mat-error>
           }
         </mat-form-field>
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
