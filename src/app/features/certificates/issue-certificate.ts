@@ -230,7 +230,7 @@ export class IssueCertificate {
       .filter(Boolean)
       .join(' · ');
   });
-  /** The time the days of the form are counted from: set again when it is sent */
+  /** The time the days of the form are counted from (countDays) */
   private readonly now = signal(Date.now());
   protected readonly firstDay = computed(() => firstDay(this.option()?.profile, this.now()));
   protected readonly lastDay = computed(() => {
@@ -268,7 +268,7 @@ export class IssueCertificate {
   });
 
   constructor() {
-    const { profile, issuer, notAfter } = this.form.controls;
+    const { profile, issuer } = this.form.controls;
     // a profile the project does not offer is not sent; the only usable one is the one
     effect(() => {
       if (!this.lists.hasValue()) {
@@ -296,7 +296,7 @@ export class IssueCertificate {
     // another profile gives another validity
     effect(() => {
       this.option();
-      untracked(() => notAfter.updateValueAndValidity());
+      untracked(() => this.countDays());
     });
     effect((onCleanup) => {
       const text = this.requestText();
@@ -306,11 +306,16 @@ export class IssueCertificate {
     });
   }
 
+  /** Counts the days the profile allows from now, for the picker and the day in it */
+  protected countDays(): void {
+    this.now.set(Date.now());
+    this.form.controls.notAfter.updateValueAndValidity();
+  }
+
   protected async issue(): Promise<void> {
     const option = this.option();
     // the days the profile allows move on while the page is open
-    this.now.set(Date.now());
-    this.form.controls.notAfter.updateValueAndValidity();
+    this.countDays();
     if (this.form.invalid || !option || !this.signer()) {
       this.form.markAllAsTouched();
       return;

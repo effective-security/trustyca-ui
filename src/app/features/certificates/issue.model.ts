@@ -8,10 +8,10 @@ import {
   X509Subject,
 } from 'src/services/trustyca/protogen/pkix';
 import { ItemStatus_Enum } from 'src/services/trustyca/protogen/types';
+import { goDurationNs } from '../../shared/forms/duration';
 import { endOfDay } from '../issuers/sign-request.model';
 import { issuersByLabel } from '../issuers/issuer-list';
-import { ANY_ISSUER, DEFAULT_BACKDATE_MS, byLabelInScope } from '../profiles/profile.model';
-import { goDurationMs } from '../revocation/revocation.model';
+import { ANY_ISSUER, DEFAULT_BACKDATE_NS, byLabelInScope } from '../profiles/profile.model';
 
 /**
  * Issuing a certificate from a request (DESIGN.md section 8.4), without
@@ -111,6 +111,7 @@ const utcDay = (time: number) => new Date(time).toISOString().slice(0, 10);
 type Validity = Pick<CertProfile, 'Expiry' | 'MinExpiry' | 'Backdate'>;
 
 const DAY_MS = 86_400_000;
+const SECOND_NS = 1_000_000_000n;
 
 /**
  * When the validity of a certificate starts that is issued now, as the signer
@@ -118,12 +119,12 @@ const DAY_MS = 86_400_000;
  * for a backdate this console cannot read
  */
 function startOf(profile: Pick<Validity, 'Backdate'>, now: number): number | undefined {
-  const minute = Math.round(now / 60_000) * 60_000;
-  const backdate = profile.Backdate.trim() ? goDurationMs(profile.Backdate) : 0;
+  const backdate = profile.Backdate.trim() ? goDurationNs(profile.Backdate) : 0n;
   if (backdate === undefined) {
     return undefined;
   }
-  return Math.floor((minute - (backdate || DEFAULT_BACKDATE_MS)) / 1000) * 1000;
+  const minute = BigInt(Math.round(now / 60_000)) * 60n * SECOND_NS;
+  return Number((minute - (backdate || DEFAULT_BACKDATE_NS)) / SECOND_NS) * 1000;
 }
 
 /**
@@ -139,8 +140,9 @@ export function firstDay(
     return utcDay(now);
   }
   // a certificate ends a second after it starts, or later
-  const shortest = Math.max(goDurationMs(profile.MinExpiry) ?? 0, 1000);
-  const earliest = Math.max(now, start + shortest);
+  const minimum = goDurationNs(profile.MinExpiry) ?? 0n;
+  const shortest = minimum > SECOND_NS ? minimum : SECOND_NS;
+  const earliest = Math.max(now, start + Number((shortest + 999_999n) / 1_000_000n));
   const day = utcDay(earliest);
   return Date.parse(endOfDay(day)) >= earliest ? day : utcDay(earliest + DAY_MS);
 }
@@ -151,12 +153,12 @@ export function firstDay(
  * a longer life. '' for a profile whose durations this console cannot read.
  */
 export function lastDay(profile: Pick<Validity, 'Expiry' | 'Backdate'>, now = Date.now()): string {
-  const expiry = goDurationMs(profile.Expiry);
+  const expiry = goDurationNs(profile.Expiry);
   const start = startOf(profile, now);
   if (!expiry || start === undefined) {
     return '';
   }
-  const latest = start + expiry;
+  const latest = start + Number(expiry / 1_000_000n);
   const day = utcDay(latest);
   return Date.parse(endOfDay(day)) <= latest ? day : utcDay(latest - DAY_MS);
 }

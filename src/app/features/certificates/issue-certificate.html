@@ -214,6 +214,7 @@
             formControlName="notAfter"
             [min]="firstDay()"
             [max]="lastDay()"
+            (focus)="countDays()"
           />
           <mat-hint
             >Optional: a shorter validity than the profile gives, to the end of that day in

@@ -172,6 +172,28 @@ describe('Issue certificate', () => {
     expect(request()).toMatchObject({ Profile: 'client', NotAfter: `${utcDay(10)}T23:59:59Z` });
   });
 
+  it('offers the days from the time the profile is chosen', async () => {
+    // two profiles: the only one would be chosen as the page opens
+    const day = { Expiry: '24h', Backdate: '30m' };
+    api.ca.profiles = [profile(day), profile({ ...day, ID: '9999', Label: 'other' })];
+    const now = vi.spyOn(Date, 'now');
+    try {
+      now.mockReturnValue(Date.parse('2026-12-18T00:28:00Z'));
+      const h = await open();
+      now.mockReturnValue(Date.parse('2026-12-18T00:31:00Z'));
+      await choose(h, '.profile-select', /^server/);
+      const input = page(h).querySelector<HTMLInputElement>('.not-after');
+      expect([input?.min, input?.max]).toEqual(['2026-12-18', '2026-12-18']);
+      // and again as the person comes to the field
+      now.mockReturnValue(Date.parse('2026-12-19T00:31:00Z'));
+      input?.dispatchEvent(new Event('focus'));
+      await flush(h);
+      expect([input?.min, input?.max]).toEqual(['2026-12-19', '2026-12-19']);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it('checks the day again when the form is sent', async () => {
     api.ca.profiles = [profile({ MinExpiry: '12h', Backdate: '30m' })];
     const now = vi.spyOn(Date, 'now');

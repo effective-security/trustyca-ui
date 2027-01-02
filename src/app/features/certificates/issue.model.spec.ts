@@ -229,6 +229,9 @@ describe('issue model', () => {
     expect(firstDay(later, now)).toBe('2026-12-19');
     // and a certificate ends after it starts, also without a minimum
     expect(firstDay({ ...later, MinExpiry: '' }, now)).toBe('2026-12-19');
+    // a part of a second of the backdate counts: the validity starts at 11:29:59
+    const part = { Expiry: '24h', Backdate: '30m1ns', MinExpiry: '12h30m' };
+    expect(firstDay(part, now)).toBe('2026-12-18');
     // the server decides on a backdate this console cannot read
     const unread = { Expiry: '36h', Backdate: '.5h', MinExpiry: '36h' };
     expect(firstDay(unread, now)).toBe('2026-12-18');

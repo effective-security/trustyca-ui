@@ -170,6 +170,9 @@ describe('profile model', () => {
     Expiry.setValue('966s');
     MinExpiry.setValue('16.1m');
     expect(MinExpiry.valid).toBe(true);
+    Expiry.setValue('8760.05h');
+    MinExpiry.setValue('8760.05h');
+    expect(MinExpiry.valid).toBe(true);
     MinExpiry.setValue('');
     // what is short by less than a millisecond is short all the same
     Expiry.setValue('31m');

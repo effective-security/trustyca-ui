@@ -14,11 +14,11 @@ import { ItemStatus_Enum } from 'src/services/trustyca/protogen/types';
 import { ICaService } from 'src/services/trustyca/rpc/CaService';
 import { loadAllPages } from '../../core/api/paged-resource';
 import { textControl } from '../../shared/forms/controls';
+import { goDurationNs } from '../../shared/forms/duration';
 import { OID_PATTERN, goDuration, maxBytes } from '../../shared/forms/validators';
 import { KvItem } from '../../shared/kv-list/kv-list';
 import { formatTime } from '../../shared/pipes/time';
 import { parseLabels } from '../issuers/issuer-config.model';
-import { goDurationMs } from '../revocation/revocation.model';
 
 /** The issuer label of a profile that binds to any issuer listing it in AllowedProfiles */
 export const ANY_ISSUER = '*';
@@ -66,16 +66,11 @@ export const KEY_ALGORITHMS: readonly { readonly value: string; readonly label: 
   { value: 'ml-dsa', label: 'ML-DSA' },
 ];
 
-const MINUTE_MS = 60_000;
+const SECOND_NS = 1_000_000_000n;
+const MINUTE_NS = 60n * SECOND_NS;
 
-/**
- * Half a nanosecond, the precision of a duration of the server: what two
- * durations may differ by in floating point (4.1m is 245999.99999999997 ms)
- */
-const TOLERANCE_MS = 5e-7;
-
-/** The backdate of the signer for a profile that sets none */
-export const DEFAULT_BACKDATE_MS = 5 * MINUTE_MS;
+/** The backdate of the signer for a profile that sets none, in nanoseconds */
+export const DEFAULT_BACKDATE_NS = 5n * MINUTE_NS;
 
 const POLICY_QUALIFIERS: readonly string[] = ['', 'id-qt-unotice', 'id-qt-cps'];
 
@@ -359,9 +354,9 @@ function usagesRequired(): ValidatorFn {
 }
 
 /** The duration of a field of the form, or of the control itself; undefined for none the server takes */
-function durationOf(control: AbstractControl | null | undefined): number | undefined {
+function durationOf(control: AbstractControl | null | undefined): bigint | undefined {
   const value = control?.value as unknown;
-  return typeof value === 'string' ? goDurationMs(value) : undefined;
+  return typeof value === 'string' ? goDurationNs(value) : undefined;
 }
 
 /**
@@ -374,10 +369,10 @@ function beyondBackdate(): ValidatorFn {
   return (control: AbstractControl) => {
     const expiry = durationOf(control);
     const field = control.parent?.get('Backdate');
-    const backdate = String(field?.value ?? '').trim() ? durationOf(field) : DEFAULT_BACKDATE_MS;
+    const backdate = String(field?.value ?? '').trim() ? durationOf(field) : DEFAULT_BACKDATE_NS;
     return expiry === undefined ||
       backdate === undefined ||
-      expiry - (backdate || DEFAULT_BACKDATE_MS) >= MINUTE_MS - TOLERANCE_MS
+      expiry - (backdate || DEFAULT_BACKDATE_NS) >= MINUTE_NS
       ? null
       : { withinBackdate: true };
   };
@@ -394,11 +389,10 @@ function withinExpiry(): ValidatorFn {
     if (shortest === undefined) {
       return null;
     }
-    if (shortest < 0) {
+    if (shortest < 0n) {
       return { negative: true };
     }
-    return expiry === undefined ||
-      shortest <= Math.floor((expiry + TOLERANCE_MS) / 1000) * 1000 + TOLERANCE_MS
+    return expiry === undefined || shortest <= (expiry / SECOND_NS) * SECOND_NS
       ? null
       : { overExpiry: true };
   };
